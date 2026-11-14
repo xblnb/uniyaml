@@ -43,6 +43,25 @@ public final class ActionRegistry {
         register(ActionSpec.of("log", "写一条日志（调试事件是否触发）",
                 FieldSpec.required("text", ValueKind.STRING, "日志文本")));
 
+        register(ActionSpec.of("effect", "给玩家一个状态效果",
+                FieldSpec.required("id", ValueKind.STRING, "效果 id，例如 minecraft:speed"),
+                FieldSpec.required("seconds", ValueKind.FLOAT, "持续秒数"),
+                FieldSpec.optional("amplifier", ValueKind.INT, "等级，默认 0（I 级）")));
+
+        register(ActionSpec.of("xp", "给玩家经验",
+                FieldSpec.required("amount", ValueKind.INT, "经验点数")));
+
+        register(ActionSpec.of("set_block", "在指定坐标放置方块",
+                FieldSpec.required("x", ValueKind.INT, "坐标 X"),
+                FieldSpec.required("y", ValueKind.INT, "坐标 Y"),
+                FieldSpec.required("z", ValueKind.INT, "坐标 Z"),
+                FieldSpec.required("block", ValueKind.STRING, "方块 id")));
+
+        register(ActionSpec.of("teleport", "把玩家传送到坐标",
+                FieldSpec.required("x", ValueKind.FLOAT, "坐标 X"),
+                FieldSpec.required("y", ValueKind.FLOAT, "坐标 Y"),
+                FieldSpec.required("z", ValueKind.FLOAT, "坐标 Z")));
+
         register(ActionSpec.of("cancel", "取消事件（仅可取消的事件）"));
     }
 

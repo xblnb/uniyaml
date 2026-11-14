@@ -67,6 +67,26 @@ public final class Actions {
                 }
                 player.connection.send(new ClientboundSetTitleTextPacket(TextParser.parse(text(call, "text"))));
             }
+            case "effect" -> {
+                ServerPlayer player = player(context, call);
+                var holder = BuiltInRegistries.MOB_EFFECT
+                        .getHolder(ResourceLocation.parse(text(call, "id")))
+                        .orElseThrow(() -> new IllegalArgumentException("未知效果: " + text(call, "id")));
+                int seconds = (int) Math.round(decimal(call, "seconds", 5));
+                player.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                        holder, seconds * 20, number(call, "amplifier", 0)));
+            }
+            case "xp" -> player(context, call).giveExperiencePoints(number(call, "amount", 1));
+            case "set_block" -> {
+                ServerPlayer player = player(context, call);
+                net.minecraft.world.level.block.Block block = BuiltInRegistries.BLOCK
+                        .get(ResourceLocation.parse(text(call, "block")));
+                net.minecraft.core.BlockPos pos = new net.minecraft.core.BlockPos(
+                        number(call, "x", 0), number(call, "y", 0), number(call, "z", 0));
+                player.level().setBlock(pos, block.defaultBlockState(), 3);
+            }
+            case "teleport" -> player(context, call).teleportTo(
+                    decimal(call, "x", 0), decimal(call, "y", 0), decimal(call, "z", 0));
             case "log" -> LOGGER.info("[UniYAML] {}", text(call, "text"));
             case "cancel" -> context.cancel();
             default -> LOGGER.warn("UniYAML: 未知动作 `{}`（编译期应已拦截）", call.id());

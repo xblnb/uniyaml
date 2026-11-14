@@ -408,7 +408,29 @@ on:
     总判定: 不触发
 ```
 
-内置 8 个事件、8 个动作（message / give / heal / damage / run_command / sound / title / cancel）。`/uniyaml events` 可查看当前绑定。
+内置 **12 个事件**、**12 个动作**：
+
+| 事件 | 可取消 | 属性 |
+| --- | --- | --- |
+| `player.logged_in` / `player.logged_out` | — | player.name / health / level |
+| `player.death` | ✅ | player.name / health / x |
+| `player.respawn` | — | player.name / health |
+| `player.chat` | ✅ | player.name / message |
+| `block.right_clicked` / `block.break` / `block.placed` | ✅ | block.id / x / y / z |
+| `item.right_clicked` | ✅ | item.id |
+| `entity.hurt` | ✅ | entity.type / health |
+| `server.started` | — | — |
+| `level.tick` | — | 已定义、未接线（热路径待评估） |
+
+| 动作 | 说明 |
+| --- | --- |
+| `message` / `title` | 聊天 / 标题（支持 `&` 颜色码） |
+| `give` / `xp` / `effect` | 物品 / 经验 / 状态效果 |
+| `heal` / `damage` / `teleport` | 治疗 / 伤害 / 传送 |
+| `set_block` / `sound` / `run_command` | 放方块 / 播音效 / 以玩家身份执行命令 |
+| `log` / `cancel` | 调试日志 / 取消事件 |
+
+`/uniyaml events` 可查看当前绑定；`--events` 可离线 dry-run。
 
 ### 17. 事件运行时：真的执行
 

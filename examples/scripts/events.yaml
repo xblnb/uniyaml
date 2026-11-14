@@ -22,3 +22,22 @@ on:
     do:
       - message: "&7你倒下了"
       - cancel
+
+  # 聊天触发：说 heal 就回血 + 给再生 + 给经验
+  - event: player.chat
+    when:
+      - "message == \"heal\""
+    do:
+      - heal: 4
+      - effect: {id: minecraft:regeneration, seconds: 5, amplifier: 0}
+      - xp: 10
+      - message: "&a已恢复"
+
+  # 破坏方块时记录并放置一个方块作为反馈
+  - event: block.break
+    when:
+      - "block.id == \"minecraft:diamond_ore\""
+    do:
+      - log: "有人挖到了钻石矿"
+      - set_block: {x: 0, y: 64, z: 0, block: minecraft:glowstone}
+      - xp: 5

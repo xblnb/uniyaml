@@ -59,6 +59,7 @@ public final class LintMain {
                 case "--cache" -> cacheCheck = true;
                 case "--pack-check" -> packCheck = true;
                 case "--content" -> contentCheck = true;
+                case "--events" -> eventsCheck = true;
                 case "--filters" -> filtersCheck = true;
                 case "--probe" -> probeCheck = true;
                 case "--contracts" -> contractsCheck = true;

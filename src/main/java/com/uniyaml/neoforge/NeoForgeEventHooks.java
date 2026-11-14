@@ -101,6 +101,49 @@ public final class NeoForgeEventHooks {
         EventRuntime.dispatch("entity.hurt", values, player, cancellable);
     }
 
+    @SubscribeEvent
+    public static void onChat(net.neoforged.neoforge.event.ServerChatEvent event) {
+        if (!(event.getPlayer() instanceof ServerPlayer player)) {
+            return;
+        }
+        Map<String, Object> values = playerValues(player);
+        values.put("message", event.getMessage().getString());
+        EventRuntime.dispatch("player.chat", values, player, event);
+    }
+
+    @SubscribeEvent
+    public static void onBlockBreak(net.neoforged.neoforge.event.level.BlockEvent.BreakEvent event) {
+        if (!(event.getPlayer() instanceof ServerPlayer player)) {
+            return;
+        }
+        Map<String, Object> values = playerValues(player);
+        values.put("block.id", BuiltInRegistries.BLOCK.getKey(event.getState().getBlock()).toString());
+        values.put("block.x", (double) event.getPos().getX());
+        values.put("block.y", (double) event.getPos().getY());
+        values.put("block.z", (double) event.getPos().getZ());
+        EventRuntime.dispatch("block.break", values, player, event);
+    }
+
+    @SubscribeEvent
+    public static void onBlockPlaced(net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        Map<String, Object> values = playerValues(player);
+        values.put("block.id", BuiltInRegistries.BLOCK.getKey(event.getPlacedBlock().getBlock()).toString());
+        values.put("block.x", (double) event.getPos().getX());
+        values.put("block.y", (double) event.getPos().getY());
+        values.put("block.z", (double) event.getPos().getZ());
+        EventRuntime.dispatch("block.placed", values, player, event);
+    }
+
+    @SubscribeEvent
+    public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            EventRuntime.dispatch("player.respawn", playerValues(player), player, null);
+        }
+    }
+
     private static Map<String, Object> playerValues(ServerPlayer player) {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("player.name", player.getGameProfile().getName());

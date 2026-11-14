@@ -23,7 +23,7 @@ public final class EventRegistry {
                 List.of(new PropertySpec("player.name", ExprType.STRING, "玩家名")),
                 Map.of("player.name", "Steve")));
 
-        register(EventSpec.of("player.death", "玩家死亡", false,
+        register(EventSpec.of("player.death", "玩家死亡（可取消：取消后玩家不会死）", true,
                 List.of(
                         new PropertySpec("player.name", ExprType.STRING, "玩家名"),
                         new PropertySpec("player.health", ExprType.NUMBER, "死亡时血量"),
@@ -59,6 +59,38 @@ public final class EventRegistry {
                 Map.of("level.time", 6000.0, "level.dimension", "minecraft:overworld")));
 
         register(EventSpec.of("server.started", "服务端启动完成", false, List.of(), Map.of()));
+
+        register(EventSpec.of("player.chat", "玩家发送聊天消息", true,
+                List.of(
+                        new PropertySpec("player.name", ExprType.STRING, "玩家名"),
+                        new PropertySpec("message", ExprType.STRING, "消息内容")),
+                Map.of("player.name", "Steve", "message", "hello")));
+
+        register(EventSpec.of("block.break", "玩家破坏方块", true,
+                List.of(
+                        new PropertySpec("player.name", ExprType.STRING, "玩家名"),
+                        new PropertySpec("block.id", ExprType.STRING, "方块 id"),
+                        new PropertySpec("block.x", ExprType.NUMBER, "坐标 X"),
+                        new PropertySpec("block.y", ExprType.NUMBER, "坐标 Y"),
+                        new PropertySpec("block.z", ExprType.NUMBER, "坐标 Z")),
+                Map.of("player.name", "Steve", "block.id", "minecraft:stone",
+                        "block.x", 10.0, "block.y", 64.0, "block.z", -3.0)));
+
+        register(EventSpec.of("block.placed", "玩家放置方块", true,
+                List.of(
+                        new PropertySpec("player.name", ExprType.STRING, "玩家名"),
+                        new PropertySpec("block.id", ExprType.STRING, "方块 id"),
+                        new PropertySpec("block.x", ExprType.NUMBER, "坐标 X"),
+                        new PropertySpec("block.y", ExprType.NUMBER, "坐标 Y"),
+                        new PropertySpec("block.z", ExprType.NUMBER, "坐标 Z")),
+                Map.of("player.name", "Steve", "block.id", "minecraft:stone",
+                        "block.x", 10.0, "block.y", 64.0, "block.z", -3.0)));
+
+        register(EventSpec.of("player.respawn", "玩家重生", false,
+                List.of(
+                        new PropertySpec("player.name", ExprType.STRING, "玩家名"),
+                        new PropertySpec("player.health", ExprType.NUMBER, "重生后血量")),
+                Map.of("player.name", "Steve", "player.health", 20.0)));
     }
 
     private EventRegistry() {
