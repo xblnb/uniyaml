@@ -133,11 +133,14 @@ public final class LintMain {
         }
     }
 
-    /** 把编译产物里的配方写成数据包文件，目录结构与 {@code data/<ns>/recipe/...} 一致。 */
+    /** 产生数据包文件的指令。只有这些指令的 Map 值才是「路径 -> JSON」。 */
+    private static final java.util.Set<String> DATA_DIRECTIVES = java.util.Set.of("recipes", "datapack");
+
+    /** 把编译产物里的数据包内容写成文件，目录结构与 {@code data/<ns>/...} 一致。 */
     private static int emit(Path dir, CompiledScript compiled) throws IOException {
         int written = 0;
         for (com.uniyaml.core.Instruction instruction : compiled.instructions()) {
-            if (!"recipes".equals(instruction.directive())
+            if (!DATA_DIRECTIVES.contains(instruction.directive())
                     || !(instruction.value() instanceof java.util.Map<?, ?> files)) {
                 continue;
             }

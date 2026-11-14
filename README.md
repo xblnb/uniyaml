@@ -10,6 +10,7 @@
 | 编译器核心（位置信息 / 校验 / 错误码 / Schema 生成） | ✅ **已用 javac 实测** |
 | 离线 lint CLI | ✅ **已实测，见下方输出** |
 | 配方指令（YAML → 数据包 JSON） | ✅ **已实测，`--emit` 产出可校验的 JSON** |
+| 数据包直写（YAML ⊃ JSON，含锚点/合并键） | ✅ **回环语义相等 3/3** |
 | 增量编译 / 单文件重载 / 耗时回显 | ✅ **已实测（CLI 自检）** |
 | MC 侧接入（ScriptManager / 命令 / 事件） | ✅ 代码完成，已用 API 桩做类型校验 |
 | `./gradlew build` 完整构建 | ⚠️ 仍缺 `neoform-runtime` jar，见「网络说明」 |
@@ -44,7 +45,7 @@ error[UY004]: 字段 `name` 期望字符串，实际是整数 123
   = 提示: 没加引号的值会被 YAML 解析成数字/布尔；要当字符串用就加引号，例如 "123"
 ```
 
-错误码：`UY001` 未知指令、`UY002` 未知字段、`UY003` 缺必填、`UY004` 类型不符、`UY005` 语法错误、`UY006` 枚举非法、`UY007` 根节点非映射、`UY008` 重复键、`UY009` IO、`UY010` 执行失败、`UY020` 未收录的配方类型、`UY021` 配方 id 非法、`UY023` pattern 不合法、`UY024` 原料/物品堆不合法。
+错误码：`UY001` 未知指令、`UY002` 未知字段、`UY003` 缺必填、`UY004` 类型不符、`UY005` 语法错误、`UY006` 枚举非法、`UY007` 根节点非映射、`UY008` 重复键、`UY009` IO、`UY010` 执行失败、`UY020` 未收录的配方类型、`UY021` 配方 id 非法、`UY023` pattern 不合法、`UY024` 原料/物品堆不合法、`UY025` 数据包路径非法、`UY026` 不支持的值类型、`UY027` 合并键非法。
 
 **文件级隔离**：一个文件有错，整份不生效；其余文件照常执行。
 
@@ -142,6 +143,38 @@ recipes:
 .\tools\lint.ps1 --emit build\datapack examples\scripts
 ```
 
+### 8. 数据包直写：YAML 就是 JSON
+
+`datapack:` 指令接收任意 `data/`、`assets/` 下的 JSON，用 YAML 写。因为 YAML 是 JSON 的超集，**原版 JSON 可以原样粘贴**；同时还能用锚点和合并键复用片段。
+
+```yaml
+_defaults: &block_loot      # `_` / `x-` 开头的顶层键是定义，不会被当成指令
+  type: minecraft:block
+
+datapack:
+  # 原样粘贴的 JSON
+  data/uniyaml/loot_table/blocks/oak_log_copy.json:
+    {
+      "type": "minecraft:block",
+      "pools": [ { "rolls": 1.0, "entries": [ { "type": "minecraft:item", "name": "minecraft:oak_log" } ] } ]
+    }
+
+  # 合并键拉公共字段
+  data/uniyaml/loot_table/blocks/ruby_ore.json:
+    <<: *block_loot
+    pools:
+      - rolls: 1
+        entries:
+          - { type: minecraft:item, name: uniyaml:ruby }
+```
+
+- `<<` 合并键支持映射和映射列表，显式写的键优先；
+- 路径不合法 `UY025`、值类型不支持（如 YAML 日期）`UY026`、合并键写错 `UY027`，都带行列报错。
+
+这是"包容"的兜底：战利品表、进度、世界生成、模型、blockstate 等还没有专用指令的内容，都能先写进来，等专用指令成熟再替换。
+
+**回环验证**：把原版 `oak_log` 战利品表，以及三种真实配方（crafting_shaped / crafting_shapeless / smelting）原样塞进 YAML 再导出，与原始 JSON 做键序无关的语义比较——**3/3 完全相等**。
+
 ## 环境
 
 | 项 | 版本 |
@@ -182,6 +215,8 @@ src/main/java/com/uniyaml/
     ScriptData              生成的数据包内容（内存，按来源文件分组）
     SchemaGenerator         指令表 → JSON Schema
     recipe/                 配方契约 + 校验 + JSON 生成（原版 23 个类型）
+    DatapackValidator       任意 data/ assets/ JSON 直写
+    JsonWriter              紧凑 JSON 序列化
   cli/LintMain              离线 lint / --emit / --cache 自检入口
   script/                   Minecraft 侧
     ScriptManager           扫描 / 编译 / 分发 / 错误汇总 / 生成 schema

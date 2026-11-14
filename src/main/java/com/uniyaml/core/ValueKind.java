@@ -12,6 +12,8 @@ public enum ValueKind {
     MAP("映射"),
     /** 配方映射：键是配方 id，值是配方体。由 {@link com.uniyaml.core.recipe.RecipeValidator} 专门处理。 */
     RECIPES("配方映射"),
+    /** 数据包路径映射：键是 data/ 或 assets/ 下的路径，值是任意 JSON（YAML 写法）。 */
+    DATAPACK("数据包路径映射"),
     ANY("任意值");
 
     private final String label;

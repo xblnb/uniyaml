@@ -46,6 +46,11 @@ public final class ScriptCompiler {
         List<Instruction> instructions = new ArrayList<>();
 
         for (YamlEntry entry : root.entries()) {
+            // `_` / `x-` 开头的顶层键是"定义"，用于放锚点模板，不当作指令
+            if (isDefinition(entry.key())) {
+                continue;
+            }
+
             Optional<Directive> found = registry.get(entry.key());
             if (found.isEmpty()) {
                 diagnostics.add(unknownDirective(entry));
@@ -74,6 +79,11 @@ public final class ScriptCompiler {
     }
 
     // ---------------------------------------------------------------- 指令层
+
+    /** 供锚点/模板使用的定义键：`_xxx` 或 `x-xxx`。 */
+    private static boolean isDefinition(String key) {
+        return key.startsWith("_") || key.startsWith("x-");
+    }
 
     private Diagnostic unknownDirective(YamlEntry entry) {
         StringBuilder hint = new StringBuilder("可用指令: ").append(String.join(", ", registry.ids()));
@@ -161,6 +171,9 @@ public final class ScriptCompiler {
             case RECIPES -> node instanceof YamlMap map
                     ? new Validated(true, com.uniyaml.core.recipe.RecipeValidator.validate(map, diagnostics))
                     : fail(typeMismatch(ValueKind.RECIPES, context, node, diagnostics));
+            case DATAPACK -> node instanceof YamlMap map
+                    ? new Validated(true, DatapackValidator.validate(map, diagnostics))
+                    : fail(typeMismatch(ValueKind.DATAPACK, context, node, diagnostics));
             case ANY -> new Validated(true, toPlain(node));
         };
     }

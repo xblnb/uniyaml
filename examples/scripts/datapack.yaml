@@ -1,0 +1,56 @@
+# 数据包直写：YAML 是 JSON 的超集，原版 JSON 可以原样粘贴；
+# 同时还能用锚点、合并键复用片段。
+
+# `_` 开头的顶层键是"定义"，只给锚点用，不会被当成指令
+_defaults: &block_loot
+  type: minecraft:block
+
+_explosion: &explosion
+  condition: minecraft:survives_explosion
+
+datapack:
+  # 1) 原始 JSON 直接贴进来（解析结果与 .json 完全一致）
+  data/uniyaml/loot_table/blocks/oak_log_copy.json:
+    {
+      "type": "minecraft:block",
+      "pools": [
+        {
+          "bonus_rolls": 0.0,
+          "conditions": [
+            { "condition": "minecraft:survives_explosion" }
+          ],
+          "entries": [
+            { "type": "minecraft:item", "name": "minecraft:oak_log" }
+          ],
+          "rolls": 1.0
+        }
+      ],
+      "random_sequence": "minecraft:blocks/oak_log"
+    }
+
+  # 2) 合并键（<<）拉公共字段，锚点复用条件对象
+  data/uniyaml/loot_table/blocks/ruby_ore.json:
+    <<: *block_loot
+    pools:
+      - rolls: 1
+        conditions:
+          - *explosion
+        entries:
+          - type: minecraft:item
+            name: uniyaml:ruby
+
+  data/uniyaml/loot_table/blocks/ruby_block.json:
+    <<: *block_loot
+    pools:
+      - rolls: 1
+        conditions:
+          - *explosion
+        entries:
+          - type: minecraft:item
+            name: uniyaml:ruby_block
+
+  # 3) 资源包（assets）同样支持
+  assets/uniyaml/models/item/ruby.json:
+    parent: minecraft:item/generated
+    textures:
+      layer0: uniyaml:item/ruby

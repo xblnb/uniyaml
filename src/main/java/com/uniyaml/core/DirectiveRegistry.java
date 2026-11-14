@@ -44,6 +44,19 @@ public final class DirectiveRegistry {
                             result: {item: uniyaml:ruby_block}
                         """));
 
+        registry.register(Directive.scalar("datapack", ValueKind.DATAPACK,
+                "直接写数据包/资源包 JSON。键是 data/ 或 assets/ 下的路径，值是任意 JSON（可用 YAML 锚点与合并键）。",
+                """
+                        datapack:
+                          data/uniyaml/loot_table/blocks/ruby_ore.json:
+                            type: minecraft:block
+                            pools:
+                              - rolls: 1
+                                entries:
+                                  - type: minecraft:item
+                                    name: uniyaml:ruby
+                        """));
+
         return registry;
     }
 

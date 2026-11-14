@@ -372,7 +372,8 @@ public final class RecipeValidator {
                                 diagnostics.add(Diagnostic.error("UY024", entry.value().span(),
                                         context + "count 应在 1~99 之间，实际 " + count));
                                 ok = false;
-                            } else if (count != 1) {
+                            } else {
+                                // 显式写了就保留，哪怕等于 1——回环导出时不会丢信息
                                 stack.put("count", count);
                             }
                         } else {

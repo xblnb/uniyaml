@@ -32,6 +32,8 @@ public final class SchemaGenerator {
         root.put("description", "config/uniyaml/scripts 下的脚本文件格式");
         root.put("type", "object");
         root.put("additionalProperties", false);
+        // `_xxx` / `x-xxx` 是给锚点模板用的定义键，不是指令
+        root.put("patternProperties", Map.of("^(_|x-)", Map.of()));
 
         Map<String, Object> properties = new LinkedHashMap<>();
         for (Directive directive : registry.all()) {
@@ -123,6 +125,12 @@ public final class SchemaGenerator {
                 recipe.put("additionalProperties", true);
                 recipe.put("x-recipe-types", RecipeSchemas.all().stream().map(RecipeType::id).toList());
                 schema.put("additionalProperties", recipe);
+            }
+            case DATAPACK -> {
+                schema.put("type", "object");
+                schema.put("description", "键是 data/ 或 assets/ 下的 .json 路径，值是任意 JSON（YAML 写法）");
+                schema.put("additionalProperties", Map.of("type", "object"));
+                schema.put("propertyNames", Map.of("pattern", "^(data|assets)/[a-z0-9_.-]+/.+\\.json$"));
             }
             case ANY -> {
                 // 空 schema：任意值

@@ -57,6 +57,7 @@ public final class ScriptManager {
         register(new com.uniyaml.script.handlers.LogHandler());
         register(new com.uniyaml.script.handlers.DebugHandler());
         register(new com.uniyaml.script.handlers.RecipesHandler());
+        register(new com.uniyaml.script.handlers.DatapackHandler());
     }
 
     public void register(ScriptHandler handler) {

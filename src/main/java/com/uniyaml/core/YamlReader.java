@@ -67,20 +67,42 @@ public final class YamlReader {
 
         if (node instanceof MappingNode mapping) {
             List<YamlEntry> entries = new ArrayList<>();
+            List<YamlNode> merges = new ArrayList<>();
             Set<String> seen = new HashSet<>();
 
             for (NodeTuple tuple : mapping.getValue()) {
                 String key = keyText(tuple.getKeyNode());
+                YamlNode value = convert(file, tuple.getValueNode(), constructor, diagnostics);
+
+                // YAML 合并键：<<: *anchor / <<: [*a, *b]
+                if (key.equals("<<")) {
+                    merges.add(value);
+                    continue;
+                }
+
                 if (!seen.add(key)) {
                     diagnostics.add(Diagnostic.error("UY008", spanOf(file, tuple.getKeyNode()),
                                     "重复的键 `" + key + "`")
                             .withHint("同一个脚本文件里同一指令只能出现一次，可以把其中一条移到另一个文件"));
                     continue;
                 }
-                YamlNode value = convert(file, tuple.getValueNode(), constructor, diagnostics);
                 entries.add(new YamlEntry(key, spanOf(file, tuple.getKeyNode()), value));
             }
-            return new YamlMap(List.copyOf(entries), span);
+
+            if (merges.isEmpty()) {
+                return new YamlMap(List.copyOf(entries), span);
+            }
+
+            // 显式写的键优先，合并进来的只补缺
+            Set<String> present = new HashSet<>();
+            entries.forEach(entry -> present.add(entry.key()));
+
+            List<YamlEntry> merged = new ArrayList<>();
+            for (YamlNode merge : merges) {
+                collectMerge(merge, present, merged, diagnostics);
+            }
+            merged.addAll(entries);
+            return new YamlMap(List.copyOf(merged), span);
         }
 
         if (node instanceof SequenceNode sequence) {
@@ -102,6 +124,40 @@ public final class YamlReader {
         }
 
         throw new IllegalStateException("未支持的 YAML 节点类型: " + node.getClass().getName());
+    }
+
+    /** 展开合并键：映射直接合并，映射列表按顺序合并（先出现的优先）。 */
+    private static void collectMerge(YamlNode merge, Set<String> present,
+                                     List<YamlEntry> out, List<Diagnostic> diagnostics) {
+        if (merge instanceof YamlMap map) {
+            for (YamlEntry entry : map.entries()) {
+                if (present.add(entry.key())) {
+                    out.add(entry);
+                }
+            }
+            return;
+        }
+        if (merge instanceof YamlSeq seq) {
+            for (YamlNode item : seq.items()) {
+                collectMerge(item, present, out, diagnostics);
+            }
+            return;
+        }
+        diagnostics.add(Diagnostic.error("UY027", merge.span(),
+                "合并键 `<<` 的值必须是映射或映射列表，实际是" + nodeKind(merge)));
+    }
+
+    private static String nodeKind(YamlNode node) {
+        if (node instanceof YamlScalar) {
+            return "标量";
+        }
+        if (node instanceof YamlSeq) {
+            return "列表";
+        }
+        if (node instanceof YamlMap) {
+            return "映射";
+        }
+        return "未知节点";
     }
 
     private static String keyText(Node keyNode) {
