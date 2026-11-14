@@ -29,10 +29,16 @@ public final class NeoForgeEventHooks {
     private NeoForgeEventHooks() {
     }
 
-    /** 配方移除的代际检测：每 tick 一次极轻的检查，只有配方数或条件变化时才真正执行。 */
+    /** 配方移除的代际检测 + 持久变量落盘（都是每 tick 一次的轻量检查）。 */
     @SubscribeEvent
     public static void onServerTick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
         com.uniyaml.script.RecipeRemover.onServerTick(event.getServer());
+        com.uniyaml.runtime.VariableStore.flushIfDirty();
+    }
+
+    @SubscribeEvent
+    public static void onServerStopping(net.neoforged.neoforge.event.server.ServerStoppingEvent event) {
+        com.uniyaml.runtime.VariableStore.save();
     }
 
     @SubscribeEvent

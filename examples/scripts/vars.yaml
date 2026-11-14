@@ -1,0 +1,16 @@
+# 持久变量：跨事件、跨重载、跨重启保留（存在世界存档的 uniyaml-vars.json）
+on:
+  - event: server.started
+    when:
+      - "vars.boots < 3"
+    do:
+      - add_var: {name: boots, delta: 1}
+      - log_var: {name: boots}
+      - log: "启动次数还在三次以内"
+
+  - event: player.chat
+    when:
+      - 'message == "count" && vars.heals < 3'
+    do:
+      - set_var: {name: heals, value: 2}
+      - message: "&a已把 heals 设为 2"

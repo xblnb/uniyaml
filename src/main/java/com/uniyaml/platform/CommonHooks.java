@@ -32,6 +32,9 @@ public final class CommonHooks {
      * 否则配方管理器读到的还是空包。</p>
      */
     public static void onServerStarted(MinecraftServer server) {
+        // 先载入持久变量：server.started 的条件可能就要用它们
+        com.uniyaml.runtime.VariableStore.load(server);
+
         ScriptManager.ReloadResult result = null;
         if (!ScriptManager.INSTANCE.isLoaded()) {
             result = ScriptManager.INSTANCE.reload(server);

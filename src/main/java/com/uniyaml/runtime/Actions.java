@@ -87,6 +87,19 @@ public final class Actions {
             }
             case "teleport" -> player(context, call).teleportTo(
                     decimal(call, "x", 0), decimal(call, "y", 0), decimal(call, "z", 0));
+            case "set_var" -> {
+                com.uniyaml.core.vars.Variables.INSTANCE.set(text(call, "name"), decimal(call, "value", 0));
+                com.uniyaml.runtime.VariableStore.markDirty();
+            }
+            case "add_var" -> {
+                com.uniyaml.core.vars.Variables.INSTANCE.add(text(call, "name"), decimal(call, "delta", 0));
+                com.uniyaml.runtime.VariableStore.markDirty();
+            }
+            case "log_var" -> {
+                String name = text(call, "name");
+                LOGGER.info("[UniYAML] vars.{} = {}", name,
+                        com.uniyaml.core.vars.Variables.INSTANCE.get(name));
+            }
             case "log" -> LOGGER.info("[UniYAML] {}", text(call, "text"));
             case "cancel" -> context.cancel();
             default -> LOGGER.warn("UniYAML: 未知动作 `{}`（编译期应已拦截）", call.id());

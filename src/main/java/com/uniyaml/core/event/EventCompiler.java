@@ -278,6 +278,15 @@ public final class EventCompiler {
             }
         }
 
+        if (ok && values.get("name") instanceof String varName
+                && (name.equals("set_var") || name.equals("add_var") || name.equals("log_var"))
+                && !varName.matches("[a-z0-9_]+")) {
+            ok = false;
+            diagnostics.add(Diagnostic.error("UY034", entry.keySpan(),
+                            "变量名 `" + varName + "` 不合法")
+                    .withHint("只能用小写字母、数字、下划线，例如 heals"));
+        }
+
         return ok ? Optional.of(new EventBinding.ActionCall(name, values, entry.keySpan())) : Optional.empty();
     }
 

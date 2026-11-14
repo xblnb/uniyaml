@@ -43,6 +43,7 @@ public final class LintMain {
         boolean contentCheck = false;
         boolean eventsCheck = false;
         boolean filtersCheck = false;
+        boolean varsCheck = false;
         boolean probeCheck = false;
         boolean contractsCheck = false;
         boolean conformanceCheck = false;
@@ -61,6 +62,7 @@ public final class LintMain {
                 case "--content" -> contentCheck = true;
                 case "--events" -> eventsCheck = true;
                 case "--filters" -> filtersCheck = true;
+                case "--vars" -> varsCheck = true;
                 case "--probe" -> probeCheck = true;
                 case "--contracts" -> contractsCheck = true;
                 case "--conformance" -> conformanceCheck = true;
@@ -132,7 +134,8 @@ public final class LintMain {
         }
 
         if (targets.isEmpty()) {
-            targets.add(cacheCheck
+            boolean checkMode = cacheCheck || eventsCheck || filtersCheck || varsCheck || contentCheck;
+            targets.add(checkMode
                     ? Path.of("examples", "scripts").toString()
                     : Path.of("config", "uniyaml", "scripts").toString());
         }
@@ -231,6 +234,10 @@ public final class LintMain {
             if (packCheck) {
                 packFailures = runPackCheck(generated, out);
             }
+        }
+
+        if (varsCheck) {
+            runVarsCheck(out);
         }
 
         if (filtersCheck) {
@@ -738,6 +745,46 @@ public final class LintMain {
     }
 
     /** 打印启动期会注册的内容，验证"注册"这条路径（不启动游戏）。 */
+    /** 持久变量自检：默认值、增减、JSON 往返、表达式求值。 */
+    private static void runVarsCheck(PrintStream out) {
+        var variables = new com.uniyaml.core.vars.Variables();
+        int failures = 0;
+
+        out.println("\n== 持久变量 ==");
+        failures += check(variables.get("heals") == 0.0, "未赋值变量按 0", out);
+
+        variables.set("heals", 2);
+        failures += check(variables.get("heals") == 2.0, "set 生效", out);
+
+        variables.add("heals", 1);
+        failures += check(variables.get("heals") == 3.0, "add 生效", out);
+
+        var reloaded = com.uniyaml.core.vars.Variables.fromJson(variables.toJson());
+        failures += check(reloaded.get("heals") == 3.0, "JSON 往返保持数值", out);
+
+        var expr = com.uniyaml.core.event.ExprParser.parse("vars.heals < 3");
+        var values = variables.asEvaluationValues();
+        boolean below = com.uniyaml.core.event.Evaluator.truthy(
+                com.uniyaml.core.event.Evaluator.eval(expr, values::get));
+        failures += check(!below, "vars.heals < 3 在 heals=3 时为假", out);
+
+        variables.set("heals", 1);
+        boolean stillBelow = com.uniyaml.core.event.Evaluator.truthy(
+                com.uniyaml.core.event.Evaluator.eval(expr, variables.asEvaluationValues()::get));
+        failures += check(stillBelow, "vars.heals < 3 在 heals=1 时为真", out);
+
+        var missing = com.uniyaml.core.event.ExprParser.parse("vars.never_set < 3");
+        boolean missingTrue = com.uniyaml.core.event.Evaluator.truthy(
+                com.uniyaml.core.event.Evaluator.eval(missing, variables.asEvaluationValues()::get));
+        failures += check(missingTrue, "未赋值变量参与比较按 0", out);
+
+        failures += check(variables.toJson().lines().count() == 3, "规范 JSON 按键输出", out);
+
+        if (failures > 0) {
+            System.exit(1);
+        }
+    }
+
     /** 配方过滤自检：把解析出的条件跑在一组合成配方上，验证语义。 */
     private static void runFilterCheck(List<com.uniyaml.core.Instruction> instructions, PrintStream out) {
         java.util.List<com.uniyaml.core.recipe.RecipeFilter> filters = new java.util.ArrayList<>();

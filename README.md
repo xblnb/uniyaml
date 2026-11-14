@@ -29,6 +29,7 @@
 | 事件运行时 | ✅ **`server.started` 派发与动作执行已验证** |
 | 物品/方块属性（食物、工具、耐久、硬度、发光、音效） | ✅ **真机注册日志确认；非法组合编译期报错** |
 | 配方移除（id / output / input / type / mod） | ✅ **真机：移除 2 条（原版 + 自生成），剩 1291** |
+| 持久变量（跨事件/重载/重启） | ✅ **真机：boots 1 → 2，落盘确认** |
 
 ## 已实现的东西（这一轮）
 
@@ -597,6 +598,7 @@ $ .\tools\lint.ps1 --normalize examples\contracts-invalid\unquoted-version.yaml
 .\tools\lint.ps1 --probe                                  # 契约探测自检（模拟 oracle）
 .\tools\lint.ps1 --contracts                              # 契约治理自检
 .\tools\lint.ps1 --filters                                # 配方移除规则自检
+.\tools\lint.ps1 --vars                                   # 持久变量自检
 .\tools\lint.ps1 --conformance                            # 一致性用例（第三方可复现）
 .\tools\lint.ps1 --normalize x.yaml --out x.json          # YAML/JSON → 规范 JSON
 .\tools\typecheck.ps1      # 对真实 MC/NeoForge 类做编译检查（不用 Gradle）
@@ -656,6 +658,40 @@ debug:
 ```
 
 根节点是映射，**键 = 指令**。游戏内 `/uniyaml reload` 重载，`/uniyaml status` 查看目录、已生效文件、已定义指令。
+
+### 17.1 持久变量：让事件有记忆
+
+变量是**全局数值**，跨事件、跨重载、跨重启保留，存在世界存档的 `uniyaml-vars.json`：
+
+```yaml
+on:
+  - event: server.started
+    when:
+      - "vars.boots < 3"
+    do:
+      - add_var: {name: boots, delta: 1}
+      - log_var: {name: boots}
+```
+
+规则：
+
+- 条件里写 `vars.<name>`，类型固定为数值；**未赋值按 0**；
+- 动作：`set_var`（写）、`add_var`（增减）、`log_var`（调试输出）；
+- 写盘是"脏标记 + tick 检查"，服务端停止时强制落盘；
+- 变量名只能是小写字母、数字、下划线（编译期校验）。
+
+真机验证（连跑两次）：
+
+```
+第一次： [UniYAML] vars.boots = 1.0     文件: {"boots": 1}
+第二次： [UniYAML] vars.boots = 2.0     文件: {"boots": 2}
+```
+
+离线自检 8/8：默认值、set/add、JSON 往返、`vars.x < 3` 在 1 为真 / 在 3 为假、未赋值按 0。
+
+```powershell
+.\tools\lint.ps1 --vars
+```
 
 ## 网络与构建说明
 

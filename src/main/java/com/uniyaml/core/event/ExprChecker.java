@@ -36,12 +36,25 @@ public final class ExprChecker {
             return spec.type();
         }
 
+        // 持久变量：vars.<name>，未声明也允许（缺省为 0），类型固定 NUMBER
+        if (path.dotted().startsWith("vars.") && path.dotted().length() > "vars.".length()) {
+            String name = path.dotted().substring("vars.".length());
+            if (!name.matches("[a-z0-9_]+")) {
+                diagnostics.add(Diagnostic.error("UY032", span,
+                        "变量名 `" + name + "` 不合法")
+                        .withHint("变量名只能用小写字母、数字、下划线，例如 vars.heals"));
+                return null;
+            }
+            return ExprType.NUMBER;
+        }
+
         String suggestion = Suggestions.closest(path.dotted(), properties.keySet())
                 .map(name -> "你是不是想写 `" + name + "`？\n")
                 .orElse("");
         diagnostics.add(Diagnostic.error("UY032", span,
                         "事件没有属性 `" + path.dotted() + "`")
-                .withHint(suggestion + "可用属性: " + String.join(", ", properties.keySet())));
+                .withHint(suggestion + "可用属性: " + String.join(", ", properties.keySet())
+                        + "；变量用 vars.<name>"));
         return null;
     }
 

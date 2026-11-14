@@ -62,6 +62,17 @@ public final class ActionRegistry {
                 FieldSpec.required("y", ValueKind.FLOAT, "坐标 Y"),
                 FieldSpec.required("z", ValueKind.FLOAT, "坐标 Z")));
 
+        register(ActionSpec.of("set_var", "设置持久变量（写入世界存档）",
+                FieldSpec.required("name", ValueKind.STRING, "变量名，例如 heals"),
+                FieldSpec.required("value", ValueKind.FLOAT, "数值")));
+
+        register(ActionSpec.of("add_var", "给持久变量加一个增量",
+                FieldSpec.required("name", ValueKind.STRING, "变量名"),
+                FieldSpec.required("delta", ValueKind.FLOAT, "增量，可为负")));
+
+        register(ActionSpec.of("log_var", "把持久变量的当前值写进日志",
+                FieldSpec.required("name", ValueKind.STRING, "变量名")));
+
         register(ActionSpec.of("cancel", "取消事件（仅可取消的事件）"));
     }
 
