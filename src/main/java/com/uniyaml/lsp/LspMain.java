@@ -1,0 +1,359 @@
+package com.uniyaml.lsp;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import com.uniyaml.core.Diagnostic;
+import com.uniyaml.core.Directive;
+import com.uniyaml.core.DirectiveRegistry;
+import com.uniyaml.core.Instruction;
+import com.uniyaml.core.JsonWriter;
+import com.uniyaml.core.ScriptCompiler;
+import com.uniyaml.core.SourceFile;
+import com.uniyaml.core.SourceSpan;
+import com.uniyaml.core.contract.ContractLibrary;
+import com.uniyaml.core.contract.ContractValidator;
+import com.uniyaml.core.recipe.RecipeFilter;
+import com.uniyaml.core.topology.RecipeGraphEntries;
+import com.uniyaml.core.topology.TopologyAnalyzer;
+import com.uniyaml.core.topology.TopologyBaseline;
+import com.uniyaml.core.topology.TopologyConfig;
+
+/**
+ * 最小 LSP 服务：让 VS Code 直接看到 UniYAML 的诊断、补全和拓扑影响。
+ *
+ * <p>用法：{@code java -cp <classes:snakeyaml> com.uniyaml.lsp.LspMain --root <工程目录>}。
+ * 协议是标准 JSON-RPC over stdio（Content-Length 帧）。</p>
+ */
+public final class LspMain {
+
+    private static Path recipesFile;
+    private static final DirectiveRegistry REGISTRY = DirectiveRegistry.builtin();
+
+    private LspMain() {
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path root = null;
+        Path contracts = null;
+        for (int i = 0; i < args.length; i++) {
+            switch (args[i]) {
+                case "--root" -> root = Path.of(args[++i]);
+                case "--recipes" -> recipesFile = Path.of(args[++i]);
+                case "--contracts" -> contracts = Path.of(args[++i]);
+                default -> {
+                }
+            }
+        }
+        if (root != null) {
+            if (recipesFile == null) {
+                recipesFile = root.resolve("config/uniyaml/recipes.json");
+            }
+            if (contracts == null) {
+                contracts = root.resolve("config/uniyaml/contracts");
+            }
+        }
+        if (contracts != null && Files.isDirectory(contracts)) {
+            ContractLibrary.INSTANCE.load(contracts);
+        }
+        if (recipesFile != null && Files.isRegularFile(recipesFile)) {
+            TopologyBaseline.INSTANCE.load(recipesFile);
+        }
+
+        BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+        OutputStream out = System.out;
+        while (true) {
+            String body = readMessage(in);
+            if (body == null) {
+                return;
+            }
+            try {
+                handle(body, out);
+            } catch (Exception e) {
+                // 单个消息失败不能让服务端退出
+                System.err.println("uniyaml-lsp: " + e);
+            }
+        }
+    }
+
+    private static String readMessage(BufferedReader in) throws IOException {
+        int length = -1;
+        String header;
+        while ((header = in.readLine()) != null) {
+            if (header.isEmpty()) {
+                break;
+            }
+            String lower = header.toLowerCase();
+            if (lower.startsWith("content-length:")) {
+                length = Integer.parseInt(header.substring(header.indexOf(':') + 1).trim());
+            }
+        }
+        if (length < 0) {
+            return null;
+        }
+        char[] buffer = new char[length];
+        int read = 0;
+        while (read < length) {
+            int n = in.read(buffer, read, length - read);
+            if (n < 0) {
+                return null;
+            }
+            read += n;
+        }
+        return new String(buffer);
+    }
+
+    private static void handle(String body, OutputStream out) throws IOException {
+        if (!(ContractValidator.read(body) instanceof Map<?, ?> message)) {
+            return;
+        }
+        String method = message.get("method") instanceof String text ? text : "";
+        Object id = message.get("id");
+        Object rawParams = message.get("params");
+        Map<?, ?> params = rawParams instanceof Map<?, ?> map ? map : Map.of();
+
+        switch (method) {
+            case "initialize" -> respond(out, id, Map.of(
+                    "capabilities", Map.of(
+                            "textDocumentSync", 1,
+                            "completionProvider", Map.of("triggerCharacters", List.of(" ", ":"))),
+                    "serverInfo", Map.of("name", "uniyaml-lsp", "version", "0.1.0")));
+            case "initialized" -> {
+            }
+            case "shutdown" -> respond(out, id, null);
+            case "exit" -> System.exit(0);
+            case "textDocument/didOpen", "textDocument/didChange", "textDocument/didSave" ->
+                    publish(out, params);
+            case "textDocument/completion" -> complete(out, id, params);
+            default -> {
+                if (id != null) {
+                    respond(out, id, null);
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- 诊断
+
+    private static void publish(OutputStream out, Map<?, ?> params) throws IOException {
+        Document document = document(params);
+        if (document == null) {
+            return;
+        }
+
+        var compiled = new ScriptCompiler(REGISTRY)
+                .compile(new SourceFile(document.path, document.text));
+        List<Diagnostic> diagnostics = new ArrayList<>(compiled.diagnostics());
+
+        List<Instruction> instructions = compiled.instructions();
+        if (TopologyBaseline.INSTANCE.loaded()) {
+            Map<String, String> generated = new LinkedHashMap<>();
+            for (Instruction instruction : instructions) {
+                if ("recipes".equals(instruction.directive())
+                        && instruction.value() instanceof Map<?, ?> map) {
+                    map.forEach((key, value) -> generated.put(String.valueOf(key), String.valueOf(value)));
+                }
+            }
+            SourceSpan anchor = anchorOf(instructions, document.path);
+            diagnostics.addAll(TopologyAnalyzer.analyze(
+                    TopologyBaseline.INSTANCE.entries(),
+                    RecipeGraphEntries.fromPack(generated),
+                    filtersOf(instructions), anchor, topologyOf(instructions)));
+        }
+
+        List<Object> items = new ArrayList<>();
+        for (Diagnostic diagnostic : diagnostics) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("range", range(diagnostic.span()));
+            item.put("severity", diagnostic.isError() ? 1 : 2);
+            item.put("code", diagnostic.code());
+            item.put("source", "uniyaml");
+            item.put("message", diagnostic.hint() == null || diagnostic.hint().isBlank()
+                    ? diagnostic.message()
+                    : diagnostic.message() + "\n" + diagnostic.hint());
+            items.add(item);
+        }
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("uri", document.uri);
+        payload.put("diagnostics", items);
+        notify(out, "textDocument/publishDiagnostics", payload);
+    }
+
+    private record Document(String uri, Path path, String text) {
+    }
+
+    private static Document document(Map<?, ?> params) {
+        Object raw = params.get("textDocument");
+        if (!(raw instanceof Map<?, ?> textDocument)) {
+            return null;
+        }
+        String uri = textDocument.get("uri") instanceof String text ? text : null;
+        if (uri == null) {
+            return null;
+        }
+        String text = textDocument.get("text") instanceof String value ? value : null;
+        if (text == null && params.get("contentChanges") instanceof List<?> changes
+                && !changes.isEmpty() && changes.get(changes.size() - 1) instanceof Map<?, ?> change
+                && change.get("text") instanceof String value) {
+            text = value;
+        }
+        if (text == null) {
+            return null;
+        }
+        return new Document(uri, pathOf(uri), text);
+    }
+
+    private static Path pathOf(String uri) {
+        try {
+            return Path.of(URI.create(uri));
+        } catch (Exception e) {
+            return Path.of(uri);
+        }
+    }
+
+    private static Map<String, Object> range(SourceSpan span) {
+        Map<String, Object> start = new LinkedHashMap<>();
+        start.put("line", Math.max(0, span.startLine() - 1));
+        start.put("character", Math.max(0, span.startColumn() - 1));
+        Map<String, Object> end = new LinkedHashMap<>();
+        end.put("line", Math.max(0, span.endLine() - 1));
+        end.put("character", Math.max(0, span.endColumn() - 1));
+        Map<String, Object> range = new LinkedHashMap<>();
+        range.put("start", start);
+        range.put("end", end);
+        return range;
+    }
+
+    private static SourceSpan anchorOf(List<Instruction> instructions, Path path) {
+        for (Instruction instruction : instructions) {
+            if ("recipes".equals(instruction.directive())) {
+                return instruction.span();
+            }
+        }
+        return new SourceSpan(path, 1, 1, 1, 1);
+    }
+
+    private static List<RecipeFilter> filtersOf(List<Instruction> instructions) {
+        List<RecipeFilter> filters = new ArrayList<>();
+        for (Instruction instruction : instructions) {
+            if ("recipe_remove".equals(instruction.directive())
+                    && instruction.value() instanceof List<?> list) {
+                for (Object item : list) {
+                    if (item instanceof RecipeFilter filter) {
+                        filters.add(filter);
+                    }
+                }
+            }
+        }
+        return filters;
+    }
+
+    private static TopologyConfig topologyOf(List<Instruction> instructions) {
+        for (Instruction instruction : instructions) {
+            if ("topology".equals(instruction.directive())
+                    && instruction.value() instanceof TopologyConfig config) {
+                return config;
+            }
+        }
+        return TopologyConfig.empty();
+    }
+
+    // ---------------------------------------------------------------- 补全
+
+    private static void complete(OutputStream out, Object id, Map<?, ?> params) throws IOException {
+        List<Object> items = new ArrayList<>();
+        for (Directive directive : REGISTRY.all()) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("label", directive.id());
+            item.put("kind", 9);
+            item.put("detail", directive.kind().label());
+            item.put("documentation", Map.of("kind", "markdown",
+                    "value", directive.doc() + (directive.example().isBlank() ? ""
+                            : "\n\n```yaml\n" + directive.example() + "\n```")));
+            items.add(item);
+        }
+        respond(out, id, Map.of("isIncomplete", false, "items", items));
+    }
+
+    // ---------------------------------------------------------------- 传输
+
+    private static void respond(OutputStream out, Object id, Object result) throws IOException {
+        Map<String, Object> message = new LinkedHashMap<>();
+        message.put("jsonrpc", "2.0");
+        message.put("id", id);
+        message.put("result", result);
+        send(out, message);
+    }
+
+    private static void notify(OutputStream out, String method, Object params) throws IOException {
+        Map<String, Object> message = new LinkedHashMap<>();
+        message.put("jsonrpc", "2.0");
+        message.put("method", method);
+        message.put("params", params);
+        send(out, message);
+    }
+
+    private static void send(OutputStream out, Map<String, Object> message) throws IOException {
+        String json = compactJson(message);
+        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+        out.write(("Content-Length: " + bytes.length + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        out.write(bytes);
+        out.flush();
+    }
+
+    /** 紧凑 JSON（诊断量大，省字节）。 */
+    private static String compactJson(Object value) {
+        StringBuilder out = new StringBuilder();
+        writeCompact(value, out);
+        return out.toString();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void writeCompact(Object value, StringBuilder out) {
+        if (value instanceof Map<?, ?> map) {
+            out.append('{');
+            boolean first = true;
+            for (var entry : map.entrySet()) {
+                if (!first) {
+                    out.append(',');
+                }
+                first = false;
+                out.append(JsonWriter.quote(String.valueOf(entry.getKey()))).append(':');
+                writeCompact(entry.getValue(), out);
+            }
+            out.append('}');
+            return;
+        }
+        if (value instanceof List<?> list) {
+            out.append('[');
+            for (int i = 0; i < list.size(); i++) {
+                if (i > 0) {
+                    out.append(',');
+                }
+                writeCompact(list.get(i), out);
+            }
+            out.append(']');
+            return;
+        }
+        if (value instanceof Number || value instanceof Boolean) {
+            out.append(value);
+            return;
+        }
+        if (value == null) {
+            out.append("null");
+            return;
+        }
+        out.append(JsonWriter.quote(String.valueOf(value)));
+    }
+}

@@ -55,6 +55,18 @@ public final class DirectiveRegistry {
                           - mod: create
                         """));
 
+        registry.register(Directive.mapping("topology", List.of(
+                FieldSpec.optional("disabled", ValueKind.BOOL, "整体关闭拓扑分析"),
+                FieldSpec.optional("allowed_orphans", ValueKind.LIST, "允许失去唯一来源的物品 id"),
+                FieldSpec.optional("allowed_cycles", ValueKind.LIST, "允许的循环（物品 id 列表的列表）")
+        ), "拓扑分析的例外：设计上合理的循环、可接受的孤儿产物。",
+                """
+                        topology:
+                          allowed_orphans: [minecraft:torch]
+                          allowed_cycles:
+                            - [create:gearbox, create:vertical_gearbox]
+                        """));
+
         registry.register(Directive.scalar("items", ValueKind.ITEMS,
                 "声明物品：生成物品模型、语言文件、物品标签。键是物品 id。",
                 """

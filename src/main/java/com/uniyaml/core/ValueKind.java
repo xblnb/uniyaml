@@ -22,6 +22,8 @@ public enum ValueKind {
     EVENT("事件绑定"),
     /** 配方移除过滤：列表形式，解析见 {@link com.uniyaml.core.recipe.RecipeFilterParser}。 */
     RECIPE_FILTERS("配方过滤列表"),
+    /** 拓扑分析例外配置，解析见 {@link com.uniyaml.core.topology.TopologyParser}。 */
+    TOPOLOGY("拓扑例外配置"),
     ANY("任意值");
 
     private final String label;

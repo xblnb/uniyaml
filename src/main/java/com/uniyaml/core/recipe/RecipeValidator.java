@@ -171,6 +171,8 @@ public final class RecipeValidator {
         }
 
         if (ok) {
+            // 引用完整性：物品/标签是否存在（有注册表快照时生效）
+            ReferenceChecker.check(json, body.span(), diagnostics);
             ok = crossCheckShaped(id, json,
                     patternEntry == null ? body.span() : patternEntry.value().span(), diagnostics);
         }

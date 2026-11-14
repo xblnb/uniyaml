@@ -18,7 +18,13 @@ import com.uniyaml.core.SourceSpan;
  * </pre>
  */
 public record RecipeFilter(String id, String output, String input, String type, String mod,
-                           SourceSpan span) {
+                           boolean allowOrphans, SourceSpan span) {
+
+    /** 默认写法：删除影响会提示"失去唯一来源"。 */
+    public RecipeFilter(String id, String output, String input, String type, String mod,
+                        SourceSpan span) {
+        this(id, output, input, type, mod, false, span);
+    }
 
     public boolean matches(RecipeView view) {
         if (id != null && !id.equals(view.id())) {
@@ -52,7 +58,7 @@ public record RecipeFilter(String id, String output, String input, String type, 
     /** 用于内容哈希：过滤条件变了也要触发重载。 */
     public String signature() {
         return String.join(",", nullSafe(id), nullSafe(mod), nullSafe(type),
-                nullSafe(output), nullSafe(input));
+                nullSafe(output), nullSafe(input), String.valueOf(allowOrphans));
     }
 
     private static void append(StringBuilder text, String key, String value) {

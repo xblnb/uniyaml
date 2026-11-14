@@ -273,6 +273,31 @@ public final class ScriptManager {
         String previousFilterSignature = com.uniyaml.core.recipe.RecipeFilters.INSTANCE.signature();
         com.uniyaml.core.recipe.RecipeFilters.INSTANCE.set(filters);
 
+        // 拓扑例外配置 + 删除影响分析：诊断直接挂到脚本行列位置
+        com.uniyaml.core.topology.TopologyConfig topology = com.uniyaml.core.topology.TopologyConfig.empty();
+        com.uniyaml.core.SourceSpan topologySpan = null;
+        for (com.uniyaml.core.Instruction instruction : allInstructions) {
+            if ("topology".equals(instruction.directive())
+                    && instruction.value() instanceof com.uniyaml.core.topology.TopologyConfig config) {
+                topology = config;
+            }
+            if ("recipes".equals(instruction.directive()) && topologySpan == null) {
+                topologySpan = instruction.span();
+            }
+        }
+        com.uniyaml.core.topology.TopologyConfigs.INSTANCE.set(topology);
+
+        com.uniyaml.core.topology.TopologyBaseline.INSTANCE
+                .load(dir.getParent().resolve("recipes.json"));
+        if (com.uniyaml.core.topology.TopologyBaseline.INSTANCE.loaded()) {
+            com.uniyaml.core.SourceSpan anchor = topologySpan == null
+                    ? new com.uniyaml.core.SourceSpan(dir.resolve("topology.yaml"), 1, 1, 1, 1)
+                    : topologySpan;
+            diagnostics.addAll(com.uniyaml.core.topology.TopologyAnalyzer.analyze(
+                    com.uniyaml.core.topology.TopologyBaseline.INSTANCE.entries(),
+                    com.uniyaml.core.topology.RecipeGraphEntries.fromPack(generated),
+                    filters, anchor, topology));
+        }
         // 内容哈希：判断这次重载是否真的改了游戏数据（决定要不要再触发一次资源重载）
         String hash = com.uniyaml.core.ContentHash.of(generated) + "|"
                 + com.uniyaml.core.recipe.RecipeFilters.INSTANCE.signature();

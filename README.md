@@ -24,6 +24,8 @@
 | 跨加载器一致性（字节级） | ✅ **两边清单逐字节相同（1602B / 同一 SHA-256）** |
 | 模组共存（Create 6.0.10） | ✅ **2819 → 移除 1526 条 Create 配方 → 1293** |
 | 契约闭环（生成 → 校验） | ✅ **40 类型 / 103 字段；UY038、UY003 真机生效** |
+| 编辑器集成（LSP + VS Code） | ✅ **initialize/didOpen 冒烟通过；诊断进编辑器** |
+| 拓扑工作流（删配方影响 / 循环例外） | ✅ **自检 6/6；UY042 挂到删除行** |
 | Fabric 客户端资源 | ✅ **真机：预生成命中缓存，无模型缺失告警** |
 | 契约格式作为公开标准（规范 + Schema + 校验） | ✅ **治理自检 14/14**，见 [docs/contracts-spec.md](docs/contracts-spec.md) |
 | 一致性用例数据化（第三方可自证兼容） | ✅ **3/3 通过，改坏期望会失败** |
@@ -785,6 +787,44 @@ on:
 1. 客户端没有服务端实例，脚本原先是**从不加载**的，所以模型/语言根本不生成 → 新增 `ClientScriptReloadListener`（`RegisterClientReloadListenersEvent`），用 `reload(null, ...)` 生成资源；
 2. 生成时机必须在**第一次资源重载开始之前**：放在注册监听器时执行，模型第一次就能读到；放在 `FMLClientSetupEvent` 就晚了一轮（实测无效）；
 3. 剩下的 **Missing textures 告警是预期行为**：我们只生成模型 JSON，不生成 PNG，贴图需要用户提供。后续可加 `color:` 自动生成占位贴图（需要在 `ScriptData` 里支持二进制资源）。
+
+### 在 VS Code 里使用（LSP）
+
+YAML 的作者基本都在 VS Code 里写，所以反馈必须进编辑器，而不是只躺在终端和游戏日志里。
+
+架构很薄：`com.uniyaml.core`（纯 Java）→ **语言服务器**（JSON-RPC over stdio）→ 零依赖 VS Code 扩展。
+
+提供：
+
+| 能力 | 说明 |
+| --- | --- |
+| 诊断 | 行列级 `UY0xx`，含契约校验（UY038/UY003）与拓扑影响（UY042/UY043） |
+| 补全 | 顶层指令 + 文档（来自指令注册表，单一事实来源） |
+| 拓扑反馈 | 删除配方导致物品失去唯一来源时，警告挂在**那行 YAML** 上 |
+
+构建与冒烟测试：
+
+```powershell
+.\tools\lsp-build.ps1     # 编译到 x-lint\lsp-classes
+.\tools\lsp-check.ps1     # 启动服务器、发 initialize/didOpen、校验 UY002
+```
+
+```
+initialize response : OK
+diagnostics (UY002): OK
+```
+
+接入 VS Code：
+
+1. 把 `vscode/` 复制到 `%USERPROFILE%\.vscode\extensions\uniyaml-0.1.0\`；
+2. 设置里填：
+   ```json
+   "uniyaml.lspClasspath": "E:\\Uniyaml\\x-lint\\lsp-classes;E:\\Uniyaml\\.tools\\snakeyaml-2.2.jar",
+   "uniyaml.root": "E:\\Uniyaml"
+   ```
+3. 打开 `config/uniyaml/` 下的 YAML（或 `*.uyaml`），诊断会实时出现。
+
+**为什么不直接发 JSON Schema**：Schema 能给补全和类型校验，但给不了"你刚删的这条配方让 3 个物品失去来源""这次新增形成了循环（是否设计意图？）"这类**跨文件、跨数据快照**的分析。LSP 才能把这类结果挂到正确的位置上。
 
 ### 契约闭环：自动生成 → 编译期校验（2026-11-14）
 

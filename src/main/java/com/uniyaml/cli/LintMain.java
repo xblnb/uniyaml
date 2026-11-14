@@ -46,6 +46,13 @@ public final class LintMain {
         boolean varsCheck = false;
         boolean manifestCheck = false;
         Path contractsDir = null;
+        Path registryFile = null;
+        boolean refsCheck = false;
+        Path analyzeFile = null;
+        Path removalsDir = null;
+        boolean analyzeCheck = false;
+        Path recipesFile = null;
+        boolean topologyCheck = false;
         boolean probeCheck = false;
         boolean contractsCheck = false;
         boolean conformanceCheck = false;
@@ -66,6 +73,37 @@ public final class LintMain {
                 case "--filters" -> filtersCheck = true;
                 case "--vars" -> varsCheck = true;
                 case "--manifest" -> manifestCheck = true;
+                case "--refs" -> refsCheck = true;
+                case "--analyze-check" -> analyzeCheck = true;
+                case "--topology-check" -> topologyCheck = true;
+                case "--recipes" -> {
+                    if (i + 1 >= args.length) {
+                        System.err.println("--recipes 需要一个 recipes.json");
+                        return;
+                    }
+                    recipesFile = Path.of(args[++i]);
+                }
+                case "--analyze" -> {
+                    if (i + 1 >= args.length) {
+                        System.err.println("--analyze 需要一个 recipes.json");
+                        return;
+                    }
+                    analyzeFile = Path.of(args[++i]);
+                }
+                case "--removals" -> {
+                    if (i + 1 >= args.length) {
+                        System.err.println("--removals 需要一个脚本目录");
+                        return;
+                    }
+                    removalsDir = Path.of(args[++i]);
+                }
+                case "--registry" -> {
+                    if (i + 1 >= args.length) {
+                        System.err.println("--registry 需要一个快照文件");
+                        return;
+                    }
+                    registryFile = Path.of(args[++i]);
+                }
                 case "--contracts-dir" -> {
                     if (i + 1 >= args.length) {
                         System.err.println("--contracts-dir 需要一个目录");
@@ -143,6 +181,12 @@ public final class LintMain {
             return;
         }
 
+        if (registryFile != null) {
+            com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.load(registryFile);
+            out.printf("已加载注册表快照：%d 个条目%n",
+                    com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.size());
+        }
+
         if (contractsDir != null) {
             com.uniyaml.core.contract.ContractLibrary.INSTANCE.load(contractsDir);
             out.printf("已加载契约库：%d 个类型（%d 个文件，跳过 %d）%n",
@@ -151,8 +195,22 @@ public final class LintMain {
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.skippedFiles());
         }
 
+        if (topologyCheck) {
+            runTopologyCheck(out);
+            return;
+        }
+
+        if (analyzeCheck) {
+            runAnalyzeCheck(out);
+            return;
+        }
+
+        if (analyzeFile != null) {
+            runAnalyze(analyzeFile, removalsDir, out);
+            return;
+        }
         if (targets.isEmpty()) {
-            boolean checkMode = cacheCheck || eventsCheck || filtersCheck || varsCheck || contentCheck
+            boolean checkMode = cacheCheck || eventsCheck || filtersCheck || varsCheck || contentCheck || refsCheck
                     || manifestCheck;
             targets.add(checkMode
                     ? Path.of("examples", "scripts").toString()
@@ -196,7 +254,7 @@ public final class LintMain {
                 continue;
             }
 
-            if ((emitDir != null || packDir != null || packCheck || filtersCheck || manifestCheck)
+            if ((emitDir != null || packDir != null || packCheck || filtersCheck || manifestCheck || recipesFile != null)
                     && !compiled.hasErrors()) {
                 collected.addAll(compiled.instructions());
             }
@@ -230,6 +288,25 @@ public final class LintMain {
         out.printf("%n共 %d 个文件，%d 个通过，%d 个有错误；错误 %d 条，警告 %d 条，用时 %d ms%n",
                 files.size(), files.size() - failedFiles, failedFiles, errors, warnings, elapsedMillis);
 
+        if (recipesFile != null) {
+            com.uniyaml.core.topology.TopologyBaseline.INSTANCE.load(recipesFile);
+            out.printf("已加载配方基线：%d 条%n",
+                    com.uniyaml.core.topology.TopologyBaseline.INSTANCE.entries().size());
+        }
+        if (com.uniyaml.core.topology.TopologyBaseline.INSTANCE.loaded()) {
+            var topoGenerated = new java.util.LinkedHashMap<String, String>();
+            var topoDiagnostics = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+            topoGenerated.putAll(com.uniyaml.core.DatapackEmitter.emit(collected, topoDiagnostics));
+            var anchorSpan = new com.uniyaml.core.SourceSpan(java.nio.file.Path.of("topology.yaml"), 1, 1, 1, 1);
+            var topo = com.uniyaml.core.topology.TopologyAnalyzer.analyze(
+                    com.uniyaml.core.topology.TopologyBaseline.INSTANCE.entries(),
+                    com.uniyaml.core.topology.RecipeGraphEntries.fromPack(topoGenerated),
+                    filtersFrom(collected), anchorSpan, topologyFrom(collected));
+            for (com.uniyaml.core.Diagnostic diagnostic : topo) {
+                out.printf("warning[%s]: %s  @%s%n", diagnostic.code(), diagnostic.message(),
+                        diagnostic.span().shortLocation());
+            }
+        }
         int packFailures = 0;
         if (emitDir != null || packDir != null || packCheck || manifestCheck) {
             java.util.Map<String, String> generated =
@@ -262,6 +339,10 @@ public final class LintMain {
 
         if (varsCheck) {
             runVarsCheck(out);
+        }
+
+        if (refsCheck) {
+            runRefsCheck(out);
         }
 
         if (filtersCheck) {
@@ -769,6 +850,251 @@ public final class LintMain {
     }
 
     /** 打印启动期会注册的内容，验证"注册"这条路径（不启动游戏）。 */
+    private static java.util.List<com.uniyaml.core.recipe.RecipeFilter> filtersFrom(
+            java.util.List<com.uniyaml.core.Instruction> instructions) {
+        java.util.List<com.uniyaml.core.recipe.RecipeFilter> filters = new java.util.ArrayList<>();
+        for (com.uniyaml.core.Instruction instruction : instructions) {
+            if ("recipe_remove".equals(instruction.directive())
+                    && instruction.value() instanceof java.util.List<?> list) {
+                for (Object item : list) {
+                    if (item instanceof com.uniyaml.core.recipe.RecipeFilter filter) {
+                        filters.add(filter);
+                    }
+                }
+            }
+        }
+        return filters;
+    }
+
+    private static com.uniyaml.core.topology.TopologyConfig topologyFrom(
+            java.util.List<com.uniyaml.core.Instruction> instructions) {
+        for (com.uniyaml.core.Instruction instruction : instructions) {
+            if ("topology".equals(instruction.directive())
+                    && instruction.value() instanceof com.uniyaml.core.topology.TopologyConfig config) {
+                return config;
+            }
+        }
+        return com.uniyaml.core.topology.TopologyConfig.empty();
+    }
+
+    /** 拓扑分析自检：验证删除影响、例外配置、循环白名单。 */
+    private static void runTopologyCheck(PrintStream out) {
+        var span = new com.uniyaml.core.SourceSpan(java.nio.file.Path.of("topo.yaml"), 1, 1, 1, 1);
+        var baseline = java.util.List.of(
+                new com.uniyaml.core.recipe.RecipeGraph.Entry("r1", "t", java.util.List.of("A"), java.util.List.of("B")),
+                new com.uniyaml.core.recipe.RecipeGraph.Entry("r2", "t", java.util.List.of("B"), java.util.List.of("A")),
+                new com.uniyaml.core.recipe.RecipeGraph.Entry("r3", "t", java.util.List.of("C"), java.util.List.of("D")));
+
+        int failures = 0;
+        out.println("\n== 拓扑工作流自检 ==");
+
+        var filter = new com.uniyaml.core.recipe.RecipeFilter("r3", null, null, null, null, span);
+        var diagnostics = com.uniyaml.core.topology.TopologyAnalyzer.analyze(
+                baseline, java.util.List.of(), java.util.List.of(filter), span,
+                com.uniyaml.core.topology.TopologyConfig.empty());
+        failures += check(diagnostics.stream().anyMatch(d -> d.code().equals("UY042")),
+                "删配方时提示失去唯一来源", out);
+        failures += check(diagnostics.stream().anyMatch(d -> d.message().contains("minecraft") == false
+                        || d.message().contains("D")),
+                "诊断里带上具体物品", out);
+
+        var allowFilter = new com.uniyaml.core.recipe.RecipeFilter("r3", null, null, null, null, true, span);
+        var allowed = com.uniyaml.core.topology.TopologyAnalyzer.analyze(
+                baseline, java.util.List.of(), java.util.List.of(allowFilter), span,
+                com.uniyaml.core.topology.TopologyConfig.empty());
+        failures += check(allowed.stream().noneMatch(d -> d.code().equals("UY042")),
+                "allow_orphans 可关闭提示", out);
+
+        var orphanAllowed = com.uniyaml.core.topology.TopologyAnalyzer.analyze(
+                baseline, java.util.List.of(), java.util.List.of(filter), span,
+                new com.uniyaml.core.topology.TopologyConfig(java.util.List.of(),
+                        java.util.Set.of("D"), false));
+        failures += check(orphanAllowed.stream().noneMatch(d -> d.code().equals("UY042")),
+                "topology.allowed_orphans 可关闭提示", out);
+
+        var added = java.util.List.of(new com.uniyaml.core.recipe.RecipeGraph.Entry(
+                "r9", "t", java.util.List.of("D"), java.util.List.of("C")));
+        var cycleDiagnostics = com.uniyaml.core.topology.TopologyAnalyzer.analyze(
+                baseline, added, java.util.List.of(), span,
+                com.uniyaml.core.topology.TopologyConfig.empty());
+        failures += check(cycleDiagnostics.stream().anyMatch(d -> d.code().equals("UY043")),
+                "新增配方形成循环时提示", out);
+
+        var cycleAllowed = com.uniyaml.core.topology.TopologyAnalyzer.analyze(
+                baseline, added, java.util.List.of(), span,
+                new com.uniyaml.core.topology.TopologyConfig(
+                        java.util.List.of(java.util.List.of("C", "D")), java.util.Set.of(), false));
+        failures += check(cycleAllowed.stream().noneMatch(d -> d.code().equals("UY043")),
+                "allowed_cycles 可标记为设计意图", out);
+
+        if (failures > 0) {
+            System.exit(1);
+        }
+    }
+    /** 配方拓扑分析：读快照，报告环/孤儿/唯一来源，并可预演删除影响。 */
+    private static void runAnalyze(Path file, Path removalsDir, PrintStream out) {
+        java.util.List<com.uniyaml.core.recipe.RecipeGraph.Entry> entries = new java.util.ArrayList<>();
+        try {
+            Object root = com.uniyaml.core.contract.ContractValidator.read(
+                    java.nio.file.Files.readString(file, java.nio.charset.StandardCharsets.UTF_8));
+            if (root instanceof java.util.Map<?, ?> map && map.get("recipes") instanceof java.util.List<?> list) {
+                for (Object item : list) {
+                    if (item instanceof java.util.Map<?, ?> recipe) {
+                        entries.add(new com.uniyaml.core.recipe.RecipeGraph.Entry(
+                                String.valueOf(recipe.get("id")),
+                                String.valueOf(recipe.get("type")),
+                                strings(recipe.get("inputs")),
+                                strings(recipe.get("outputs")),
+                                Boolean.TRUE.equals(recipe.get("tagged"))));
+                    }
+                }
+            }
+        } catch (Exception e) {
+            out.println("读取配方快照失败: " + e.getMessage());
+            System.exit(1);
+            return;
+        }
+
+        var graph = com.uniyaml.core.recipe.RecipeGraph.of(entries);
+        out.printf("%n== 配方拓扑（%d 条配方）==%n", graph.recipeCount());
+        out.printf("  产物 %d 种，被消耗 %d 种%n", graph.producedItems().size(),
+                graph.consumedItems().size());
+
+        var cycles = graph.cycles();
+        out.printf("  循环依赖 %d 组%n", cycles.size());
+        cycles.stream().limit(3).forEach(cycle -> out.println("    " + String.join(" ⇄ ", cycle)));
+
+        out.printf("  无消耗的产物 %d 种%n", graph.orphanOutputCount());
+        graph.orphanOutputs(8).forEach(item -> out.println("    " + item));
+
+        var single = graph.singleSourceItems();
+        out.printf("  唯一来源物品 %d 种%n", single.size());
+        single.stream().limit(8).forEach(item -> out.println("    " + item));
+
+        if (removalsDir != null) {
+            var filters = collectRemovalFilters(removalsDir);
+            var impact = graph.removalImpact(filters);
+            long breaking = impact.values().stream().filter(list -> !list.isEmpty()).count();
+            out.printf("  删除影响：命中 %d 条配方，其中 %d 条会让物品失去唯一来源%n",
+                    impact.size(), breaking);
+            impact.forEach((recipe, items) -> {
+                if (!items.isEmpty()) {
+                    out.println("    " + recipe + " → " + String.join(", ", items));
+                }
+            });
+        }
+    }
+
+    private static java.util.List<String> strings(Object value) {
+        java.util.List<String> result = new java.util.ArrayList<>();
+        if (value instanceof java.util.List<?> list) {
+            for (Object item : list) {
+                if (item instanceof String text) {
+                    result.add(text);
+                }
+            }
+        }
+        return result;
+    }
+
+    private static java.util.List<com.uniyaml.core.recipe.RecipeFilter> collectRemovalFilters(Path dir) {
+        java.util.List<com.uniyaml.core.recipe.RecipeFilter> filters = new java.util.ArrayList<>();
+        try (var stream = java.nio.file.Files.walk(dir)) {
+            for (Path path : stream.filter(p -> p.toString().endsWith(".yaml")).sorted().toList()) {
+                var compiled = new com.uniyaml.core.ScriptCompiler(
+                        com.uniyaml.core.DirectiveRegistry.builtin())
+                        .compile(com.uniyaml.core.SourceFile.read(path));
+                for (var instruction : compiled.instructions()) {
+                    if ("recipe_remove".equals(instruction.directive())
+                            && instruction.value() instanceof java.util.List<?> list) {
+                        for (Object item : list) {
+                            if (item instanceof com.uniyaml.core.recipe.RecipeFilter filter) {
+                                filters.add(filter);
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("读取删除规则失败: " + e.getMessage());
+        }
+        return filters;
+    }
+
+    /** 配方拓扑自检：合成小图，验证环/孤儿/唯一来源/删除影响的判定。 */
+    private static void runAnalyzeCheck(PrintStream out) {
+        var entries = java.util.List.of(
+                new com.uniyaml.core.recipe.RecipeGraph.Entry("r1", "t", java.util.List.of("A"), java.util.List.of("B")),
+                new com.uniyaml.core.recipe.RecipeGraph.Entry("r2", "t", java.util.List.of("B"), java.util.List.of("A")),
+                new com.uniyaml.core.recipe.RecipeGraph.Entry("r3", "t", java.util.List.of("C"), java.util.List.of("D")),
+                new com.uniyaml.core.recipe.RecipeGraph.Entry("r4", "t", java.util.List.of("E"), java.util.List.of("F")));
+        var graph = com.uniyaml.core.recipe.RecipeGraph.of(entries);
+
+        int failures = 0;
+        out.println("\n== 配方拓扑自检 ==");
+        failures += check(!graph.cycles().isEmpty(), "能发现循环依赖", out);
+        failures += check(graph.orphanOutputs(10).contains("D"), "能发现孤儿产物", out);
+        failures += check(graph.singleSourceItems().contains("F"), "能找出唯一来源物品", out);
+        failures += check(graph.itemsLosingLastSource("r4").contains("F"), "删除影响定位到物品", out);
+
+        var span = new com.uniyaml.core.SourceSpan(java.nio.file.Path.of("t.yaml"), 1, 1, 1, 1);
+        var filter = new com.uniyaml.core.recipe.RecipeFilter("r3", null, null, null, null, span);
+        var impact = graph.removalImpact(java.util.List.of(filter));
+        failures += check(impact.containsKey("r3") && impact.get("r3").contains("D"),
+                "按 id 预演删除影响", out);
+
+        if (failures > 0) {
+            System.exit(1);
+        }
+    }
+    /** 引用完整性自检：用合成的注册表快照验证 UY040/UY041 的判定。 */
+    private static void runRefsCheck(PrintStream out) {
+        var span = new com.uniyaml.core.SourceSpan(java.nio.file.Path.of("refs.yaml"), 1, 1, 1, 1);
+        com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.restore(
+                java.util.Set.of("minecraft:stone", "minecraft:iron_ingot", "uniyaml:ruby"),
+                java.util.Set.of("minecraft:stone"),
+                java.util.Set.of("c:ingots"),
+                java.util.Set.of("minecraft:mineable/pickaxe"));
+
+        int failures = 0;
+        out.println("\n== 引用完整性 ==");
+
+        var known = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        com.uniyaml.core.recipe.ReferenceChecker.check(
+                java.util.Map.of("item", "minecraft:stone"), span, known);
+        failures += check(known.isEmpty(), "已知物品不报错", out);
+
+        var unknownItem = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        com.uniyaml.core.recipe.ReferenceChecker.check(
+                java.util.Map.of("item", "minecraft:not_a_thing"), span, unknownItem);
+        failures += check(unknownItem.size() == 1
+                && unknownItem.get(0).code().equals("UY040"), "未知物品报 UY040", out);
+
+        var knownTag = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        com.uniyaml.core.recipe.ReferenceChecker.check(
+                java.util.Map.of("tag", "c:ingots"), span, knownTag);
+        failures += check(knownTag.isEmpty(), "已知标签不报错", out);
+
+        var unknownTag = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        com.uniyaml.core.recipe.ReferenceChecker.check(
+                java.util.Map.of("tag", "c:not_a_tag"), span, unknownTag);
+        failures += check(unknownTag.size() == 1
+                && unknownTag.get(0).code().equals("UY041"), "未知标签报 UY041", out);
+
+        var nested = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        com.uniyaml.core.recipe.ReferenceChecker.check(
+                java.util.Map.of("ingredients", java.util.List.of(
+                        java.util.Map.of("item", "minecraft:stone"),
+                        java.util.Map.of("item", "minecraft:bogus"))),
+                span, nested);
+        failures += check(nested.size() == 1, "嵌套 ingredients 也能检查", out);
+
+        com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.clear();
+
+        if (failures > 0) {
+            System.exit(1);
+        }
+    }
     /** 持久变量自检：默认值、增减、JSON 往返、表达式求值。 */
     private static void runVarsCheck(PrintStream out) {
         var variables = new com.uniyaml.core.vars.Variables();

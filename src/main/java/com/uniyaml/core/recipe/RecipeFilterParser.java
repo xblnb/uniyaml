@@ -19,7 +19,7 @@ public final class RecipeFilterParser {
 
     private static final Pattern ID = Pattern.compile("^[a-z0-9_.-]+:[a-z0-9_./-]+$");
     private static final Pattern NAMESPACE = Pattern.compile("^[a-z0-9_.-]+$");
-    private static final Set<String> KEYS = Set.of("id", "output", "input", "type", "mod");
+    private static final Set<String> KEYS = Set.of("id", "output", "input", "type", "mod", "allow_orphans");
 
     private RecipeFilterParser() {
     }
@@ -42,6 +42,7 @@ public final class RecipeFilterParser {
             String input = null;
             String type = null;
             String mod = null;
+            boolean allowOrphans = false;
             boolean ok = true;
 
             for (YamlEntry entry : map.entries()) {
@@ -69,6 +70,7 @@ public final class RecipeFilterParser {
                     case "input" -> input = value;
                     case "type" -> type = value;
                     case "mod" -> mod = value;
+                    case "allow_orphans" -> allowOrphans = Boolean.parseBoolean(value);
                     default -> {
                     }
                 }
@@ -111,7 +113,7 @@ public final class RecipeFilterParser {
             }
 
             if (ok) {
-                filters.add(new RecipeFilter(id, output, input, type, mod, item.span()));
+                filters.add(new RecipeFilter(id, output, input, type, mod, allowOrphans, item.span()));
             }
             index++;
         }

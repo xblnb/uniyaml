@@ -32,6 +32,7 @@ public final class NeoForgeEventHooks {
     /** 配方移除的代际检测 + 持久变量落盘（都是每 tick 一次的轻量检查）。 */
     @SubscribeEvent
     public static void onServerTick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
+        com.uniyaml.platform.RecipeDump.tick(event.getServer());   // 删除前快照：分析删除影响要用原始配方表
         com.uniyaml.script.RecipeRemover.onServerTick(event.getServer());
         com.uniyaml.runtime.VariableStore.flushIfDirty();
     }
