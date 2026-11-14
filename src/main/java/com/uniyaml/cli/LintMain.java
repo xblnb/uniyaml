@@ -221,6 +221,16 @@ public final class LintMain {
                         && new String(root.get("pack.mcmeta"), StandardCharsets.UTF_8).contains("\"pack_format\": 48"),
                 "pack.mcmeta 的 pack_format 是 48", out);
 
+        // 热重载依赖"内容哈希没变就不重复重载"，这里验证哈希的稳定性与敏感度
+        String hash = com.uniyaml.core.ContentHash.of(complete);
+        failures += check(hash.equals(com.uniyaml.core.ContentHash.of(complete)),
+                "内容哈希稳定: " + hash.substring(0, 12) + "…", out);
+
+        java.util.Map<String, String> mutated = new java.util.LinkedHashMap<>(complete);
+        mutated.put("data/uniyaml/tags/item/gems.json", "{\"values\":[]}");
+        failures += check(!hash.equals(com.uniyaml.core.ContentHash.of(mutated)),
+                "内容变化会改变哈希（触发追加重载）", out);
+
         out.printf("自检结果: %s（%d 项失败）%n", failures == 0 ? "全部通过" : "有失败", failures);
         return failures;
     }

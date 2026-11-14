@@ -58,8 +58,17 @@ public final class UniYamlCommand {
     }
 
     private static int report(CommandContext<CommandSourceStack> context, ScriptManager.ReloadResult result) {
+        // 数据有变化就触发资源重载，否则配方/标签在游戏里不会更新（KubeJS 的 /reload 就是这个效果）
+        if (result.contentChanged()) {
+            ScriptManager.requestHandlerSuppression();
+            context.getSource().getServer().reloadResources(
+                    context.getSource().getServer().getPackRepository().getSelectedIds());
+        }
+
         if (result.ok()) {
-            context.getSource().sendSuccess(() -> Component.literal("UniYAML: " + result.summary()), true);
+            context.getSource().sendSuccess(() -> Component.literal(
+                    "UniYAML: " + result.summary()
+                            + (result.contentChanged() ? "，已触发资源重载" : "")), true);
             return 1;
         }
 

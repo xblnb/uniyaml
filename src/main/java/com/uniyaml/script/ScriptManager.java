@@ -4,8 +4,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -53,6 +55,28 @@ public final class ScriptManager {
 
     private List<Diagnostic> lastDiagnostics = List.of();
 
+    /** 是否已经完成过一次加载（服务端启动时会先经历一次资源重载）。 */
+    private boolean loaded;
+
+    private String contentHash = "";
+
+    private static final java.util.concurrent.atomic.AtomicBoolean SUPPRESS_HANDLERS =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
+    /** 下一次脚本重载跳过运行时指令（用于"资源重载顺带跑脚本"的场景，避免日志重复）。 */
+    public static void requestHandlerSuppression() {
+        SUPPRESS_HANDLERS.set(true);
+    }
+
+    /** 取出并清掉抑制标记。 */
+    public static boolean consumeHandlerSuppression() {
+        return SUPPRESS_HANDLERS.getAndSet(false);
+    }
+
+    public boolean isLoaded() {
+        return loaded;
+    }
+
     private ScriptManager() {
         register(new com.uniyaml.script.handlers.LogHandler());
         register(new com.uniyaml.script.handlers.DebugHandler());
@@ -89,15 +113,20 @@ public final class ScriptManager {
 
     /** 重载全部脚本。 */
     public ReloadResult reload(MinecraftServer server) {
-        return reload(server, null);
+        return reload(server, null, true);
+    }
+
+    public ReloadResult reload(MinecraftServer server, Path only) {
+        return reload(server, only, true);
     }
 
     /**
      * 重载脚本。{@code only} 非空时只重编译并执行该文件（其余文件保持已生效状态）。
      *
-     * @param only 相对于脚本目录的路径；{@code null} 表示全量重载
+     * @param only        相对于脚本目录的路径；{@code null} 表示全量重载
+     * @param runHandlers 是否执行运行时指令；资源重载触发的二次重载传 false，避免日志重复
      */
-    public ReloadResult reload(MinecraftServer server, Path only) {
+    public ReloadResult reload(MinecraftServer server, Path only, boolean runHandlers) {
         List<Diagnostic> diagnostics = new ArrayList<>();
         Path dir = scriptsDir();
 
@@ -108,7 +137,7 @@ public final class ScriptManager {
             diagnostics.add(Diagnostic.error("UY009", SourceSpan.point(dir, 1, 1),
                     "无法准备脚本目录: " + e.getMessage()));
             lastDiagnostics = List.copyOf(diagnostics);
-            return new ReloadResult(scripts.size(), lastDiagnostics, 0, 0, 0, 0);
+            return new ReloadResult(scripts.size(), lastDiagnostics, 0, 0, 0, 0, false);
         }
 
         writeExampleIfMissing(dir);
@@ -118,7 +147,7 @@ public final class ScriptManager {
             targets = scan(dir, diagnostics);
             if (targets.isEmpty() && !diagnostics.isEmpty()) {
                 lastDiagnostics = List.copyOf(diagnostics);
-                return new ReloadResult(scripts.size(), lastDiagnostics, 0, 0, 0, 0);
+                return new ReloadResult(scripts.size(), lastDiagnostics, 0, 0, 0, 0, false);
             }
             cache.retainOnly(targets);
             // 全量重载：旧产物全部作废，失败的脚本不该留下上次生成的资源
@@ -129,7 +158,7 @@ public final class ScriptManager {
                 diagnostics.add(Diagnostic.error("UY011", SourceSpan.point(resolved, 1, 1),
                         "找不到脚本文件: " + only));
                 lastDiagnostics = List.copyOf(diagnostics);
-                return new ReloadResult(scripts.size(), lastDiagnostics, 0, 0, 0, 0);
+                return new ReloadResult(scripts.size(), lastDiagnostics, 0, 0, 0, 0, false);
             }
             targets = List.of(resolved);
         }
@@ -174,7 +203,7 @@ public final class ScriptManager {
         // 阶段 2：执行运行时指令（只执行本次重载的文件；数据类指令在阶段 3 统一处理）
         for (Path file : compiledFiles) {
             CompiledScript compiled = scripts.get(file);
-            if (compiled == null) {
+            if (compiled == null || !runHandlers) {
                 continue;
             }
 
@@ -213,15 +242,23 @@ public final class ScriptManager {
         com.uniyaml.core.ScriptData.INSTANCE.clearGenerated();
         generated.forEach(com.uniyaml.core.ScriptData.INSTANCE::putGenerated);
 
+        // 内容哈希：判断这次重载是否真的改了游戏数据（决定要不要再触发一次资源重载）
+        String hash = com.uniyaml.core.ContentHash.of(generated);
+        boolean contentChanged = !hash.equals(contentHash);
+        contentHash = hash;
+        loaded = true;
+
         lastDiagnostics = List.copyOf(diagnostics);
         lastDiagnostics.forEach(this::logDiagnostic);
 
-        LOGGER.info("UniYAML: 生效 {} 个脚本文件（重编译 {}，缓存 {}），编译 {}ms，执行 {}ms，{} 条诊断",
+        LOGGER.info("UniYAML: 生效 {} 个脚本文件（重编译 {}，缓存 {}），编译 {}ms，执行 {}ms，{} 条诊断{}",
                 scripts.size(), cache.misses(), cache.hits(),
-                compileNanos / 1_000_000, execNanos / 1_000_000, diagnostics.size());
+                compileNanos / 1_000_000, execNanos / 1_000_000, diagnostics.size(),
+                contentChanged ? "，内容已更新" : "");
 
         return new ReloadResult(scripts.size(), lastDiagnostics,
-                cache.misses(), cache.hits(), compileNanos / 1_000_000, execNanos / 1_000_000);
+                cache.misses(), cache.hits(), compileNanos / 1_000_000, execNanos / 1_000_000,
+                contentChanged);
     }
 
     /** 物品/方块只能在启动期注册，重载后如果 id 集合变了，提示需要重启。 */
@@ -259,7 +296,8 @@ public final class ScriptManager {
 
     /** 一次 reload 的结果。 */
     public record ReloadResult(int loaded, List<Diagnostic> diagnostics,
-                               int recompiled, int cached, long compileMillis, long execMillis) {
+                               int recompiled, int cached, long compileMillis, long execMillis,
+                               boolean contentChanged) {
 
         public boolean ok() {
             return diagnostics.stream().noneMatch(Diagnostic::isError);
@@ -272,7 +310,8 @@ public final class ScriptManager {
         /** 一行摘要，命令回显和日志共用。 */
         public String summary() {
             return loaded + " 个文件生效（重编译 " + recompiled + "，缓存 " + cached
-                    + "）· 编译 " + compileMillis + "ms · 执行 " + execMillis + "ms";
+                    + "）· 编译 " + compileMillis + "ms · 执行 " + execMillis + "ms"
+                    + (contentChanged ? " · 内容已更新" : "");
         }
     }
 

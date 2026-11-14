@@ -14,6 +14,7 @@
 | 物品/方块资产生成 + 跨文件标签聚合 | ✅ **已实测，生成物确定性** |
 | 虚拟资源包（`PackResources` + `AddPackFindersEvent`） | ✅ **真实编译通过，索引自检 7/7** |
 | 物品/方块真实注册（启动期编译 + DeferredRegister） | ✅ **真实编译通过，注册内容离线可查** |
+| 热加载（`/reload` + 立即生效 + 内容哈希防假热载） | ✅ **真实编译通过，哈希不变量自检 9/9** |
 | 增量编译 / 单文件重载 / 耗时回显 | ✅ **已实测（CLI 自检）** |
 | MC 侧接入（ScriptManager / 命令 / 事件 / 资源包） | ✅ **真实编译通过**（javac + NFRT 缓存的合并 jar） |
 | `./gradlew build` 完整构建 | ⚠️ 仍缺 `neoform-runtime` jar，见「网络说明」 |
@@ -262,6 +263,35 @@ $ .\tools\lint.ps1 --content x-lint\clean
   物品  uniyaml:ruby_nugget →  注册为 uniyaml:ruby_nugget
   方块  uniyaml:ruby_block  →  注册为 uniyaml:ruby_block（含方块物品）
 ```
+
+### 12. 热加载：对齐 KubeJS
+
+| KubeJS | UniYAML |
+| --- | --- |
+| `/reload` 顺带重载脚本 | ✅ 挂在 `AddReloadListenerEvent` 上 |
+| `/kubejs reload` 立即生效 | ✅ `/uniyaml reload` 重编译后**自动触发资源重载** |
+| 单文件重载 | ✅ `/uniyaml reload <文件>`（KubeJS 没有） |
+| 启动脚本需重启 | ✅ `UY029` 警告，而不是静默无效 |
+| `/kubejs errors` | ✅ `/uniyaml errors` |
+| 每次全量重编译 | ✅ 增量：文件缓存 + 内容哈希（只重编译改过的文件） |
+
+**一个必须处理的顺序问题**：NeoForge 把 mod 监听器**追加在原版监听器之后**（`new ArrayList<>(listeners())` 再 `addAll`），所以脚本监听器执行时，配方管理器已经读完数据了。只"重载脚本"会变成假热载——数据看起来更新了，游戏里还是旧的。
+
+处理方式是内容哈希：
+
+- 重载后算一次生成内容的 SHA-256；
+- 与上次相同 → 不额外动作（避免每次 `/reload` 都跑两轮）；
+- 不同 → 追加一次资源重载，让排在后面的原版监听器读到新内容；
+- 追加的那一轮会跳过运行时指令（`log`/`debug`），避免日志重复。
+
+自检覆盖了这条不变量：
+
+```
+  [OK]   内容哈希稳定: 470e67144087…
+  [OK]   内容变化会改变哈希（触发追加重载）
+```
+
+加载时机也理顺了：服务端启动时本身会经历一次资源重载，所以脚本在那时首次加载；`ServerStartedEvent` 只在"还没加载过"时兜底，不会重复执行。
 
 ## 环境
 
