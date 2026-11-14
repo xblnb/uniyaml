@@ -46,6 +46,8 @@ public final class LintMain {
         boolean contractsCheck = false;
         Path emitDir = null;
         Path packDir = null;
+        Path normalizeIn = null;
+        Path normalizeOut = null;
 
         for (int i = 0; i < args.length; i++) {
             String arg = args[i];
@@ -57,6 +59,20 @@ public final class LintMain {
                 case "--events" -> eventsCheck = true;
                 case "--probe" -> probeCheck = true;
                 case "--contracts" -> contractsCheck = true;
+                case "--normalize" -> {
+                    if (i + 1 >= args.length) {
+                        System.err.println("--normalize 需要一个输入文件");
+                        return;
+                    }
+                    normalizeIn = Path.of(args[++i]);
+                }
+                case "--out" -> {
+                    if (i + 1 >= args.length) {
+                        System.err.println("--out 需要一个输出文件");
+                        return;
+                    }
+                    normalizeOut = Path.of(args[++i]);
+                }
                 case "--emit" -> {
                     if (i + 1 >= args.length) {
                         System.err.println("--emit 需要一个输出目录参数");
@@ -95,6 +111,11 @@ public final class LintMain {
         if (contractsCheck) {
             Path dir = targets.isEmpty() ? Path.of("examples", "contracts") : Path.of(targets.get(0));
             runContractsCheck(dir, out);
+            return;
+        }
+
+        if (normalizeIn != null) {
+            runNormalize(normalizeIn, normalizeOut, out);
             return;
         }
 
@@ -371,9 +392,51 @@ public final class LintMain {
         }
     }
 
+    /** YAML/JSON 输入 → 校验 → 规范 JSON 输出（L3 编辑等级的最小闭环）。 */
+    private static void runNormalize(Path in, Path outPath, PrintStream out) {
+        long maxBytes = 4L * 1024 * 1024;
+
+        try {
+            if (!Files.isRegularFile(in)) {
+                out.println("找不到契约文件: " + in);
+                System.exit(1);
+                return;
+            }
+            long size = Files.size(in);
+            if (size > maxBytes) {
+                out.println("文件过大（" + size + " 字节，上限 4 MiB）: " + in);
+                System.exit(1);
+                return;
+            }
+
+            Object raw = com.uniyaml.core.contract.ContractValidator.read(Files.readString(in));
+            var issues = com.uniyaml.core.contract.ContractValidator.validate(raw);
+            if (!issues.isEmpty()) {
+                out.printf("契约文件不合规（%d 项）:%n", issues.size());
+                issues.forEach(issue -> out.println("  - " + issue));
+                System.exit(1);
+                return;
+            }
+
+            String canonical = com.uniyaml.core.JsonCanonical.write(raw);
+            if (outPath == null) {
+                out.println(canonical);
+            } else {
+                Path parent = outPath.toAbsolutePath().getParent();
+                if (parent != null) {
+                    Files.createDirectories(parent);
+                }
+                Files.writeString(outPath, canonical);
+                out.println("已写出规范形式: " + outPath.toAbsolutePath());
+            }
+        } catch (IOException e) {
+            out.println("无法处理 " + in + ": " + e.getMessage());
+            System.exit(1);
+        }
+    }
+
     /** 契约治理自检：版本绑定、信任分级、冲突解决、过期排除。 */
-    private static void runContractsCheck(Path dir, PrintStream out) {
-        List<com.uniyaml.core.contract.ContractFile> files = new ArrayList<>();
+    private static void runContractsCheck(Path dir, PrintStream out) throws IOException {        List<com.uniyaml.core.contract.ContractFile> files = new ArrayList<>();
         List<String> parseErrors = new ArrayList<>();
 
         try (var walk = Files.walk(dir)) {
@@ -466,6 +529,30 @@ public final class LintMain {
         }
         failures += check(invalidIssues >= 4,
                 "非法契约文件被指出问题（" + invalidIssues + " 条）", out);
+
+        // YAML 作者输入 → 规范 JSON
+        Path yamlFixture = Path.of("examples", "contracts-local.yaml");
+        if (Files.isRegularFile(yamlFixture)) {
+            String yamlText = Files.readString(yamlFixture);
+            Object raw = com.uniyaml.core.contract.ContractValidator.read(yamlText);
+            var yamlIssues = com.uniyaml.core.contract.ContractValidator.validate(raw);
+            failures += check(yamlIssues.isEmpty(), "手写 YAML 契约通过校验", out);
+
+            String canonical = com.uniyaml.core.JsonCanonical.write(raw);
+            boolean sorted = canonical.indexOf("\"contracts\"") < canonical.indexOf("\"loader\"");
+            failures += check(sorted, "规范输出按对象键字典序排列", out);
+            failures += check(com.uniyaml.core.contract.ContractValidator
+                            .validateText(canonical).isEmpty(),
+                    "规范输出可再次通过校验（幂等）", out);
+        }
+
+        Path unquoted = Path.of("examples", "contracts-invalid", "unquoted-version.yaml");
+        if (Files.isRegularFile(unquoted)) {
+            var issues = com.uniyaml.core.contract.ContractValidator
+                    .validateText(Files.readString(unquoted));
+            failures += check(issues.stream().anyMatch(issue -> issue.contains("加引号")),
+                    "未加引号的版本号被拒绝并提示加引号", out);
+        }
 
         if (failures > 0) {
             out.println("契约治理自检有失败");

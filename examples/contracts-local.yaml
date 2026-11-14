@@ -1,0 +1,25 @@
+# 手写修正：YAML 是作者输入格式，注释和缩进都保留给编辑体验。
+# 用 `--normalize` 转成规范 JSON 后再分发/进整合包。
+schema: uniyaml/contracts@1
+
+# 版本号必须加引号，否则 YAML 会把 1.21 解析成数字
+minecraft: "1.21.1"
+loader: neoforge
+loaderVersion: "21.1.251"
+
+modVersions:
+  create: "6.0.4"
+
+tier: local
+
+contracts:
+  - id: create:crushing
+    kind: recipe_type
+    mod: create
+    fields:
+      # 自动探测把这个字段判成了必填，实测是可选的，这里钉住
+      - name: processing_time
+        shape: number
+        required: false
+        confidence: 1.0
+        pinned: true

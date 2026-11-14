@@ -1,0 +1,5 @@
+# 反例：版本号没加引号，YAML 会把它解析成数字 1.21
+schema: uniyaml/contracts@1
+minecraft: 1.21
+loader: neoforge
+contracts: []

@@ -32,21 +32,34 @@ public final class ContractValidator {
     private static final Pattern ID = Pattern.compile("^[a-z0-9_.-]+:[a-z0-9_./-]+$");
     private static final Pattern KIND = Pattern.compile("^[a-z_]+$");
 
+    /** 不受信输入的保护：嵌套深度上限。 */
+    private static final int MAX_DEPTH = 32;
+
     private ContractValidator() {
     }
 
     /** 直接校验 JSON 文本；供第三方工具调用（不需要构造 {@link ContractFile}）。 */
     public static List<String> validateText(String json) {
-        Object root = new org.yaml.snakeyaml.Yaml(
+        return validate(read(json));
+    }
+
+    /** 解析 JSON 或 YAML 文本（YAML 是 JSON 的超集，两种输入走同一条路）。 */
+    public static Object read(String text) {
+        return new org.yaml.snakeyaml.Yaml(
                 new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()))
-                .load(json);
-        return validate(root);
+                .load(text);
     }
 
     public static List<String> validate(Object root) {        List<String> issues = new ArrayList<>();
 
         if (!(root instanceof Map<?, ?> map)) {
             issues.add("$: 根节点必须是对象");
+            return issues;
+        }
+
+        int depth = depthOf(root, 1);
+        if (depth > MAX_DEPTH) {
+            issues.add("$: 嵌套深度 " + depth + " 超过上限 " + MAX_DEPTH);
             return issues;
         }
 
@@ -195,9 +208,29 @@ public final class ContractValidator {
             return null;
         }
         if (!(value instanceof String text)) {
-            issues.add(path + "." + key + ": 必须是字符串");
+            issues.add(path + "." + key + ": 必须是字符串（YAML 里请加引号，例如 \"1.21.1\"）；"
+                    + "实际是" + value.getClass().getSimpleName() + " `" + value + "`");
             return null;
         }
         return text;
+    }
+
+    /** 计算嵌套深度，用于拒绝病态输入。 */
+    private static int depthOf(Object value, int current) {
+        if (value instanceof Map<?, ?> map) {
+            int max = current;
+            for (Object child : map.values()) {
+                max = Math.max(max, depthOf(child, current + 1));
+            }
+            return max;
+        }
+        if (value instanceof List<?> list) {
+            int max = current;
+            for (Object child : list) {
+                max = Math.max(max, depthOf(child, current + 1));
+            }
+            return max;
+        }
+        return current;
     }
 }

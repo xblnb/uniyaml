@@ -441,6 +441,14 @@ $.contracts[0].fields[1].name: 同一契约内字段名重复 `a`
 $.contracts[0].fields[1].shape: 未知形状 `widget`
 ```
 
+**格式策略**：JSON 是规范格式，YAML 是作者输入格式（`--normalize` 转成规范 JSON 再分发）。版本号必须加引号，YAML 把 `1.21` 解析成数字会被明确拒绝：
+
+```
+$ .\tools\lint.ps1 --normalize examples\contracts-invalid\unquoted-version.yaml
+契约文件不合规（1 项）:
+  - $.minecraft: 必须是字符串（YAML 里请加引号，例如 "1.21.1"）；实际是Double `1.21`
+```
+
 ## 环境
 
 | 项 | 版本 |
@@ -469,6 +477,8 @@ $.contracts[0].fields[1].shape: 未知形状 `widget`
 .\tools\lint.ps1 --content examples\scripts               # 打印启动期会注册的物品/方块
 .\tools\lint.ps1 --events examples\scripts                # 事件绑定 dry-run（样例值求值）
 .\tools\lint.ps1 --probe                                  # 契约探测自检（模拟 oracle）
+.\tools\lint.ps1 --contracts                              # 契约治理自检
+.\tools\lint.ps1 --normalize x.yaml --out x.json          # YAML/JSON → 规范 JSON
 .\tools\typecheck.ps1      # 对真实 MC/NeoForge 类做编译检查（不用 Gradle）
 ```
 
