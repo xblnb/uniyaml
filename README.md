@@ -23,7 +23,8 @@
 | 一致性用例数据化（第三方可自证兼容） | ✅ **3/3 通过，改坏期望会失败** |
 | 增量编译 / 单文件重载 / 耗时回显 | ✅ **已实测（CLI 自检）** |
 | MC 侧接入（ScriptManager / 命令 / 事件 / 资源包） | ✅ **真实编译通过**（javac + NFRT 缓存的合并 jar） |
-| `./gradlew build` 完整构建 | ⚠️ 仍缺 `neoform-runtime` jar，见「网络说明」 |
+| `./gradlew build` 完整构建 | ✅ **成功**（本地离线仓库 + NeoGradle 7.0.145） |
+| 真实服务端运行 | ✅ **1293 条配方（原版 1290 + 生成 3），零异常** |
 
 ## 已实现的东西（这一轮）
 
@@ -482,8 +483,8 @@ $ .\tools\lint.ps1 --normalize examples\contracts-invalid\unquoted-version.yaml
 | --- | --- |
 | Minecraft / NeoForge | 1.21.1 / 21.1.251 |
 | Java | 21（`JAVA_HOME` = `E:\jdk-21\jdk-21.0.12.1+1`） |
-| Gradle | 8.14（wrapper） |
-| 构建插件 | ModDevGradle 2.0.147（来自 Gradle 官方插件门户） |
+| Gradle | 8.9（wrapper） |
+| 构建插件 | NeoGradle 7.0.145（本地插件仓库） |
 | YAML | SnakeYAML 2.2 |
 | 映射 | 官方 Mojang mappings（无需 mixin refmap） |
 
@@ -565,19 +566,37 @@ debug:
 
 根节点是映射，**键 = 指令**。游戏内 `/uniyaml reload` 重载，`/uniyaml status` 查看目录、已生效文件、已定义指令。
 
-## 网络说明
+## 网络与构建说明
 
-`maven.neoforged.net` 的 DNS 被污染、TLS 被重置。当前处理：
+`maven.neoforged.net` 在这台机器上不可达。方案：**复用本机已有的离线仓库**。
 
-1. 插件走 Gradle 官方门户（`net.neoforged.moddev` 的 marker 与实现 jar 都在 `plugins.gradle.org`）；
-2. NeoForge 依赖走 `https://bmclapi2.bangbang93.com/maven`（USTC 承载）；
-3. 仍缺 `net.neoforged:neoform-runtime:2.0.31`（镜像不收录）。解决办法：
-   - 开代理后：`.\gradlew.bat build -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=<端口> ...`
-   - 或在能上网的机器下载该 jar，放进 `%USERPROFILE%\.m2\repository\net\neoforged\neoform-runtime\2.0.31\`，并在 `settings.gradle` 的 `dependencyResolutionManagement.repositories` 里加 `mavenLocal()`。
+- 插件：`gradle/local-plugin-repo` 里的 NeoGradle marker POM；
+- 依赖：`gradle/local-repo`（一个指向本机其他 NeoForge 工程离线仓库的目录联接，约 211MB，已 gitignore）；
+- 构建脚本里把所有指向 `maven.neoforged.net` 的仓库重定向到 `gradle/local-repo`；
+- 换到能直连的机器时：删掉 `gradle/local-plugin-repo` 与仓库重定向，把插件版本换成官方即可。
+
+### 真机验证（2026-11-14）
+
+```
+> UniYAML: 启动期注册 2 个物品、1 个方块
+> UniYAML: 已挂载脚本数据包
+> Loaded 1290 recipes                      ← 首轮（脚本尚未生成内容）
+> UniYAML: 触发启动后资源重载（15 个数据包文件）
+> Loaded 1293 recipes                      ← 追加重载：1290 + 我们生成的 3 条
+> UniYAML: 生效 5 个脚本文件（重编译 0，缓存 5）· 0 条诊断
+> UniYAML: 资源重载完成
+```
+
+第一次真实运行抓出两个**只有真机能发现**的 bug：
+
+1. **资源包索引是构造时快照**：`ScriptPackResources` 在服务端启动早期被创建，当时脚本还没跑，索引为空，之后追加重载读到的仍是空快照 → 改成按 `ScriptData.version()` 惰性重建。
+2. **`listResources` 的路径语义**：原版 `FilePackResources` 返回的是**相对命名空间根、含目录**的路径（`tags/item/gems.json`），我们返回了相对目录的 `gems.json`，导致 `TagLoader` 的 `fileToId` 越界。
+
+这两条都不是类型检查能发现的——所以"编译通过"和"跑起来"之间确实隔着一道必须跨过的坎。
 
 ## 下一步
 
-1. 网络恢复后跑通 `build` / `runClient`，验证 Mixin、命令、热重载、以及脚本包是否真的被游戏加载；
-2. 物品/方块的真实注册（`RegisterEvent`），把 `stack` / `rarity` 等属性接到游戏里；
-3. 事件层：`on:` / `when:` / `do:` 与动作库；
-4. 契约挖掘器（静态扫描 + 运行时采集），把 mod 的配方/数据契约并入 schema 与校验。
+1. `runClient` 验证客户端侧（模型、语言、资源包）；
+2. 事件运行时的真机验证（右键方块、进服消息）；
+3. Fabric / Forge 适配器（见 [docs/loaders.md](docs/loaders.md)）；
+4. 契约探测的 `OracleMessage` 真机校准。

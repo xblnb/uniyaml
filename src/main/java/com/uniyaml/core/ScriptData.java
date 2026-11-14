@@ -20,7 +20,15 @@ public final class ScriptData {
 
     private final Map<String, Entry> files = Collections.synchronizedMap(new LinkedHashMap<>());
 
+    /** 内容版本号：资源包用它判断是否需要重建索引。 */
+    private final java.util.concurrent.atomic.AtomicInteger version =
+            new java.util.concurrent.atomic.AtomicInteger();
+
     private ScriptData() {
+    }
+
+    public int version() {
+        return version.get();
     }
 
     public record Entry(Path source, String json) {
@@ -28,25 +36,30 @@ public final class ScriptData {
 
     public void put(Path source, String path, String json) {
         files.put(path, new Entry(source, json));
+        version.incrementAndGet();
     }
 
     /** 跨文件聚合出来的产物：不归属任何单个文件。 */
     public void putGenerated(String path, String json) {
         files.put(path, new Entry(null, json));
+        version.incrementAndGet();
     }
 
     /** 清掉某个脚本文件之前生成的所有产物（该文件被重载或被删掉时调用）。 */
     public void clearSource(Path source) {
         files.entrySet().removeIf(entry -> source.equals(entry.getValue().source()));
+        version.incrementAndGet();
     }
 
     /** 清掉跨文件聚合产物，重算前调用。 */
     public void clearGenerated() {
         files.entrySet().removeIf(entry -> entry.getValue().source() == null);
+        version.incrementAndGet();
     }
 
     public void clear() {
         files.clear();
+        version.incrementAndGet();
     }
 
     public String json(String path) {

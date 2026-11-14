@@ -29,3 +29,9 @@ repo
 # 本地验证用的工具 jar（不提交）
 .tools/
 x-lint/
+
+# 本地链接的离线仓库与运行日志
+gradle/local-repo/
+runs/
+build-out.txt
+server-out*.txt

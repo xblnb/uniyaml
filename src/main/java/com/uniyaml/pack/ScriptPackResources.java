@@ -29,12 +29,26 @@ public final class ScriptPackResources implements PackResources {
 
     private final PackLocationInfo location;
     private final PackType type;
-    private final PackIndex index;
+
+    /** 惰性索引：脚本在服务端启动后才生成内容，构造时快照会导致首批资源读不到。 */
+    private volatile PackIndex index;
+    private volatile int indexVersion = -1;
 
     public ScriptPackResources(PackLocationInfo location, PackType type) {
         this.location = location;
         this.type = type;
-        this.index = PackIndex.of(ScriptData.INSTANCE.paths());
+    }
+
+    private PackIndex index() {
+        ScriptData data = ScriptData.INSTANCE;
+        int current = data.version();
+        PackIndex snapshot = index;
+        if (snapshot == null || indexVersion != current) {
+            snapshot = PackIndex.of(data.paths());
+            index = snapshot;
+            indexVersion = current;
+        }
+        return snapshot;
     }
 
     @Override
@@ -48,20 +62,20 @@ public final class ScriptPackResources implements PackResources {
 
     @Override
     public IoSupplier<InputStream> getResource(PackType packType, ResourceLocation resource) {
-        byte[] bytes = index.resource(kind(packType), resource.getNamespace(), resource.getPath());
+        byte[] bytes = index().resource(kind(packType), resource.getNamespace(), resource.getPath());
         return bytes == null ? null : () -> new ByteArrayInputStream(bytes);
     }
 
     @Override
     public void listResources(PackType packType, String namespace, String directory, ResourceOutput output) {
-        index.list(kind(packType), namespace, directory).forEach((path, bytes) -> output.accept(
+        index().list(kind(packType), namespace, directory).forEach((path, bytes) -> output.accept(
                 ResourceLocation.fromNamespaceAndPath(namespace, path),
                 () -> new ByteArrayInputStream(bytes)));
     }
 
     @Override
     public Set<String> getNamespaces(PackType packType) {
-        return index.namespaces(kind(packType));
+        return index().namespaces(kind(packType));
     }
 
     @Override

@@ -1,9 +1,8 @@
 plugins {
     id 'java-library'
     id 'idea'
-    id 'maven-publish'
-    // ModDevGradle 2.x：NeoForge 1.21.1 推荐的现代构建插件（免手动依赖 userdev 坐标）
-    id 'net.neoforged.moddev' version '2.0.147'
+    // NeoGradle 7.0.145：与这台机器上已验证可用的工程完全一致
+    id 'net.neoforged.gradle.userdev' version '7.0.145'
 }
 
 version = mod_version
@@ -13,57 +12,82 @@ base {
     archivesName = mod_id
 }
 
-// 1.20.5 起 Mojang 直接向玩家分发 Java 21，模组也应锁定 21
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
-neoForge {
-    version = project.neo_version
+repositories {
+    mavenLocal()
 
-    // 可选：Parchment 映射，让 Minecraft 方法参数名可读（首次使用需联网下载）
-    // parchment {
-    //     mappingsVersion = project.parchment_mappings_version
-    //     minecraftVersion = project.minecraft_version
-    // }
-
-    runs {
-        // 客户端：./gradlew runClient
-        client {
-            client()
-        }
-        // 服务端：./gradlew runServer
-        server {
-            server()
-            programArguments.addAll '--nogui'
-        }
-        // 数据生成：./gradlew runData
-        data {
-            data()
-            programArguments.addAll '--mod', project.mod_id, '--all',
-                    '--output', file('src/generated/resources/').getAbsolutePath(),
-                    '--existing', file('src/main/resources/').getAbsolutePath()
-        }
+    // 本地离线仓库（含 NeoForge / NeoForm / 工具链产物）
+    maven {
+        name = 'Local Offline Repo'
+        url = uri('gradle/local-repo')
     }
 
-    mods {
-        "${mod_id}" {
-            sourceSet sourceSets.main
+    maven {
+        name = 'NeoForged Mirror'
+        url = 'https://bmclapi2.bangbang93.com/maven'
+    }
+
+    mavenCentral()
+}
+
+// 任何指向官方 NeoForged 仓库的请求都改走本地仓库
+repositories.all { repo ->
+    if (repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository) {
+        String repoUrl = repo.url.toString()
+        if (repoUrl.contains('maven.neoforged.net') || repoUrl.contains('projects.neoforged.net')) {
+            repo.url = uri('gradle/local-repo')
         }
     }
 }
 
-// 数据生成器的产物也当作资源打进 jar
+runs {
+    configureEach {
+        systemProperty 'forge.logging.markers', 'REGISTRIES'
+        systemProperty 'forge.logging.console.level', 'info'
+        modSource project.sourceSets.main
+    }
+
+    client {
+    }
+
+    server {
+        programArgument '--nogui'
+    }
+
+    data {
+        programArguments.addAll(
+                '--mod', project.mod_id,
+                '--all',
+                '--output', file('src/generated/resources/').absolutePath,
+                '--existing', file('src/main/resources/').absolutePath)
+    }
+}
+
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
-dependencies {
-    // YAML 解析（Minecraft 运行时不自带；正式发布前需要用 JarJar 内嵌，见 README「打包注意」）
-    implementation 'org.yaml:snakeyaml:2.2'
-
-    // 之后在这里添加依赖，例如：
-    // compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:..."
-    // localRuntime "mezz.jei:jei-${minecraft_version}-neoforge:..."
+configurations {
+    runtimeClasspath.extendsFrom localRuntime
+    // 需要展平进 mod 的第三方库（Minecraft 不自带）
+    embedded
 }
 
-// 把 gradle.properties 里的属性展开进 neoforge.mods.toml
+// 把 SnakeYAML 的类直接放进 mod 资源：
+// 开发运行时 FML 读的是 build/resources/main，不展开就 NoClassDefFoundError
+tasks.named('processResources') {
+    from({ zipTree(configurations.embedded.singleFile) }) {
+        include 'org/yaml/**'
+        exclude 'META-INF/**'
+    }
+}
+
+dependencies {
+    implementation "net.neoforged:neoforge:${neo_version}"
+    // 编译期用它；同时把类展开进 mod 自身，开发运行与发布 jar 都能加载
+    implementation 'org.yaml:snakeyaml:2.2'
+    embedded 'org.yaml:snakeyaml:2.2'
+}
+
 tasks.withType(ProcessResources).configureEach {
     var replaceProperties = [
             minecraft_version      : minecraft_version,
@@ -89,15 +113,20 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
 
-publishing {
-    publications {
-        register('mavenJava', MavenPublication) {
-            from components.java
-        }
-    }
-    repositories {
-        maven {
-            url "file://${project.projectDir}/repo"
-        }
-    }
-}
+// NeoGradle 会把 NeoForm 的旧 ASM 作为"未处理依赖"塞进运行类路径，
+// 与 NeoForge 自带的 9.10.1 冲突（module path vs class-path）。
+def runtimeForcedModules = [
+        'org.ow2.asm:asm:9.10.1',
+        'org.ow2.asm:asm-tree:9.10.1',
+        'org.ow2.asm:asm-analysis:9.10.1',
+        'org.ow2.asm:asm-commons:9.10.1',
+        'org.ow2.asm:asm-util:9.10.1'
+]
+
+configurations.matching {
+    it.name in ['compileClasspath', 'runtimeClasspath', 'testCompileClasspath', 'testRuntimeClasspath']
+}.configureEach { resolutionStrategy.force(runtimeForcedModules) }
+
+configurations.matching {
+    it.name.startsWith('neoGradleInternalUnhandledNeoFormMinecraftDependencies')
+}.configureEach { resolutionStrategy.force(runtimeForcedModules) }

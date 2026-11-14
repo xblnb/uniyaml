@@ -85,16 +85,21 @@ public final class PackIndex {
     /**
      * 列出某目录下的资源。
      *
+     * <p>返回的键是<b>相对命名空间根</b>的路径（包含目录），例如
+     * {@code tags/item/gems.json}——这正是 {@code PackResources.ResourceOutput}
+     * 要求的形态：原版 {@code FilePackResources} 也是这么做的，
+     * {@code FileToIdConverter} 会自己剥掉目录前缀。</p>
+     *
      * @param directory 相对命名空间的目录，空串表示全部；例如 {@code recipe}、{@code tags/item}
-     * @return 相对路径（如 {@code ruby_block.json}）-> 内容
+     * @return 相对命名空间根的路径 -> 内容
      */
     public Map<String, byte[]> list(Kind kind, String namespace, String directory) {
-        String prefix = kind.directory() + "/" + namespace + "/"
-                + (directory.isEmpty() ? "" : directory + "/");
+        String prefix = kind.directory() + "/" + namespace + "/";
+        String sub = directory.isEmpty() ? "" : directory + "/";
 
         Map<String, byte[]> result = new LinkedHashMap<>();
         files.forEach((path, bytes) -> {
-            if (path.startsWith(prefix) && path.length() > prefix.length()) {
+            if (path.startsWith(prefix + sub) && path.length() > prefix.length()) {
                 result.put(path.substring(prefix.length()), bytes);
             }
         });

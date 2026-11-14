@@ -32,6 +32,7 @@ public final class ScriptReloadListener extends SimplePreparableReloadListener<V
     protected void apply(Void unused, ResourceManager resourceManager, ProfilerFiller profiler) {
         MinecraftServer server = com.uniyaml.platform.Platforms.get().currentServer();
         if (server == null) {
+            LOGGER.info("UniYAML: 重载监听器跳过（服务端尚未就绪）");
             return;
         }
 

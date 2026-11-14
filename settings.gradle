@@ -1,19 +1,20 @@
 pluginManagement {
     repositories {
-        // 官方插件门户：ModDevGradle 的 marker 与实现 jar 都在这里（无需访问被墙的 maven.neoforged.net）
-        gradlePluginPortal()
-        mavenCentral()
-    }
-}
-
-dependencyResolutionManagement {
-    repositories {
-        // 国内镜像：代理 maven.neoforged.net/releases（NeoForge userdev / universal / sources 等）
+        // 本地插件仓库：放着 NeoGradle 的 marker POM（官方 maven 在这台机器上不可达）
         maven {
-            name = 'BMCLAPI-NeoForged-Mirror'
+            name = 'Local Plugin Repo'
+            url = uri('gradle/local-plugin-repo')
+        }
+        mavenLocal()
+        gradlePluginPortal()
+        maven {
+            name = 'NeoForged Mirror'
             url = 'https://bmclapi2.bangbang93.com/maven'
         }
-        mavenCentral()
+        maven {
+            name = 'NeoForged'
+            url = 'https://maven.neoforged.net/releases'
+        }
     }
 }
 

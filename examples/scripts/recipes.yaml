@@ -14,7 +14,7 @@ recipes:
 
   uniyaml:ruby_from_smelting:
     type: minecraft:smelting
-    ingredient: uniyaml:ruby_ore
+    ingredient: minecraft:iron_ore
     result: "uniyaml:ruby"
     experience: 0.7
     cookingtime: 200
