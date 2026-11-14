@@ -40,6 +40,7 @@ public final class LintMain {
         boolean schemaOnly = false;
         boolean cacheCheck = false;
         boolean packCheck = false;
+        boolean contentCheck = false;
         Path emitDir = null;
         Path packDir = null;
 
@@ -49,6 +50,7 @@ public final class LintMain {
                 case "--schema" -> schemaOnly = true;
                 case "--cache" -> cacheCheck = true;
                 case "--pack-check" -> packCheck = true;
+                case "--content" -> contentCheck = true;
                 case "--emit" -> {
                     if (i + 1 >= args.length) {
                         System.err.println("--emit 需要一个输出目录参数");
@@ -92,6 +94,11 @@ public final class LintMain {
 
         if (cacheCheck) {
             runCacheCheck(registry, files, out);
+            return;
+        }
+
+        if (contentCheck) {
+            runContentCheck(targets, out);
             return;
         }
 
@@ -221,6 +228,40 @@ public final class LintMain {
     private static int check(boolean condition, String description, PrintStream out) {
         out.println((condition ? "  [OK]   " : "  [FAIL] ") + description);
         return condition ? 0 : 1;
+    }
+
+    /** 打印启动期会注册的内容，验证"注册"这条路径（不启动游戏）。 */
+    private static void runContentCheck(List<String> targets, PrintStream out) {
+        int errors = 0;
+        for (String target : targets) {
+            com.uniyaml.core.content.ContentBootstrap.Content content =
+                    com.uniyaml.core.content.ContentBootstrap.load(Path.of(target));
+
+            out.printf("%n启动期内容（%s）: 物品 %d、方块 %d、诊断 %d%n", target,
+                    content.items().size(), content.blocks().size(), content.diagnostics().size());
+
+            for (com.uniyaml.core.content.ItemDef def : content.items().values()) {
+                String note = def.id().startsWith("uniyaml:")
+                        ? "注册为 " + def.id()
+                        : "跳过（非 uniyaml 命名空间）";
+                out.println("  物品  " + def.id() + "  →  " + note);
+            }
+            for (com.uniyaml.core.content.BlockDef def : content.blocks().values()) {
+                String note = def.id().startsWith("uniyaml:")
+                        ? "注册为 " + def.id() + "（含方块物品）"
+                        : "跳过（非 uniyaml 命名空间）";
+                out.println("  方块  " + def.id() + "  →  " + note);
+            }
+            for (com.uniyaml.core.Diagnostic diagnostic : content.diagnostics()) {
+                if (diagnostic.isError()) {
+                    out.println("  [" + diagnostic.code() + "] " + diagnostic.message());
+                    errors++;
+                }
+            }
+        }
+        if (errors > 0) {
+            System.exit(1);
+        }
     }
 
     private static int writeFiles(Path dir, java.util.Map<String, String> files) throws IOException {

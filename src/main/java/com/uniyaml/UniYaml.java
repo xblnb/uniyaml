@@ -20,6 +20,8 @@ public class UniYaml {
     public static final Logger LOGGER = LogUtils.getLogger();
 
     public UniYaml(IEventBus modEventBus, ModContainer modContainer) {
+        // 注册必须发生在模组构造期，所以这里先做一次启动期编译，只取物品/方块定义
+        com.uniyaml.registry.Registrations.init(modEventBus);
         LOGGER.info("UniYAML initializing");
     }
 }

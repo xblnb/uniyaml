@@ -207,6 +207,8 @@ public final class ScriptManager {
         for (CompiledScript compiled : scripts.values()) {
             allInstructions.addAll(compiled.instructions());
         }
+        warnOnContentDrift(allInstructions, dir, diagnostics);
+
         Map<String, String> generated = com.uniyaml.core.DatapackEmitter.emit(allInstructions, diagnostics);
         com.uniyaml.core.ScriptData.INSTANCE.clearGenerated();
         generated.forEach(com.uniyaml.core.ScriptData.INSTANCE::putGenerated);
@@ -220,6 +222,39 @@ public final class ScriptManager {
 
         return new ReloadResult(scripts.size(), lastDiagnostics,
                 cache.misses(), cache.hits(), compileNanos / 1_000_000, execNanos / 1_000_000);
+    }
+
+    /** 物品/方块只能在启动期注册，重载后如果 id 集合变了，提示需要重启。 */
+    private static void warnOnContentDrift(List<Instruction> instructions, Path dir, List<Diagnostic> diagnostics) {
+        Set<String> items = new LinkedHashSet<>();
+        Set<String> blocks = new LinkedHashSet<>();
+
+        for (Instruction instruction : instructions) {
+            if (!(instruction.value() instanceof Map<?, ?> values)) {
+                continue;
+            }
+            if (instruction.directive().equals("items")) {
+                values.values().forEach(value -> {
+                    if (value instanceof com.uniyaml.core.content.ItemDef def) {
+                        items.add(def.id());
+                    }
+                });
+            } else if (instruction.directive().equals("blocks")) {
+                values.values().forEach(value -> {
+                    if (value instanceof com.uniyaml.core.content.BlockDef def) {
+                        blocks.add(def.id());
+                    }
+                });
+            }
+        }
+
+        var startup = com.uniyaml.registry.Registrations.startupContent();
+        if (!items.equals(new LinkedHashSet<>(startup.items().keySet()))
+                || !blocks.equals(new LinkedHashSet<>(startup.blocks().keySet()))) {
+            diagnostics.add(Diagnostic.warning("UY029", SourceSpan.point(dir, 1, 1),
+                            "物品/方块定义与启动时不一致，需要重启游戏才能生效")
+                    .withHint("/uniyaml reload 只重载数据包内容（配方、标签、模型等），不重新注册物品"));
+        }
     }
 
     /** 一次 reload 的结果。 */

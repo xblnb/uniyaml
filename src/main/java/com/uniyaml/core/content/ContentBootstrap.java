@@ -1,0 +1,141 @@
+package com.uniyaml.core.content;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Stream;
+
+import com.uniyaml.core.CompiledScript;
+import com.uniyaml.core.Diagnostic;
+import com.uniyaml.core.DirectiveRegistry;
+import com.uniyaml.core.Instruction;
+import com.uniyaml.core.ScriptCompiler;
+import com.uniyaml.core.SourceFile;
+
+/**
+ * 启动期内容加载。
+ *
+ * <p>注册（物品/方块）只能发生在模组构造期，而服务端启动晚得多，所以启动时要先把脚本
+ * 编译一遍，只取 {@code items}/{@code blocks} 这两类指令。之后服务端启动时的重载
+ * 不会重新注册——改了内容定义需要重启，这一点会对比 id 并给出提示。</p>
+ */
+public final class ContentBootstrap {
+
+    private ContentBootstrap() {
+    }
+
+    public record Content(Map<String, ItemDef> items, Map<String, BlockDef> blocks,
+                          List<Diagnostic> diagnostics) {
+
+        public List<String> itemIds() {
+            return List.copyOf(items.keySet());
+        }
+
+        public List<String> blockIds() {
+            return List.copyOf(blocks.keySet());
+        }
+
+        public boolean hasErrors() {
+            return diagnostics.stream().anyMatch(Diagnostic::isError);
+        }
+    }
+
+    public static Content load(Path scriptsDir) {
+        Map<String, ItemDef> items = new LinkedHashMap<>();
+        Map<String, BlockDef> blocks = new LinkedHashMap<>();
+        List<Diagnostic> diagnostics = new ArrayList<>();
+
+        if (!Files.isDirectory(scriptsDir)) {
+            return new Content(items, blocks, diagnostics);
+        }
+
+        ScriptCompiler compiler = new ScriptCompiler(DirectiveRegistry.builtin());
+        List<Path> files;
+        try (Stream<Path> walk = Files.walk(scriptsDir)) {
+            files = walk.filter(Files::isRegularFile)
+                    .filter(ContentBootstrap::isYaml)
+                    .sorted(Comparator.comparing(Path::toString))
+                    .toList();
+        } catch (IOException e) {
+            diagnostics.add(Diagnostic.error("UY009", com.uniyaml.core.SourceSpan.point(scriptsDir, 1, 1),
+                    "无法遍历脚本目录: " + e.getMessage()));
+            return new Content(items, blocks, diagnostics);
+        }
+
+        for (Path file : files) {
+            CompiledScript compiled;
+            try {
+                compiled = compiler.compile(SourceFile.read(file));
+            } catch (IOException e) {
+                diagnostics.add(Diagnostic.error("UY009", com.uniyaml.core.SourceSpan.point(file, 1, 1),
+                        "无法读取文件: " + e.getMessage()));
+                continue;
+            }
+
+            diagnostics.addAll(compiled.diagnostics());
+            if (compiled.hasErrors()) {
+                continue;
+            }
+
+            for (Instruction instruction : compiled.instructions()) {
+                collect(instruction, items, blocks, diagnostics);
+            }
+        }
+
+        return new Content(items, blocks, diagnostics);
+    }
+
+    private static void collect(Instruction instruction, Map<String, ItemDef> items,
+                                Map<String, BlockDef> blocks, List<Diagnostic> diagnostics) {
+        if (!(instruction.value() instanceof Map<?, ?> values)) {
+            return;
+        }
+
+        if (instruction.directive().equals("items")) {
+            for (Object value : values.values()) {
+                if (value instanceof ItemDef def) {
+                    ItemDef previous = items.putIfAbsent(def.id(), def);
+                    if (previous != null) {
+                        diagnostics.add(duplicate("物品", def, previous));
+                    }
+                }
+            }
+        } else if (instruction.directive().equals("blocks")) {
+            for (Object value : values.values()) {
+                if (value instanceof BlockDef def) {
+                    BlockDef previous = blocks.putIfAbsent(def.id(), def);
+                    if (previous != null) {
+                        diagnostics.add(Diagnostic.warning("UY028", def.span(),
+                                        "方块 `" + def.id() + "` 被重复定义，后一个被忽略")
+                                .withHint("第一次定义在 " + previous.span().shortLocation()));
+                    }
+                }
+            }
+        }
+    }
+
+    private static Diagnostic duplicate(String kind, ItemDef def, ItemDef previous) {
+        return Diagnostic.warning("UY028", def.span(), kind + " `" + def.id() + "` 被重复定义，后一个被忽略")
+                .withHint("第一次定义在 " + previous.span().shortLocation());
+    }
+
+    /** 只保留本模组命名空间的内容：别的命名空间要由对应模组自己注册。 */
+    public static String localPath(String id, String namespace) {
+        return id.startsWith(namespace + ":") ? id.substring(namespace.length() + 1) : null;
+    }
+
+    static String normalize(String value) {
+        return value.toLowerCase(Locale.ROOT);
+    }
+
+    private static boolean isYaml(Path path) {
+        String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
+        return name.endsWith(".yaml") || name.endsWith(".yml");
+    }
+}

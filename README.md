@@ -13,6 +13,7 @@
 | 数据包直写（YAML ⊃ JSON，含锚点/合并键） | ✅ **回环语义相等 3/3** |
 | 物品/方块资产生成 + 跨文件标签聚合 | ✅ **已实测，生成物确定性** |
 | 虚拟资源包（`PackResources` + `AddPackFindersEvent`） | ✅ **真实编译通过，索引自检 7/7** |
+| 物品/方块真实注册（启动期编译 + DeferredRegister） | ✅ **真实编译通过，注册内容离线可查** |
 | 增量编译 / 单文件重载 / 耗时回显 | ✅ **已实测（CLI 自检）** |
 | MC 侧接入（ScriptManager / 命令 / 事件 / 资源包） | ✅ **真实编译通过**（javac + NFRT 缓存的合并 jar） |
 | `./gradlew build` 完整构建 | ⚠️ 仍缺 `neoform-runtime` jar，见「网络说明」 |
@@ -241,6 +242,27 @@ assets/uniyaml/lang/en_us.json     ← 两个文件的词条合并
 
 `--pack <dir>` 还会写出一份可直接拖进 `datapacks/` 或 `resourcepacks/` 的完整包（含 `pack.mcmeta`）。
 
+### 11. 物品/方块注册：启动期编译与重启边界
+
+注册只能发生在模组构造期，而服务端启动晚得多。所以 `UniYaml` 构造函数里先做一次**启动期编译**（`ContentBootstrap`），只取 `items` / `blocks`：
+
+- 物品 → `DeferredRegister.Items`，`stack` → `stacksTo()`，`rarity` → `Rarity`；
+- 方块 → `registerSimpleBlock` + `registerSimpleBlockItem`（自动带方块物品）；
+- 只注册 `uniyaml:` 命名空间，别的命名空间交给对应模组自己注册。
+
+**边界要清楚**：`/uniyaml reload` 只重载数据包内容（配方、标签、模型、语言），**不会**重新注册物品/方块。改了内容定义后重载会得到 `UY029` 警告，提示需要重启——而不是静默无效。
+
+离线可验证会注册什么：
+
+```
+$ .\tools\lint.ps1 --content x-lint\clean
+启动期内容: 物品 3、方块 1、诊断 0
+  物品  uniyaml:sapphire    →  注册为 uniyaml:sapphire
+  物品  uniyaml:ruby        →  注册为 uniyaml:ruby
+  物品  uniyaml:ruby_nugget →  注册为 uniyaml:ruby_nugget
+  方块  uniyaml:ruby_block  →  注册为 uniyaml:ruby_block（含方块物品）
+```
+
 ## 环境
 
 | 项 | 版本 |
@@ -266,6 +288,7 @@ assets/uniyaml/lang/en_us.json     ← 两个文件的词条合并
 .\tools\lint.ps1 --emit build\datapack examples\scripts   # 导出数据包
 .\tools\lint.ps1 --pack build\pack examples\scripts       # 导出完整资源包（含 pack.mcmeta）
 .\tools\lint.ps1 --pack-check examples\scripts            # 包索引自检
+.\tools\lint.ps1 --content examples\scripts               # 打印启动期会注册的物品/方块
 .\tools\typecheck.ps1      # 对真实 MC/NeoForge 类做编译检查（不用 Gradle）
 ```
 
@@ -290,6 +313,7 @@ src/main/java/com/uniyaml/
     pack/                   包索引（纯 Java）+ pack.mcmeta 生成
     JsonWriter              紧凑 JSON 序列化
   pack/                     Minecraft 适配层：ScriptPackResources / ScriptPackFinder
+  registry/Registrations    启动期注册物品/方块（DeferredRegister）
   cli/LintMain              离线 lint / --emit / --cache 自检入口
   script/                   Minecraft 侧
     ScriptManager           扫描 / 编译 / 分发 / 错误汇总 / 生成 schema
