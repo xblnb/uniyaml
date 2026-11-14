@@ -43,6 +43,7 @@ public final class LintMain {
         boolean contentCheck = false;
         boolean eventsCheck = false;
         boolean probeCheck = false;
+        boolean contractsCheck = false;
         Path emitDir = null;
         Path packDir = null;
 
@@ -55,6 +56,7 @@ public final class LintMain {
                 case "--content" -> contentCheck = true;
                 case "--events" -> eventsCheck = true;
                 case "--probe" -> probeCheck = true;
+                case "--contracts" -> contractsCheck = true;
                 case "--emit" -> {
                     if (i + 1 >= args.length) {
                         System.err.println("--emit 需要一个输出目录参数");
@@ -87,6 +89,12 @@ public final class LintMain {
         // 不依赖脚本文件的自检
         if (probeCheck) {
             runProbeCheck(out);
+            return;
+        }
+
+        if (contractsCheck) {
+            Path dir = targets.isEmpty() ? Path.of("examples", "contracts") : Path.of(targets.get(0));
+            runContractsCheck(dir, out);
             return;
         }
 
@@ -363,9 +371,110 @@ public final class LintMain {
         }
     }
 
+    /** 契约治理自检：版本绑定、信任分级、冲突解决、过期排除。 */
+    private static void runContractsCheck(Path dir, PrintStream out) {
+        List<com.uniyaml.core.contract.ContractFile> files = new ArrayList<>();
+        List<String> parseErrors = new ArrayList<>();
+
+        try (var walk = Files.walk(dir)) {
+            for (Path file : walk.filter(Files::isRegularFile)
+                    .filter(path -> path.toString().endsWith(".json"))
+                    .sorted(Comparator.comparing(Path::toString))
+                    .toList()) {
+                try {
+                    files.add(com.uniyaml.core.contract.ContractFile.parse(
+                            Files.readString(file), file.getFileName().toString()));
+                } catch (Exception e) {
+                    parseErrors.add(e.getMessage());
+                }
+            }
+        } catch (IOException e) {
+            out.println("无法读取契约目录 " + dir + ": " + e.getMessage());
+            System.exit(1);
+            return;
+        }
+
+        var environment = new com.uniyaml.core.contract.Environment(
+                "1.21.1", "neoforge", "21.1.251", java.util.Map.of("create", "6.0.4"));
+        var registry = com.uniyaml.core.contract.ContractMerger.merge(files, environment);
+
+        out.println("\n== 契约治理自检 ==");
+        out.printf("环境: mc=%s loader=%s %s，create=%s%n",
+                environment.minecraft(), environment.loader(), environment.loaderVersion(),
+                environment.modVersions().get("create"));
+
+        out.println("文件:");
+        for (var file : files) {
+            out.printf("  %-30s tier=%-10s mc=%s%n", file.origin(), file.tier(), file.minecraft());
+        }
+        registry.rejectedFiles().forEach(reason -> out.println("  [拒绝] " + reason));
+        registry.staleFiles().forEach(reason -> out.println("  [过期] " + reason));
+
+        out.println("解析结果:");
+        for (var contract : registry.contracts().values()) {
+            out.printf("  %-18s tier=%-10s %s  字段 %d%s%n", contract.id(), contract.tier(),
+                    contract.authoritative() ? "A级" : "B级", contract.fields().size(),
+                    contract.disputedFields().isEmpty() ? "" : "（争议: " + contract.disputedFields() + "）");
+            contract.fields().values().forEach(field -> out.printf("      %-18s %-8s %s%n",
+                    field.name(), field.shape().label(), field.required() ? "必填" : "可选"));
+        }
+
+        out.println("冲突:");
+        if (registry.conflicts().isEmpty()) {
+            out.println("  （无）");
+        }
+        registry.conflicts().forEach(conflict -> out.printf("  %s.%s: %s（%s 压过 %s，%s）%n",
+                conflict.contractId(), conflict.field(), conflict.detail(),
+                conflict.winner(), conflict.loser(),
+                conflict.resolvedByTrust() ? "按信任解决" : "同级争议"));
+
+        int failures = 0;
+        failures += check(parseErrors.isEmpty(), "所有契约文件可解析", out);
+        failures += check(registry.rejectedFiles().size() == 1, "版本不匹配的文件被拒绝", out);
+        failures += check(registry.staleFiles().size() == 1, "mod 版本过期的文件被排除", out);
+
+        var crushing = registry.contracts().get("create:crushing");
+        failures += check(crushing != null && crushing.authoritative(), "create:crushing 为 A 级", out);
+        failures += check(crushing != null && crushing.fields().containsKey("heat_requirement"),
+                "社区贡献的字段被合并", out);
+        failures += check(crushing != null && !crushing.fields().get("processing_time").required(),
+                "本地修正生效：processing_time 变为可选", out);
+        failures += check(crushing != null && !crushing.fields().containsKey("stale_field"),
+                "过期文件里的字段未被合并", out);
+        failures += check(registry.conflicts().size() == 2 && registry.conflicts().stream()
+                        .anyMatch(com.uniyaml.core.contract.ContractRegistry.Conflict::resolvedByTrust),
+                "冲突按信任等级解决", out);
+
+        var mixing = registry.contracts().get("create:mixing");
+        failures += check(mixing != null && !mixing.authoritative()
+                        && mixing.disputedFields().contains("chance"),
+                "同级冲突判为争议，contract 降级为 B", out);
+
+        // 结构校验：非法文件必须被逐条指出
+        int invalidIssues = 0;
+        Path invalidDir = Path.of("examples", "contracts-invalid");
+        if (Files.isDirectory(invalidDir)) {
+            try (var walk = Files.walk(invalidDir)) {
+                for (Path file : walk.filter(Files::isRegularFile)
+                        .filter(path -> path.toString().endsWith(".json")).toList()) {
+                    invalidIssues += com.uniyaml.core.contract.ContractValidator
+                            .validateText(Files.readString(file)).size();
+                }
+            } catch (IOException e) {
+                out.println("无法读取 " + invalidDir + ": " + e.getMessage());
+            }
+        }
+        failures += check(invalidIssues >= 4,
+                "非法契约文件被指出问题（" + invalidIssues + " 条）", out);
+
+        if (failures > 0) {
+            out.println("契约治理自检有失败");
+            System.exit(1);
+        }
+    }
+
     /** 模拟 Minecraft 的 codec 判定：按原版配方定义检查未知字段、必填与类型。 */
     private static final class SimulatedOracle implements com.uniyaml.core.contract.Oracle {
-
         @Override
         public Result probe(String typeId, java.util.Map<String, Object> document) {
             com.uniyaml.core.recipe.RecipeType type = com.uniyaml.core.recipe.RecipeSchemas.get(typeId);

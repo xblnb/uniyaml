@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://uniyaml.dev/schema/contracts@1",
+  "title": "UniYAML contract file",
+  "description": "公开契约格式 v1，见 docs/contracts-spec.md",
+  "type": "object",
+  "required": ["schema", "minecraft", "loader", "contracts"],
+  "additionalProperties": false,
+  "patternProperties": {
+    "^x-": true
+  },
+  "properties": {
+    "schema": {
+      "type": "string",
+      "pattern": "^uniyaml/contracts@[0-9]+$"
+    },
+    "revision": {
+      "type": "string",
+      "description": "自由文本，仅用于人读，不参与判定"
+    },
+    "minecraft": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+    },
+    "loader": {
+      "enum": ["neoforge", "fabric", "forge"]
+    },
+    "loaderVersion": {
+      "type": "string"
+    },
+    "modVersions": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "tier": {
+      "enum": ["auto", "community", "official", "local"]
+    },
+    "contracts": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/contract" }
+    }
+  },
+  "$defs": {
+    "contract": {
+      "type": "object",
+      "required": ["id", "fields"],
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": true
+      },
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "pattern": "^[a-z_]+$"
+        },
+        "mod": {
+          "type": "string"
+        },
+        "fields": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/field" }
+        }
+      }
+    },
+    "field": {
+      "type": "object",
+      "required": ["name", "shape"],
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": true
+      },
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "shape": { "enum": ["string", "number", "boolean", "array", "object"] },
+        "required": { "type": "boolean" },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "pinned": { "type": "boolean" }
+      }
+    }
+  }
+}

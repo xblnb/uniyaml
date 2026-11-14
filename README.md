@@ -18,6 +18,7 @@
 | 事件层（`on:` + 条件表达式 + 动作 + dry-run） | ✅ **编译期三层校验，`--events` 可演练** |
 | 契约探测（oracle 驱动，A/B/C 分级） | ✅ **模拟 oracle 23/23，真实 codec 适配器已编译** |
 | 多加载器架构（平台 SPI + NeoForge 适配） | ✅ 重构完成并编译通过；Fabric/Forge 见 [docs/loaders.md](docs/loaders.md) |
+| 契约格式作为公开标准（规范 + Schema + 校验） | ✅ **治理自检 10/10**，见 [docs/contracts-spec.md](docs/contracts-spec.md) |
 | 增量编译 / 单文件重载 / 耗时回显 | ✅ **已实测（CLI 自检）** |
 | MC 侧接入（ScriptManager / 命令 / 事件 / 资源包） | ✅ **真实编译通过**（javac + NFRT 缓存的合并 jar） |
 | `./gradlew build` 完整构建 | ⚠️ 仍缺 `neoform-runtime` jar，见「网络说明」 |
@@ -407,6 +408,39 @@ forge/     Forge 入口与注册（计划）
 
 最终验收标准是 M5：**同一份 YAML 在三个加载器产出逐字节相同的数据包**——这正是现在没人能做到的事。
 
+### 16. 契约格式：按公开标准设计
+
+契约是生态扩展点，所以格式不能是内部私有的。v1 规范见 [docs/contracts-spec.md](docs/contracts-spec.md)，可执行版本是 [schema/uniyaml-contracts-1.schema.json](schema/uniyaml-contracts-1.schema.json)。
+
+规范里几条硬性约定：
+
+- **版本绑定**：文件必须声明 `minecraft` / `loader`，可声明 `loaderVersion` 与各 mod 版本；对不上的文件整体拒绝，mod 版本过期的文件不参与合并；
+- **扩展命名空间**：`x-*` 任意层级可放厂商信息，读取方必须忽略；**不认识的非 `x-` 标准键必须拒绝**——防止格式悄悄分裂；
+- **信任分级**：`local > official > community > auto`，`auto` 不允许产生"错误"级校验；
+- **冲突规则**：形状/必填性不一致时按 `(等级, 置信度)` 择优；高等级压过低等级算"按信任解决"，同级冲突标为"争议"，该契约降级为 B；
+- **规范输出**：契约按 id 排序、字段按名排序，便于跨工具比对；
+- **一致性等级**：L1 读取 / L2 生产 / L3 编辑，声明兼容时需注明。
+
+合并治理的自检（`--contracts`）跑 10 条断言：
+
+```
+  [OK]   版本不匹配的文件被拒绝
+  [OK]   mod 版本过期的文件被排除
+  [OK]   create:crushing 为 A 级
+  [OK]   本地修正生效：processing_time 变为可选
+  [OK]   同级冲突判为争议，contract 降级为 B
+  [OK]   非法契约文件被指出问题（4 条）
+```
+
+结构校验是独立实现（`ContractValidator`），报错带 JSON 路径，第三方工具可以直接复用：
+
+```
+$.foo: 未知键；标准之外的键必须以 `x-` 前缀命名
+$.contracts[0].id: id 必须形如 namespace:path，实际 `Bad Id`
+$.contracts[0].fields[1].name: 同一契约内字段名重复 `a`
+$.contracts[0].fields[1].shape: 未知形状 `widget`
+```
+
 ## 环境
 
 | 项 | 版本 |
@@ -462,6 +496,12 @@ src/main/java/com/uniyaml/
   neoforge/                 NeoForge 平台实现（入口由 UniYaml 调起）
   platform/                 Platform 接口 + CommonHooks（加载器无关的接线点）
   probe/                    真实 codec 判定器（RecipeCodecOracle）
+docs/contracts-spec.md      契约格式公开规范（v1）
+docs/loaders.md             多加载器方案
+schema/                     契约 JSON Schema（公开标准）
+spec/conformance/           一致性用例约定
+examples/contracts/         合法契约样例（治理自检输入）
+examples/contracts-invalid/ 非法契约样例（结构校验输入）
   cli/LintMain              离线 lint / --emit / --cache 自检入口
   script/                   Minecraft 侧
     ScriptManager           扫描 / 编译 / 分发 / 错误汇总 / 生成 schema

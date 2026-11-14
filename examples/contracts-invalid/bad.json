@@ -1,0 +1,16 @@
+{
+  "schema": "uniyaml/contracts@1",
+  "minecraft": "1.21.1",
+  "loader": "neoforge",
+  "foo": 1,
+  "contracts": [
+    {
+      "id": "Bad Id",
+      "kind": "recipe_type",
+      "fields": [
+        { "name": "a", "shape": "string" },
+        { "name": "a", "shape": "widget" }
+      ]
+    }
+  ]
+}
