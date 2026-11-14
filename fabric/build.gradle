@@ -30,16 +30,26 @@ dependencies {
     include 'org.yaml:snakeyaml:2.2'
 }
 
-// 复用主工程的纯 Java 核心层（不依赖任何加载器）
+// 复用主工程：纯 Java 核心层 + 与加载器无关的 MC 接线
 sourceSets {
     main {
         java {
             srcDir '../src/main/java'
             include 'com/uniyaml/core/**'
             include 'com/uniyaml/fabric/**'
+            include 'com/uniyaml/mixin/**'
+            include 'com/uniyaml/platform/**'
+            include 'com/uniyaml/script/**'
+            include 'com/uniyaml/command/**'
+            include 'com/uniyaml/runtime/**'
+            include 'com/uniyaml/pack/**'
+            include 'com/uniyaml/UniYamlCommon.java'
         }
     }
 }
+
+// NeoForge 专用的包查找器不参与 Fabric 构建
+sourceSets.main.java.exclude 'com/uniyaml/pack/ScriptPackFinder.java'
 
 processResources {
     inputs.property 'version', project.version

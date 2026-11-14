@@ -25,7 +25,7 @@ import com.uniyaml.core.ScriptCache;
 import com.uniyaml.core.SourceFile;
 import com.uniyaml.core.SourceSpan;
 import net.minecraft.server.MinecraftServer;
-import net.neoforged.fml.loading.FMLPaths;
+
 import org.slf4j.Logger;
 
 /**

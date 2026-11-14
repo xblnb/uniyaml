@@ -69,6 +69,35 @@ BUILD SUCCESSFUL
 
 **结论**：`com.uniyaml.core`（编译器、校验、配方 schema、契约、事件编译、变量）在两个加载器上是**同一份源码、同一套 mojmap 名字**，不需要 fork。
 
+## Fabric 适配状态（v1 已实现）
+
+| 能力 | 状态 | 说明 |
+| --- | --- | --- |
+| 构建 | ✅ | Loom 1.7.4 + Gradle 8.9 + mojmap |
+| 最终 jar | ✅ | `uniyaml-fabric-0.1.0.jar` |
+| 物品/方块注册 | ✅ | `Registry.register` 立即注册，含 food/tool/硬度等属性 |
+| 脚本编译 + 数据包 | ✅ | 复用 `com.uniyaml.script` |
+| 资源包注入 | ✅ | `MultiPackResourceManagerMixin` 把虚拟包放在最前 |
+| 配方生成 | ✅ | 真机 `Loaded 1293 recipes` |
+| 热重载 | ✅ | `ResourceManagerHelper` + 追踪重载 |
+| 命令 | ✅ | Brigadier 通用，`CommandRegistrationCallback` |
+| 事件（进服/离开/死亡/挖掘/右键） | ✅ | Fabric API 回调 |
+| 变量落盘 | ✅ | 复用 `VariableStore` |
+| 配方探测 | ⚠️ | Fabric 无 `Recipe.CONDITIONAL_CODEC`，命令返回"不支持" |
+| 客户端资源（模型/语言） | ❌ | 尚未接 `CLIENT_RESOURCES` |
+| 事件取消 | ⚠️ | Fabric 回调大多不可取消，`cancel` 无效 |
+
+真机日志（`gradlew -p fabric runServer`）：
+
+```
+UniYAML: Fabric 入口初始化
+UniYAML: 注册物品 uniyaml:ruby_apple（食物 4/0.3）
+UniYAML: 启动期注册 3 个物品、1 个方块
+Loaded 1290 recipes
+UniYAML: 触发启动后资源重载（13 个数据包文件）
+Loaded 1293 recipes
+```
+
 ## 适配器草图（Fabric）
 
 ```java

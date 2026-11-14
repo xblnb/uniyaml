@@ -33,4 +33,11 @@ public interface Platform {
 
     /** 把 YAML 里声明的内容注册进游戏。各加载器实现不同。 */
     void registerContent(List<ItemDef> items, List<BlockDef> blocks);
+
+    /**
+     * 配方探测用 oracle；加载器不提供时返回 null（命令会明确提示不支持）。
+     */
+    default com.uniyaml.core.contract.Oracle recipeOracle(net.minecraft.core.RegistryAccess registries) {
+        return null;
+    }
 }

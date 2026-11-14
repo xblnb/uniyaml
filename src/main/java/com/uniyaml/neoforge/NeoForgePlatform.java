@@ -105,6 +105,11 @@ public final class NeoForgePlatform implements Platform {
         UniYamlCommon.LOGGER.info("UniYAML: 启动期注册 {} 个物品、{} 个方块", itemCount, blockCount);
     }
 
+    @Override
+    public com.uniyaml.core.contract.Oracle recipeOracle(net.minecraft.core.RegistryAccess registries) {
+        return new com.uniyaml.probe.RecipeCodecOracle(registries);
+    }
+
     private static String localPath(String id) {
         return id.startsWith(UniYamlCommon.MOD_ID + ":")
                 ? id.substring(UniYamlCommon.MOD_ID.length() + 1)

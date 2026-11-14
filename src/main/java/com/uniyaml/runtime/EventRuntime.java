@@ -9,7 +9,7 @@ import com.uniyaml.core.event.EventBinding;
 import com.uniyaml.core.event.EventBindings;
 import com.uniyaml.core.event.Evaluator;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.bus.api.ICancellableEvent;
+
 import org.slf4j.Logger;
 
 /**
@@ -33,14 +33,14 @@ public final class EventRuntime {
     }
 
     public static void dispatch(String eventId, Map<String, Object> values,
-                                ServerPlayer player, ICancellableEvent cancellable) {
+                                ServerPlayer player, Runnable cancelAction) {
         List<EventBinding> bindings = EventBindings.INSTANCE.get(eventId);
         if (bindings.isEmpty()) {
             return;
         }
 
         for (EventBinding binding : bindings) {
-            EventContext context = new EventContext(values, player, cancellable);
+            EventContext context = new EventContext(values, player, cancelAction);
             try {
                 // 变量并入求值域：vars.<name> / pvar.<name>，未赋值按 0 处理
                 Map<String, Object> evaluationValues = new java.util.LinkedHashMap<>(values);

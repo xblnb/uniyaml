@@ -62,7 +62,7 @@ public final class NeoForgeEventHooks {
         if (event.getEntity() instanceof ServerPlayer player) {
             Map<String, Object> values = playerValues(player);
             values.put("player.x", player.getX());
-            EventRuntime.dispatch("player.death", values, player, event);
+            EventRuntime.dispatch("player.death", values, player, () -> event.setCanceled(true));
         }
     }
 
@@ -79,7 +79,7 @@ public final class NeoForgeEventHooks {
         values.put("block.y", (double) event.getPos().getY());
         values.put("block.z", (double) event.getPos().getZ());
 
-        EventRuntime.dispatch("block.right_clicked", values, player, event);
+        EventRuntime.dispatch("block.right_clicked", values, player, () -> event.setCanceled(true));
     }
 
     @SubscribeEvent
@@ -91,7 +91,7 @@ public final class NeoForgeEventHooks {
         Map<String, Object> values = playerValues(player);
         values.put("item.id", BuiltInRegistries.ITEM.getKey(event.getItemStack().getItem()).toString());
 
-        EventRuntime.dispatch("item.right_clicked", values, player, event);
+        EventRuntime.dispatch("item.right_clicked", values, player, () -> event.setCanceled(true));
     }
 
     @SubscribeEvent
@@ -104,7 +104,7 @@ public final class NeoForgeEventHooks {
         values.put("entity.health", (double) entity.getHealth());
 
         ICancellableEvent cancellable = event instanceof ICancellableEvent cancelable ? cancelable : null;
-        EventRuntime.dispatch("entity.hurt", values, player, cancellable);
+        EventRuntime.dispatch("entity.hurt", values, player, cancellable == null ? null : () -> cancellable.setCanceled(true));
     }
 
     @SubscribeEvent
@@ -114,7 +114,7 @@ public final class NeoForgeEventHooks {
         }
         Map<String, Object> values = playerValues(player);
         values.put("message", event.getMessage().getString());
-        EventRuntime.dispatch("player.chat", values, player, event);
+        EventRuntime.dispatch("player.chat", values, player, () -> event.setCanceled(true));
     }
 
     @SubscribeEvent
@@ -127,7 +127,7 @@ public final class NeoForgeEventHooks {
         values.put("block.x", (double) event.getPos().getX());
         values.put("block.y", (double) event.getPos().getY());
         values.put("block.z", (double) event.getPos().getZ());
-        EventRuntime.dispatch("block.break", values, player, event);
+        EventRuntime.dispatch("block.break", values, player, () -> event.setCanceled(true));
     }
 
     @SubscribeEvent
@@ -140,7 +140,7 @@ public final class NeoForgeEventHooks {
         values.put("block.x", (double) event.getPos().getX());
         values.put("block.y", (double) event.getPos().getY());
         values.put("block.z", (double) event.getPos().getZ());
-        EventRuntime.dispatch("block.placed", values, player, event);
+        EventRuntime.dispatch("block.placed", values, player, () -> event.setCanceled(true));
     }
 
     @SubscribeEvent

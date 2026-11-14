@@ -1,0 +1,68 @@
+package com.uniyaml.fabric;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import com.uniyaml.runtime.EventRuntime;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+
+/** Fabric 侧事件接线：把 Fabric API 回调翻译成 {@code on:} 事件。 */
+final class FabricEvents {
+
+    private FabricEvents() {
+    }
+
+    static void register() {
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+                EventRuntime.dispatch("player.logged_in",
+                        UniYamlFabric.playerValues(handler.player), handler.player, null));
+
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            Map<String, Object> values = new LinkedHashMap<>();
+            values.put("player.name", handler.player.getGameProfile().getName());
+            EventRuntime.dispatch("player.logged_out", values, handler.player, null);
+        });
+
+        ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+            if (entity instanceof ServerPlayer player) {
+                Map<String, Object> values = UniYamlFabric.playerValues(player);
+                values.put("player.x", player.getX());
+                EventRuntime.dispatch("player.death", values, player, null);
+            }
+        });
+
+        PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, blockEntity) -> {
+            if (player instanceof ServerPlayer serverPlayer) {
+                Map<String, Object> values = UniYamlFabric.playerValues(serverPlayer);
+                blockValues(values, state, pos);
+                EventRuntime.dispatch("block.break", values, serverPlayer, null);
+            }
+        });
+
+        UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
+            if (player instanceof ServerPlayer serverPlayer && !world.isClientSide()) {
+                Map<String, Object> values = UniYamlFabric.playerValues(serverPlayer);
+                blockValues(values, world.getBlockState(hit.getBlockPos()), hit.getBlockPos());
+                EventRuntime.dispatch("block.right_clicked", values, serverPlayer, null);
+            }
+            return InteractionResult.PASS;
+        });
+    }
+
+    private static void blockValues(Map<String, Object> values, BlockState state, BlockPos pos) {
+        values.put("block.id", BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
+        values.put("block.x", (double) pos.getX());
+        values.put("block.y", (double) pos.getY());
+        values.put("block.z", (double) pos.getZ());
+    }
+}

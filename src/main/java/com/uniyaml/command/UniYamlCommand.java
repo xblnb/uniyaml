@@ -148,8 +148,15 @@ public final class UniYamlCommand {
         String typeId = StringArgumentType.getString(context, "type");
         var server = context.getSource().getServer();
 
-        com.uniyaml.core.contract.RecipeProbe probe = new com.uniyaml.core.contract.RecipeProbe(
-                new com.uniyaml.probe.RecipeCodecOracle(server.registryAccess()));
+        var oracle = com.uniyaml.platform.Platforms.get().recipeOracle(server.registryAccess());
+        if (oracle == null) {
+            context.getSource().sendFailure(Component.literal(
+                    "当前加载器不提供配方探测（需要 codec 级 API，例如 NeoForge 的 Recipe.CONDITIONAL_CODEC）"));
+            return 0;
+        }
+
+        com.uniyaml.core.contract.RecipeProbe probe =
+                new com.uniyaml.core.contract.RecipeProbe(oracle);
 
         // 候选名现阶段来自原版基线；接入字节码提取后会扩大到 mod 自己的字段名
         java.util.Set<String> candidates = new java.util.TreeSet<>();
