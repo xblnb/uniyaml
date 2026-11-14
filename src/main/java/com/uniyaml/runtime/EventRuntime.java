@@ -42,9 +42,13 @@ public final class EventRuntime {
         for (EventBinding binding : bindings) {
             EventContext context = new EventContext(values, player, cancellable);
             try {
-                // 变量并入求值域：vars.<name>，未赋值按 0 处理
+                // 变量并入求值域：vars.<name> / pvar.<name>，未赋值按 0 处理
                 Map<String, Object> evaluationValues = new java.util.LinkedHashMap<>(values);
                 evaluationValues.putAll(com.uniyaml.core.vars.Variables.INSTANCE.asEvaluationValues());
+                if (player != null) {
+                    evaluationValues.putAll(com.uniyaml.core.vars.PlayerVariables.INSTANCE
+                            .asEvaluationValues(player.getUUID().toString()));
+                }
 
                 if (!Evaluator.allConditions(binding.conditions(), evaluationValues)) {
                     continue;

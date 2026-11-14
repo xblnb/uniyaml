@@ -288,7 +288,8 @@ public final class EventCompiler {
         }
 
         if (ok && values.get("name") instanceof String varName
-                && (name.equals("set_var") || name.equals("add_var") || name.equals("log_var"))
+                && (name.equals("set_var") || name.equals("add_var") || name.equals("log_var")
+                        || name.equals("set_pvar") || name.equals("add_pvar") || name.equals("log_pvar"))
                 && !varName.matches("[a-z0-9_]+")) {
             ok = false;
             diagnostics.add(Diagnostic.error("UY034", entry.keySpan(),
@@ -307,13 +308,24 @@ public final class EventCompiler {
         return ok ? Optional.of(new EventBinding.ActionCall(name, values, entry.keySpan())) : Optional.empty();
     }
 
-    /** 模板里的每个 ${路径} 都必须是事件属性或 vars.<name>。 */
+    /** vars.<name> 或 pvar.<name>。 */
+    private static boolean isVariablePath(String path) {
+        for (String prefix : List.of("vars.", "pvar.")) {
+            if (path.startsWith(prefix) && path.length() > prefix.length()
+                    && path.substring(prefix.length()).matches("[a-z0-9_]+")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 模板里的每个 ${路径} 都必须是事件属性或变量。 */
     private static boolean validateTemplate(String template, EventSpec spec, com.uniyaml.core.SourceSpan span,
                                             List<Diagnostic> diagnostics) {
         boolean ok = true;
         for (String path : Templates.paths(template)) {
             boolean known = spec.properties().stream().anyMatch(property -> property.name().equals(path))
-                    || (path.startsWith("vars.") && path.substring("vars.".length()).matches("[a-z0-9_]+"));
+                    || isVariablePath(path);
             if (!known) {
                 ok = false;
                 List<String> available = spec.properties().stream()

@@ -48,6 +48,18 @@ public final class ExprChecker {
             return ExprType.NUMBER;
         }
 
+        // 玩家级变量：pvar.<name>，语义同上
+        if (path.dotted().startsWith("pvar.") && path.dotted().length() > "pvar.".length()) {
+            String name = path.dotted().substring("pvar.".length());
+            if (!name.matches("[a-z0-9_]+")) {
+                diagnostics.add(Diagnostic.error("UY032", span,
+                        "玩家变量名 `" + name + "` 不合法")
+                        .withHint("变量名只能用小写字母、数字、下划线，例如 pvar.checkin"));
+                return null;
+            }
+            return ExprType.NUMBER;
+        }
+
         String suggestion = Suggestions.closest(path.dotted(), properties.keySet())
                 .map(name -> "你是不是想写 `" + name + "`？\n")
                 .orElse("");

@@ -14,3 +14,10 @@ on:
     do:
       - set_var: {name: heals, value: 2}
       - message: "&a已把 heals 设为 2"
+
+  - event: player.chat
+    when:
+      - 'message == "checkin" && pvar.checkin < 1'
+    do:
+      - add_pvar: {name: checkin, delta: 1}
+      - message: "&a签到成功，这是第 ${pvar.checkin} 次"

@@ -793,6 +793,23 @@ public final class LintMain {
                         .equals(java.util.List.of("x", "y.z")),
                 "能提取模板路径", out);
 
+        // 玩家级变量
+        var playerVariables = new com.uniyaml.core.vars.PlayerVariables();
+        String uuid = "0f8b7c1e-0000-0000-0000-000000000001";
+        failures += check(playerVariables.get(uuid, "checkin") == 0.0, "玩家变量未赋值按 0", out);
+        playerVariables.set(uuid, "checkin", 2);
+        playerVariables.add(uuid, "checkin", 1);
+        failures += check(playerVariables.get(uuid, "checkin") == 3.0, "玩家变量 set/add 生效", out);
+
+        var restoredPlayers = com.uniyaml.core.vars.PlayerVariables.fromJson(playerVariables.toJson());
+        failures += check(restoredPlayers.get(uuid, "checkin") == 3.0, "玩家变量 JSON 往返", out);
+
+        var playerExpr = com.uniyaml.core.event.ExprParser.parse("pvar.checkin < 3");
+        boolean playerFalse = com.uniyaml.core.event.Evaluator.truthy(
+                com.uniyaml.core.event.Evaluator.eval(playerExpr,
+                        playerVariables.asEvaluationValues(uuid)::get));
+        failures += check(!playerFalse, "pvar 条件在 checkin=3 时为假", out);
+
         if (failures > 0) {
             System.exit(1);
         }

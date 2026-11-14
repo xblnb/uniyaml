@@ -30,7 +30,8 @@
 | 物品/方块属性（食物、工具、耐久、硬度、发光、音效） | ✅ **真机注册日志确认；非法组合编译期报错** |
 | 配方移除（id / output / input / type / mod） | ✅ **真机：移除 2 条（原版 + 自生成），剩 1291** |
 | 持久变量（跨事件/重载/重启） | ✅ **真机：boots 1 → 2，落盘确认** |
-| 文本模板（`${vars.x}` / `${player.name}`） | ✅ **真机渲染“启动第 1 次”；未知名编译期 UY037** |
+| 文本模板（`${vars.x}` / `${player.name}` / `${pvar.x}`） | ✅ **真机渲染“启动第 1 次”；未知名编译期 UY037** |
+| 玩家级变量（按 UUID） | ✅ **自检 15/15；真机确认落盘文件与绑定注册** |
 
 ## 已实现的东西（这一轮）
 
@@ -716,6 +717,25 @@ error[UY037]: 模板里的 `${player.health}` 不是这个事件的属性
 ```powershell
 .\tools\lint.ps1 --vars
 ```
+
+**玩家级变量**：`pvar.<name>` 按 UUID 分开存，进 `uniyaml-player-vars.json`：
+
+```yaml
+on:
+  - event: player.chat
+    when:
+      - 'message == "checkin" && pvar.checkin < 1'
+    do:
+      - add_pvar: {name: checkin, delta: 1}
+      - message: "&a签到成功，这是第 ${pvar.checkin} 次"
+```
+
+- 动作：`set_pvar` / `add_pvar` / `log_pvar`（需要玩家上下文）；
+- 模板 `${pvar.<name>}` 同样可用；
+- 没有玩家的事件（如 `server.started`）里 `pvar.*` 不可用，条件按 0 处理；
+- 两个文件都在世界存档目录下，写盘共用同一套脏标记机制。
+
+离线自检 15/15（含玩家变量的默认值、set/add、JSON 往返、条件求值）。
 
 ## 网络与构建说明
 

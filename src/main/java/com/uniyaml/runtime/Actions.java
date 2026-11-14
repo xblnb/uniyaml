@@ -100,12 +100,32 @@ public final class Actions {
                 LOGGER.info("[UniYAML] vars.{} = {}", name,
                         com.uniyaml.core.vars.Variables.INSTANCE.get(name));
             }
-            case "log" -> LOGGER.info("[UniYAML] {}", render(context, text(call, "text")));
+            case "set_pvar" -> {
+                ServerPlayer player = player(context, call);
+                com.uniyaml.core.vars.PlayerVariables.INSTANCE.set(uuid(player),
+                        text(call, "name"), decimal(call, "value", 0));
+                com.uniyaml.runtime.VariableStore.markDirty();
+            }
+            case "add_pvar" -> {
+                ServerPlayer player = player(context, call);
+                com.uniyaml.core.vars.PlayerVariables.INSTANCE.add(uuid(player),
+                        text(call, "name"), decimal(call, "delta", 0));
+                com.uniyaml.runtime.VariableStore.markDirty();
+            }
+            case "log_pvar" -> {
+                ServerPlayer player = player(context, call);
+                String name = text(call, "name");
+                LOGGER.info("[UniYAML] pvar.{}[{}] = {}", name, player.getGameProfile().getName(),
+                        com.uniyaml.core.vars.PlayerVariables.INSTANCE.get(uuid(player), name));
+            }            case "log" -> LOGGER.info("[UniYAML] {}", render(context, text(call, "text")));
             case "cancel" -> context.cancel();
             default -> LOGGER.warn("UniYAML: 未知动作 `{}`（编译期应已拦截）", call.id());
         }
     }
 
+    private static String uuid(ServerPlayer player) {
+        return player.getUUID().toString();
+    }
     /** 模板替换：先查事件属性，再查持久变量。 */
     private static String render(EventContext context, String template) {
         return com.uniyaml.core.event.Templates.render(template, path -> {
@@ -115,6 +135,10 @@ public final class Actions {
             }
             if (path.startsWith("vars.")) {
                 return com.uniyaml.core.vars.Variables.INSTANCE.get(path.substring("vars.".length()));
+            }
+            if (path.startsWith("pvar.") && context.player() != null) {
+                return com.uniyaml.core.vars.PlayerVariables.INSTANCE.get(
+                        context.player().getUUID().toString(), path.substring("pvar.".length()));
             }
             return null;
         });

@@ -73,6 +73,17 @@ public final class ActionRegistry {
         register(ActionSpec.of("log_var", "把持久变量的当前值写进日志",
                 FieldSpec.required("name", ValueKind.STRING, "变量名")));
 
+        register(ActionSpec.of("set_pvar", "设置玩家级持久变量（按 UUID 存）",
+                FieldSpec.required("name", ValueKind.STRING, "变量名"),
+                FieldSpec.required("value", ValueKind.FLOAT, "数值")));
+
+        register(ActionSpec.of("add_pvar", "给玩家级持久变量加一个增量",
+                FieldSpec.required("name", ValueKind.STRING, "变量名"),
+                FieldSpec.required("delta", ValueKind.FLOAT, "增量，可为负")));
+
+        register(ActionSpec.of("log_pvar", "把玩家级变量写进日志（调试用）",
+                FieldSpec.required("name", ValueKind.STRING, "变量名")));
+
         register(ActionSpec.of("cancel", "取消事件（仅可取消的事件）"));
     }
 
