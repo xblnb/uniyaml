@@ -28,7 +28,7 @@ public final class Actions {
 
     public static void execute(EventContext context, EventBinding.ActionCall call) {
         switch (call.id()) {
-            case "message" -> player(context, call).sendSystemMessage(TextParser.parse(text(call, "text")));
+            case "message" -> player(context, call).sendSystemMessage(TextParser.parse(render(context, text(call, "text"))));
             case "give" -> {
                 ServerPlayer player = player(context, call);
                 Item item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(text(call, "item")));
@@ -63,9 +63,9 @@ public final class Actions {
                 }
                 String subtitle = call.fields().get("subtitle") instanceof String value ? value : "";
                 if (!subtitle.isEmpty()) {
-                    player.connection.send(new ClientboundSetSubtitleTextPacket(TextParser.parse(subtitle)));
+                    player.connection.send(new ClientboundSetSubtitleTextPacket(TextParser.parse(render(context, subtitle))));
                 }
-                player.connection.send(new ClientboundSetTitleTextPacket(TextParser.parse(text(call, "text"))));
+                player.connection.send(new ClientboundSetTitleTextPacket(TextParser.parse(render(context, text(call, "text")))));
             }
             case "effect" -> {
                 ServerPlayer player = player(context, call);
@@ -100,12 +100,25 @@ public final class Actions {
                 LOGGER.info("[UniYAML] vars.{} = {}", name,
                         com.uniyaml.core.vars.Variables.INSTANCE.get(name));
             }
-            case "log" -> LOGGER.info("[UniYAML] {}", text(call, "text"));
+            case "log" -> LOGGER.info("[UniYAML] {}", render(context, text(call, "text")));
             case "cancel" -> context.cancel();
             default -> LOGGER.warn("UniYAML: 未知动作 `{}`（编译期应已拦截）", call.id());
         }
     }
 
+    /** 模板替换：先查事件属性，再查持久变量。 */
+    private static String render(EventContext context, String template) {
+        return com.uniyaml.core.event.Templates.render(template, path -> {
+            Object value = context.values().get(path);
+            if (value != null) {
+                return value;
+            }
+            if (path.startsWith("vars.")) {
+                return com.uniyaml.core.vars.Variables.INSTANCE.get(path.substring("vars.".length()));
+            }
+            return null;
+        });
+    }
     private static ServerPlayer player(EventContext context, EventBinding.ActionCall call) {
         ServerPlayer player = context.player();
         if (player == null) {

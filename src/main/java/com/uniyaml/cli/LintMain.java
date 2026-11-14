@@ -780,6 +780,19 @@ public final class LintMain {
 
         failures += check(variables.toJson().lines().count() == 3, "规范 JSON 按键输出", out);
 
+        String rendered = com.uniyaml.core.event.Templates.render(
+                "第 ${vars.heals} 次", variables.asEvaluationValues()::get);
+        failures += check(rendered.equals("第 1 次"), "模板可替换变量", out);
+
+        String mixed = com.uniyaml.core.event.Templates.render(
+                "${player.name} 有 ${vars.heals}",
+                path -> "player.name".equals(path) ? "Steve" : variables.asEvaluationValues().get(path));
+        failures += check(mixed.equals("Steve 有 1"), "模板可混用事件属性与变量", out);
+
+        failures += check(com.uniyaml.core.event.Templates.paths("a ${x} b ${y.z}")
+                        .equals(java.util.List.of("x", "y.z")),
+                "能提取模板路径", out);
+
         if (failures > 0) {
             System.exit(1);
         }

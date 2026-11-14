@@ -142,7 +142,7 @@ public final class EventCompiler {
             ok = false;
         } else {
             for (YamlNode item : seq.items()) {
-                Optional<EventBinding.ActionCall> action = action(item, diagnostics);
+                Optional<EventBinding.ActionCall> action = action(item, spec, diagnostics);
                 if (action.isPresent()) {
                     actions.add(action.get());
                     if (action.get().id().equals("cancel") && !spec.cancellable()) {
@@ -192,7 +192,7 @@ public final class EventCompiler {
 
     // ---------------------------------------------------------------- 动作
 
-    private static Optional<EventBinding.ActionCall> action(YamlNode node, List<Diagnostic> diagnostics) {
+    private static Optional<EventBinding.ActionCall> action(YamlNode node, EventSpec eventSpec, List<Diagnostic> diagnostics) {
         // 无参动作可以写成裸名字：- cancel
         if (node instanceof YamlScalar scalar && scalar.value() instanceof String name) {
             ActionSpec spec = ActionRegistry.get(name).orElse(null);
@@ -236,7 +236,16 @@ public final class EventCompiler {
         if (!(value instanceof YamlMap) && spec.fields().size() == 1) {
             FieldSpec only = spec.fields().values().iterator().next();
             Optional<Object> converted = convert(only, value, "动作 `" + name + "` 的", diagnostics);
-            return converted.map(convertedValue -> new EventBinding.ActionCall(
+            if (converted.isEmpty()) {
+                return Optional.empty();
+            }
+            Object convertedValue = converted.get();
+            if (convertedValue instanceof String template
+                    && (name.equals("message") || name.equals("title") || name.equals("log"))
+                    && !validateTemplate(template, eventSpec, entry.keySpan(), diagnostics)) {
+                return Optional.empty();
+            }
+            return Optional.of(new EventBinding.ActionCall(
                     name, Map.of(only.name(), convertedValue), entry.keySpan()));
         }
 
@@ -287,7 +296,34 @@ public final class EventCompiler {
                     .withHint("只能用小写字母、数字、下划线，例如 heals"));
         }
 
+        if (ok && (name.equals("message") || name.equals("title") || name.equals("log"))) {
+            for (String field : List.of("text", "subtitle")) {
+                if (values.get(field) instanceof String template) {
+                    ok = validateTemplate(template, eventSpec, entry.keySpan(), diagnostics) && ok;
+                }
+            }
+        }
+
         return ok ? Optional.of(new EventBinding.ActionCall(name, values, entry.keySpan())) : Optional.empty();
+    }
+
+    /** 模板里的每个 ${路径} 都必须是事件属性或 vars.<name>。 */
+    private static boolean validateTemplate(String template, EventSpec spec, com.uniyaml.core.SourceSpan span,
+                                            List<Diagnostic> diagnostics) {
+        boolean ok = true;
+        for (String path : Templates.paths(template)) {
+            boolean known = spec.properties().stream().anyMatch(property -> property.name().equals(path))
+                    || (path.startsWith("vars.") && path.substring("vars.".length()).matches("[a-z0-9_]+"));
+            if (!known) {
+                ok = false;
+                List<String> available = spec.properties().stream()
+                        .map(PropertySpec::name).sorted().toList();
+                diagnostics.add(Diagnostic.error("UY037", span,
+                                "模板里的 `${" + path + "}` 不是这个事件的属性")
+                        .withHint("可用属性: " + String.join(", ", available) + "；变量用 ${vars.<name>}"));
+            }
+        }
+        return ok;
     }
 
     private static Diagnostic unknownAction(String name, com.uniyaml.core.SourceSpan span) {

@@ -6,7 +6,7 @@ on:
     do:
       - add_var: {name: boots, delta: 1}
       - log_var: {name: boots}
-      - log: "启动次数还在三次以内"
+      - log: "启动第 ${vars.boots} 次"
 
   - event: player.chat
     when:
