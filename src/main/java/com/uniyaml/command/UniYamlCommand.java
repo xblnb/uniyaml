@@ -1,10 +1,8 @@
 package com.uniyaml.command;
 
-import java.util.List;
-
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.context.CommandContext;
-import com.uniyaml.script.ScriptError;
+import com.uniyaml.core.Diagnostic;
 import com.uniyaml.script.ScriptManager;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -12,6 +10,8 @@ import net.minecraft.network.chat.Component;
 
 /**
  * {@code /uniyaml reload|status}，权限等级 2（与 {@code /reload} 对齐）。
+ *
+ * <p>聊天框只给"谁错了、错在哪行"，完整片段带 caret 的版本写进服务端日志。</p>
  */
 public final class UniYamlCommand {
 
@@ -31,19 +31,18 @@ public final class UniYamlCommand {
         ScriptManager.ReloadResult result =
                 ScriptManager.INSTANCE.reload(context.getSource().getServer());
 
-        int files = ScriptManager.INSTANCE.scripts().size();
         if (result.ok()) {
-            context.getSource().sendSuccess(
-                    () -> Component.literal("UniYAML: 已加载 " + files + " 个脚本文件，无错误"), true);
+            context.getSource().sendSuccess(() -> Component.literal(
+                    "UniYAML: " + result.loaded() + " 个文件生效，无错误"), true);
             return 1;
         }
 
-        List<ScriptError> errors = result.errors();
-        context.getSource().sendFailure(
-                Component.literal("UniYAML: 已加载 " + files + " 个脚本文件，" + errors.size() + " 条错误"));
-        for (ScriptError error : errors) {
+        context.getSource().sendFailure(Component.literal(
+                "UniYAML: " + result.loaded() + " 个文件生效，" + result.errorCount() + " 条错误（完整片段见日志）"));
+
+        for (Diagnostic diagnostic : result.diagnostics()) {
             context.getSource().sendFailure(Component.literal(
-                    "  " + error.file().getFileName() + " [" + error.directive() + "] " + error.message()));
+                    "  " + diagnostic.span().shortLocation() + "  " + diagnostic.code() + "  " + diagnostic.message()));
         }
         return 0;
     }
@@ -51,10 +50,12 @@ public final class UniYamlCommand {
     private static int status(CommandContext<CommandSourceStack> context) {
         ScriptManager manager = ScriptManager.INSTANCE;
         context.getSource().sendSuccess(() -> Component.literal(
-                "UniYAML 脚本目录: " + manager.scriptsDir()), false);
+                "脚本目录: " + manager.scriptsDir()), false);
         context.getSource().sendSuccess(() -> Component.literal(
-                "已加载文件: " + manager.scripts().size()
-                        + "，可用指令: " + String.join(", ", manager.directiveIds())), false);
+                "已生效文件: " + manager.loadedFiles().size()
+                        + "，已注册执行器: " + String.join(", ", manager.executableIds())), false);
+        context.getSource().sendSuccess(() -> Component.literal(
+                "已定义指令: " + String.join(", ", manager.directives().ids())), false);
         return 1;
     }
 }

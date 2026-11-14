@@ -1,0 +1,59 @@
+package com.uniyaml.core;
+
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/** 已注册指令的集合。内置指令在这里定义，扩展指令通过 {@link #register} 加入。 */
+public final class DirectiveRegistry {
+
+    private final Map<String, Directive> directives = new LinkedHashMap<>();
+
+    /** 内置指令表。目前只有验证链路用的两条，配方/物品等随后按同样方式加入。 */
+    public static DirectiveRegistry builtin() {
+        DirectiveRegistry registry = new DirectiveRegistry();
+
+        registry.register(Directive.scalar("log", ValueKind.STRING_OR_STRING_LIST,
+                "把一条或一组消息写进日志，用来确认脚本路径与热重载是否生效。",
+                """
+                        log:
+                          - "UniYAML 已加载"
+                        """));
+
+        registry.register(Directive.mapping("debug", List.of(
+                FieldSpec.required("name", ValueKind.STRING, "标记名，会出现在日志里"),
+                FieldSpec.optionalEnum("level", List.of("info", "warn", "error"), "日志级别，默认 info")
+        ), "按级别输出一条带标记的日志，用于排查脚本是否被执行。",
+                """
+                        debug:
+                          name: "启动检查"
+                          level: warn
+                        """));
+
+        return registry;
+    }
+
+    public void register(Directive directive) {
+        directives.put(directive.id(), directive);
+    }
+
+    public Optional<Directive> get(String id) {
+        return Optional.ofNullable(directives.get(id));
+    }
+
+    public Collection<Directive> all() {
+        return List.copyOf(directives.values());
+    }
+
+    /** 保序的指令 id，用于建议与文档输出。 */
+    public Set<String> ids() {
+        return Set.copyOf(directives.keySet());
+    }
+
+    public int size() {
+        return directives.size();
+    }
+}

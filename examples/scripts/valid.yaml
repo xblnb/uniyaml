@@ -1,0 +1,8 @@
+# 正常示例：两条指令都能通过校验
+log:
+  - "UniYAML 已加载"
+  - "版本 0.1.0"
+
+debug:
+  name: "启动检查"
+  level: warn

@@ -2,23 +2,24 @@ package com.uniyaml.script;
 
 import java.nio.file.Path;
 
+import com.uniyaml.core.Instruction;
+
 /**
- * 一类脚本指令的处理者。
+ * 一类脚本指令的执行者。
  *
- * <p>实现类在 {@link ScriptManager} 构造时注册；{@link #id()} 即 YAML 里使用的键名。
- * 后续的配方、物品、事件订阅等能力都通过实现该接口接入。</p>
+ * <p>指令的<b>形状与字段</b>由 {@link com.uniyaml.core.Directive} 定义并已完成校验，
+ * 到这里拿到的 {@link Instruction} 一定是合法值；实现类只关心"做什么"。</p>
  */
 public interface ScriptHandler {
 
-    /** YAML 顶层键名，例如 {@code log}。 */
+    /** 与 {@code Directive.id()} 对应，例如 {@code log}。 */
     String id();
 
     /**
      * 执行指令。
      *
-     * @param context 当前加载上下文
-     * @param file    指令所在的脚本文件（用于报错定位）
-     * @param node    该指令的 YAML 值
+     * @param context     当前加载上下文
+     * @param instruction 已校验的指令（含源码位置，抛异常时用它的 span 报错）
      */
-    void run(ScriptContext context, Path file, Object node) throws Exception;
+    void run(ScriptContext context, Instruction instruction) throws Exception;
 }

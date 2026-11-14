@@ -1,0 +1,4 @@
+# 类型错误的示例
+debug:
+  name: 123
+  level: warning

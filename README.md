@@ -1,106 +1,148 @@
 # UniYAML
 
-面向 Minecraft **1.21.1 / NeoForge** 的数据驱动脚本模组，定位参考 KubeJS：用 YAML 描述配方、物品、方块、事件与其它注册内容，改脚本 + `/uniyaml reload` 即可生效。
+面向 Minecraft **1.21.1 / NeoForge** 的数据驱动脚本模组，定位参考 KubeJS：用 YAML 描述配方、物品、方块、事件等，改脚本 + `/uniyaml reload` 生效。
 
-## 当前状态
+## 当前进度
 
 | 部分 | 状态 |
 | --- | --- |
-| 项目骨架、Gradle 配置、Mixin 声明 | ✅ 已完成 |
-| 脚本层骨架（目录扫描 / YAML 解析 / 指令分发 / 重载命令） | ✅ 代码已写，**尚未编译验证** |
-| 完整编译 / 启动游戏 | ⚠️ 被网络卡住，见下节 |
+| 项目骨架、Gradle 配置、Mixin 声明 | ✅ |
+| 编译器核心（位置信息 / 校验 / 错误码 / Schema 生成） | ✅ **已用 javac 实测** |
+| 离线 lint CLI | ✅ **已实测，见下方输出** |
+| MC 侧接入（ScriptManager / 命令 / 事件） | ✅ 代码完成，已用 API 桩做类型校验 |
+| `./gradlew build` 完整构建 | ⚠️ 仍缺 `neoform-runtime` jar，见「网络说明」 |
 
-**待解决的一件事**：`./gradlew build` 需要从 `maven.neoforged.net` 下载 `net.neoforged:neoform-runtime:2.0.31`（MDG 的 Minecraft 反编译工具）。这台机器直连该域名会被 TLS 重置，国内镜像也不收录这个包。**只要有一次可用的网络（代理/VPN），这条命令之后就能正常构建**；其余依赖已全部到位。
+## 已实现的东西（这一轮）
+
+### 1. 精确到行列的报错
+
+编译链路全程携带 span：`compose()` → 带位置的节点树 → 校验 → 指令。示例（真实输出，`tools/lint.ps1`）：
+
+```
+error[UY001]: 未知指令 `lgo`
+  --> examples\scripts\broken.yaml:2:1
+   |
+ 2 | lgo:
+   | ^^^
+  = 提示: 你是不是想写 `log`？
+          可用指令: log, debug
+
+error[UY003]: 指令 `debug` 缺少必填字段 `name`
+  --> examples\scripts\broken.yaml:5:1
+   |
+ 5 | debug:
+   | ^^^^^
+  = 提示: 必填字段: name
+
+error[UY004]: 字段 `name` 期望字符串，实际是整数 123
+  --> examples\scripts\types.yaml:3:9
+   |
+ 3 |   name: 123
+   |         ^^^
+  = 提示: 没加引号的值会被 YAML 解析成数字/布尔；要当字符串用就加引号，例如 "123"
+```
+
+错误码：`UY001` 未知指令、`UY002` 未知字段、`UY003` 缺必填、`UY004` 类型不符、`UY005` 语法错误、`UY006` 枚举非法、`UY007` 根节点非映射、`UY008` 重复键、`UY009` IO、`UY010` 执行失败。
+
+**文件级隔离**：一个文件有错，整份不生效；其余文件照常执行。
+
+### 2. 单一事实来源的指令定义
+
+`Directive` 一份定义，同时驱动：校验器、JSON Schema、错误提示里的"可用字段"、`/uniyaml status`。加指令只改一处，不会出现"补全提示和实际校验对不上"。
+
+### 3. 离线 lint（不启动游戏）
+
+```powershell
+.\tools\lint.ps1                    # 校验 examples\scripts
+.\tools\lint.ps1 <路径> [<路径>...]  # 校验指定文件/目录
+.\tools\lint.ps1 --schema           # 打印 JSON Schema
+```
+
+内部只依赖 `javac` + SnakeYAML，单文件校验在毫秒级，可直接接到编辑器保存钩子或 CI。
+
+### 4. Schema 补全
+
+启动时会在 `config/uniyaml/uniyaml.schema.json` 生成 schema，示例脚本头部带：
+
+```yaml
+# yaml-language-server: $schema=../uniyaml.schema.json
+```
+
+VSCode / IDEA 的 YAML 插件据此补全指令、字段、枚举值，并标红未知键。
 
 ## 环境
 
 | 项 | 版本 |
 | --- | --- |
-| Minecraft | 1.21.1 |
-| NeoForge | 21.1.251 |
+| Minecraft / NeoForge | 1.21.1 / 21.1.251 |
 | Java | 21（`JAVA_HOME` = `E:\jdk-21\jdk-21.0.12.1+1`） |
-| Gradle | 8.14（wrapper 从腾讯镜像下载） |
+| Gradle | 8.14（wrapper） |
 | 构建插件 | ModDevGradle 2.0.147（来自 Gradle 官方插件门户） |
-| 映射 | 官方 Mojang mappings（1.21 起不再需要 mixin refmap） |
 | YAML | SnakeYAML 2.2 |
+| 映射 | 官方 Mojang mappings（无需 mixin refmap） |
 
 ## 常用命令
 
 ```powershell
-.\gradlew.bat build        # 编译 + 打包 -> build/libs/uniyaml-0.1.0.jar
-.\gradlew.bat runClient    # 开发客户端
-.\gradlew.bat runServer    # 开发服务端
-.\gradlew.bat runData      # 数据生成 -> src/generated/resources
-.\gradlew.bat clean
+.\gradlew.bat build        # 编译打包（需先解决网络）
+.\gradlew.bat runClient
+.\gradlew.bat runServer
+.\gradlew.bat runData
+
+.\tools\lint.ps1           # 离线校验脚本（不依赖以上任何一步）
 ```
-
-首次成功构建会下载 Minecraft / NeoForge 依赖并反编译，几分钟属正常。
-
-## 网络说明（重要）
-
-本机 `maven.neoforged.net` 的 DNS 被污染（解析到 69.171.247.32，Facebook 的地址段），TLS 握手被重置。处理方式：
-
-1. **插件**走 Gradle 官方门户 —— `net.neoforged.moddev` 的 marker 与实现 jar 都在 `plugins.gradle.org` 上，已可用。
-2. **NeoForge / NeoGradle 构件**走 USTC 承载的 BMCLAPI 镜像（`settings.gradle` 中排在 `mavenCentral()` 之前）：
-   `https://bmclapi2.bangbang93.com/maven` → 302 到 `https://mirrors.ustc.edu.cn/bmclapi/`。
-3. **仍缺** `neoform-runtime`（镜像 404）。两条路：
-   - 开代理后执行构建：`.\gradlew.bat build -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=<端口> -Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=<端口>`
-   - 或在能上网的机器上下载 `neoform-runtime-2.0.31.jar`，放到 `%USERPROFILE%\.m2\repository\net\neoforged\neoform-runtime\2.0.31\`，并把 `mavenLocal()` 加进 `settings.gradle` 的 `dependencyResolutionManagement.repositories`。
-
-换到能直连的网络时，把 `settings.gradle` 里的镜像整段删掉即可，构建脚本本身是标准 MDG 写法。
 
 ## 目录结构
 
 ```
 src/main/java/com/uniyaml/
-  UniYaml.java                 模组入口
-  script/ScriptManager.java    脚本扫描、解析、指令分发（单例）
-  script/ScriptHandler.java    指令接口：新增能力 = 实现它并注册
-  script/ScriptFile.java       解析后的脚本文件
-  script/ScriptError.java      单条错误（逐条收集，不影响其它脚本）
-  script/ScriptContext.java    执行上下文（当前 Server 实例）
-  script/handlers/LogHandler.java  内置 log 指令
-  event/UniYamlEvents.java     命令注册 + 服务端启动时加载
-  command/UniYamlCommand.java  /uniyaml reload|status
-src/main/resources/
-  META-INF/neoforge.mods.toml  模组元数据（含 [[mixins]] 声明）
-  uniyaml.mixins.json          Mixin 配置（目前为空壳，已接好加载链路）
-src/generated/resources/       数据生成输出（也打进 jar）
+  core/                     纯 Java，不依赖 Minecraft
+    SourceSpan/SourceFile   位置与源码
+    YamlReader              compose() + 保留行列 + 重复键检测
+    Diagnostic              错误码 / 渲染 caret 片段
+    Directive/FieldSpec     指令契约（单一事实来源）
+    DirectiveRegistry       内置指令表
+    ScriptCompiler          校验 → Instruction 列表
+    SchemaGenerator         指令表 → JSON Schema
+  cli/LintMain              离线 lint 入口
+  script/                   Minecraft 侧
+    ScriptManager           扫描 / 编译 / 分发 / 错误汇总 / 生成 schema
+    ScriptHandler           执行器接口
+    handlers/               log、debug
+  command/UniYamlCommand    /uniyaml reload|status
+  event/UniYamlEvents       服务端启动加载 + 命令注册
+examples/scripts/           示例脚本（含故意写错的，给 lint 演示用）
+tools/lint.ps1              离线校验脚本
 ```
 
-## 脚本怎么写
-
-脚本目录：`config/uniyaml/scripts`（首次启动会自动创建并生成 `example.yaml`）。
-YAML 根节点是映射，**键 = 指令 id**，值 = 该指令的参数。
+## 脚本格式
 
 ```yaml
-# config/uniyaml/scripts/example.yaml
 log:
   - "UniYAML 已加载"
-  - "第二条日志"
+  - "第二条"
+
+debug:
+  name: "启动检查"
+  level: warn      # info / warn / error
 ```
 
-等价写法：`log: "只有一条"`。
+根节点是映射，**键 = 指令**。游戏内 `/uniyaml reload` 重载，`/uniyaml status` 查看目录、已生效文件、已定义指令。
 
-加载时逐文件、逐指令执行；某个文件写错只会在日志里报一条错误并跳过，不会拖垮整个加载。
+## 网络说明
 
-游戏内命令：
+`maven.neoforged.net` 的 DNS 被污染、TLS 被重置。当前处理：
 
-```
-/uniyaml reload   # 重新扫描并执行全部脚本
-/uniyaml status   # 查看脚本目录、已加载文件数、可用指令
-```
-
-日志里每条脚本输出形如 `[UniYAML/example.yaml] UniYAML 已加载`，方便定位是哪份文件生效。
-
-## 打包注意
-
-SnakeYAML 不是 Minecraft 自带库，正式发布前需要用 **JarJar** 内嵌进模组 jar（`neoForge` 配置里的 `jarJar` 或 `[[jarjar]]` 声明），否则玩家端会 `NoClassDefFoundError`。开发环境（`runClient`/`runServer`）不受影响。
+1. 插件走 Gradle 官方门户（`net.neoforged.moddev` 的 marker 与实现 jar 都在 `plugins.gradle.org`）；
+2. NeoForge 依赖走 `https://bmclapi2.bangbang93.com/maven`（USTC 承载）；
+3. 仍缺 `net.neoforged:neoform-runtime:2.0.31`（镜像不收录）。解决办法：
+   - 开代理后：`.\gradlew.bat build -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=<端口> ...`
+   - 或在能上网的机器下载该 jar，放进 `%USERPROFILE%\.m2\repository\net\neoforged\neoform-runtime\2.0.31\`，并在 `settings.gradle` 的 `dependencyResolutionManagement.repositories` 里加 `mavenLocal()`。
 
 ## 下一步
 
-1. 解决网络 → 跑通 `build` / `runClient`，验证 Mixin 与命令链路。
-2. 配方 / 物品 / 方块注册类指令（`recipe`、`item`、`block` 三个 handler）。
-3. 事件订阅：把 `NeoForge.EVENT_BUS` 的事件名映射成 YAML 指令（`on: player_join`）。
-4. 接 `AddReloadListenerEvent`，让 `/reload` 也能重载脚本，并支持数据包式热重载。
-5. 错误报告增强：YAML 行号、路径通配（`**/*.yaml`）、脚本间依赖顺序。
+1. 网络恢复后跑通 `build` / `runClient`，验证 Mixin、命令、热重载；
+2. 增量编译 + `/uniyaml reload <file>` + 耗时回显；
+3. `/uniyaml docs <指令>` 与 `/uniyaml errors`；
+4. 指令扩展：`recipe` / `item` / `block`（接虚拟数据包）；
+5. 契约挖掘器（静态扫描 + 运行时采集），把 mod 的数据契约并入 schema。

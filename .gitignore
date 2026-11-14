@@ -25,3 +25,7 @@ run-data
 src/generated/resources/.cache
 
 repo
+
+# 本地验证用的工具 jar（不提交）
+.tools/
+x-lint/

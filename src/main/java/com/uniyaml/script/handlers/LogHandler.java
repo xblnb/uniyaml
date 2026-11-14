@@ -1,9 +1,9 @@
 package com.uniyaml.script.handlers;
 
-import java.nio.file.Path;
 import java.util.List;
 
 import com.mojang.logging.LogUtils;
+import com.uniyaml.core.Instruction;
 import com.uniyaml.script.ScriptContext;
 import com.uniyaml.script.ScriptHandler;
 import org.slf4j.Logger;
@@ -17,7 +17,7 @@ import org.slf4j.Logger;
  *   - "第二条"
  * </pre>
  *
- * 也接受单个字符串：{@code log: "hello"}。
+ * 也接受单个字符串：{@code log: "hello"}。取值形状已在编译期校验，这里不再判断类型。
  */
 public final class LogHandler implements ScriptHandler {
 
@@ -29,28 +29,22 @@ public final class LogHandler implements ScriptHandler {
     }
 
     @Override
-    public void run(ScriptContext context, Path file, Object node) {
-        if (node instanceof String message) {
-            log(file, message);
+    public void run(ScriptContext context, Instruction instruction) {
+        Object value = instruction.value();
+        if (value instanceof String message) {
+            log(instruction, message);
             return;
         }
-        if (node instanceof List<?> messages) {
+        if (value instanceof List<?> messages) {
             for (Object message : messages) {
-                if (!(message instanceof String text)) {
-                    throw new IllegalArgumentException("log 列表里的每一项都必须是字符串，实际为 " + typeOf(message));
-                }
-                log(file, text);
+                log(instruction, String.valueOf(message));
             }
             return;
         }
-        throw new IllegalArgumentException("log 的值应为字符串或字符串列表，实际为 " + typeOf(node));
+        throw new IllegalStateException("log 的取值没有通过校验: " + value);
     }
 
-    private static void log(Path file, String message) {
-        LOGGER.info("[UniYAML/{}] {}", file.getFileName(), message);
-    }
-
-    private static String typeOf(Object value) {
-        return value == null ? "null" : value.getClass().getSimpleName();
+    private static void log(Instruction instruction, String message) {
+        LOGGER.info("[UniYAML/{}] {}", instruction.span().file().getFileName(), message);
     }
 }
