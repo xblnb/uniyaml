@@ -9,6 +9,7 @@
 | 项目骨架、Gradle 配置、Mixin 声明 | ✅ |
 | 编译器核心（位置信息 / 校验 / 错误码 / Schema 生成） | ✅ **已用 javac 实测** |
 | 离线 lint CLI | ✅ **已实测，见下方输出** |
+| 增量编译 / 单文件重载 / 耗时回显 | ✅ **已实测（CLI 自检）** |
 | MC 侧接入（ScriptManager / 命令 / 事件） | ✅ 代码完成，已用 API 桩做类型校验 |
 | `./gradlew build` 完整构建 | ⚠️ 仍缺 `neoform-runtime` jar，见「网络说明」 |
 
@@ -70,6 +71,34 @@ error[UY004]: 字段 `name` 期望字符串，实际是整数 123
 
 VSCode / IDEA 的 YAML 插件据此补全指令、字段、枚举值，并标红未知键。
 
+### 5. 增量编译 + 单文件重载
+
+`ScriptCache` 按「mtime + 大小」快路径命中，再按内容哈希兜底；`/uniyaml reload <文件>` 只重编译并执行那一个文件。
+
+自检输出（`tools/lint.ps1 --cache`，4 个示例文件）：
+
+```
+第 1 轮 冷启动                      命中 0 · 重编译 4 · 总耗时 102ms
+第 2 轮 无改动                      命中 4 · 重编译 0 · 总耗时 0ms
+第 3 轮 只改 mtime（保存但内容没变）  命中 4 · 重编译 0 · 总耗时 0ms
+第 4 轮 真改一个文件的内容            命中 3 · 重编译 1 · 总耗时 1ms
+```
+
+第 3 轮是关键：格式化工具/编辑器"保存但没改"不会触发重编译。
+
+### 6. 游戏内命令
+
+```
+/uniyaml reload            全量重载，回显「生效数 / 重编译数 / 缓存数 / 编译耗时 / 执行耗时」
+/uniyaml reload <文件>     只重载一个文件
+/uniyaml status            脚本目录、已生效文件、已注册执行器
+/uniyaml errors            上次重载的诊断（错误码 + 位置 + 消息）
+/uniyaml docs              指令一览
+/uniyaml docs <指令>       字段表（类型、必填、说明）
+```
+
+`docs` 直接读 `Directive` 定义，新增指令无需再写文档。
+
 ## 环境
 
 | 项 | 版本 |
@@ -103,8 +132,9 @@ src/main/java/com/uniyaml/
     Directive/FieldSpec     指令契约（单一事实来源）
     DirectiveRegistry       内置指令表
     ScriptCompiler          校验 → Instruction 列表
+    ScriptCache             增量编译（mtime+大小 → 哈希兜底）
     SchemaGenerator         指令表 → JSON Schema
-  cli/LintMain              离线 lint 入口
+  cli/LintMain              离线 lint + 增量自检入口
   script/                   Minecraft 侧
     ScriptManager           扫描 / 编译 / 分发 / 错误汇总 / 生成 schema
     ScriptHandler           执行器接口
@@ -142,7 +172,6 @@ debug:
 ## 下一步
 
 1. 网络恢复后跑通 `build` / `runClient`，验证 Mixin、命令、热重载；
-2. 增量编译 + `/uniyaml reload <file>` + 耗时回显；
-3. `/uniyaml docs <指令>` 与 `/uniyaml errors`；
-4. 指令扩展：`recipe` / `item` / `block`（接虚拟数据包）；
-5. 契约挖掘器（静态扫描 + 运行时采集），把 mod 的数据契约并入 schema。
+2. 文件监听（保存即生效）+ `AddReloadListenerEvent` 让 `/reload` 也能重载脚本；
+3. 指令扩展：`recipe` / `item` / `block`（接虚拟数据包）；
+4. 契约挖掘器（静态扫描 + 运行时采集），把 mod 的数据契约并入 schema。

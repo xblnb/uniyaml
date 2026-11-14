@@ -19,7 +19,7 @@ import com.uniyaml.core.Diagnostic;
 import com.uniyaml.core.DirectiveRegistry;
 import com.uniyaml.core.Instruction;
 import com.uniyaml.core.SchemaGenerator;
-import com.uniyaml.core.ScriptCompiler;
+import com.uniyaml.core.ScriptCache;
 import com.uniyaml.core.SourceFile;
 import com.uniyaml.core.SourceSpan;
 import net.minecraft.server.MinecraftServer;
@@ -27,10 +27,10 @@ import net.neoforged.fml.loading.FMLPaths;
 import org.slf4j.Logger;
 
 /**
- * 脚本目录的扫描、编译与执行。
+ * 脚本目录的扫描、增量编译与执行。
  *
- * <p>编译交给 {@link ScriptCompiler}（不依赖 Minecraft，可离线跑），这里只负责：
- * 找文件、把编译结果分发给 {@link ScriptHandler}、把错误汇总上去。</p>
+ * <p>编译交给 {@link ScriptCache} / {@link com.uniyaml.core.ScriptCompiler}
+ * （不依赖 Minecraft，可离线跑），这里只负责：找文件、分发指令、汇总错误、计时。</p>
  *
  * <p>隔离策略：一个有错误的文件整份不生效，其余文件照常执行——
  * 改坏一份脚本不会把整个包一起弄废。</p>
@@ -47,9 +47,11 @@ public final class ScriptManager {
     private static final Logger LOGGER = LogUtils.getLogger();
 
     private final DirectiveRegistry directives = DirectiveRegistry.builtin();
-    private final ScriptCompiler compiler = new ScriptCompiler(directives);
+    private final ScriptCache cache = new ScriptCache(directives);
     private final Map<String, ScriptHandler> handlers = new LinkedHashMap<>();
     private final Map<Path, CompiledScript> scripts = new LinkedHashMap<>();
+
+    private List<Diagnostic> lastDiagnostics = List.of();
 
     private ScriptManager() {
         register(new com.uniyaml.script.handlers.LogHandler());
@@ -81,14 +83,21 @@ public final class ScriptManager {
         return java.util.Collections.unmodifiableSet(new LinkedHashSet<>(handlers.keySet()));
     }
 
-    /**
-     * 重新扫描并执行全部脚本。允许重复调用（{@code /uniyaml reload}）。
-     *
-     * <p>单个文件/指令出错不会中断整体加载，错误会收集起来返回给调用方。</p>
-     */
-    public ReloadResult reload(MinecraftServer server) {
-        scripts.clear();
+    public List<Diagnostic> lastDiagnostics() {
+        return lastDiagnostics;
+    }
 
+    /** 重载全部脚本。 */
+    public ReloadResult reload(MinecraftServer server) {
+        return reload(server, null);
+    }
+
+    /**
+     * 重载脚本。{@code only} 非空时只重编译并执行该文件（其余文件保持已生效状态）。
+     *
+     * @param only 相对于脚本目录的路径；{@code null} 表示全量重载
+     */
+    public ReloadResult reload(MinecraftServer server, Path only) {
         List<Diagnostic> diagnostics = new ArrayList<>();
         Path dir = scriptsDir();
 
@@ -98,40 +107,54 @@ public final class ScriptManager {
         } catch (IOException e) {
             diagnostics.add(Diagnostic.error("UY009", SourceSpan.point(dir, 1, 1),
                     "无法准备脚本目录: " + e.getMessage()));
-            return new ReloadResult(scripts.size(), diagnostics);
+            lastDiagnostics = List.copyOf(diagnostics);
+            return new ReloadResult(scripts.size(), lastDiagnostics, 0, 0, 0, 0);
         }
 
         writeExampleIfMissing(dir);
 
-        List<Path> files;
-        try (Stream<Path> walk = Files.walk(dir)) {
-            files = walk
-                    .filter(Files::isRegularFile)
-                    .filter(ScriptManager::isYaml)
-                    .sorted(Comparator.comparing(Path::toString))
-                    .toList();
-        } catch (IOException e) {
-            diagnostics.add(Diagnostic.error("UY009", SourceSpan.point(dir, 1, 1),
-                    "无法遍历脚本目录: " + e.getMessage()));
-            return new ReloadResult(scripts.size(), diagnostics);
+        List<Path> targets;
+        if (only == null) {
+            targets = scan(dir, diagnostics);
+            if (targets.isEmpty() && !diagnostics.isEmpty()) {
+                lastDiagnostics = List.copyOf(diagnostics);
+                return new ReloadResult(scripts.size(), lastDiagnostics, 0, 0, 0, 0);
+            }
+            cache.retainOnly(targets);
+        } else {
+            Path resolved = dir.resolve(only).toAbsolutePath().normalize();
+            if (!Files.isRegularFile(resolved)) {
+                diagnostics.add(Diagnostic.error("UY011", SourceSpan.point(resolved, 1, 1),
+                        "找不到脚本文件: " + only));
+                lastDiagnostics = List.copyOf(diagnostics);
+                return new ReloadResult(scripts.size(), lastDiagnostics, 0, 0, 0, 0);
+            }
+            targets = List.of(resolved);
         }
 
+        cache.resetStats();
         ScriptContext context = new ScriptContext(server);
+        long compileNanos = 0;
+        long execNanos = 0;
 
-        for (Path file : files) {
+        for (Path file : targets) {
             CompiledScript compiled;
+
+            long compileStart = System.nanoTime();
             try {
-                compiled = compiler.compile(SourceFile.read(file));
+                compiled = cache.compile(file);
             } catch (IOException e) {
                 diagnostics.add(Diagnostic.error("UY009", SourceSpan.point(file, 1, 1),
                         "无法读取文件: " + e.getMessage()));
+                compileNanos += System.nanoTime() - compileStart;
                 continue;
             }
+            compileNanos += System.nanoTime() - compileStart;
 
             diagnostics.addAll(compiled.diagnostics());
 
             if (compiled.hasErrors()) {
-                LOGGER.warn("UniYAML: 跳过 {}（{} 处错误）", file.getFileName(), compiled.errorCount());
+                scripts.remove(file);
                 continue;
             }
 
@@ -144,6 +167,8 @@ public final class ScriptManager {
                             "没有执行器处理指令 `" + instruction.directive() + "`"));
                     continue;
                 }
+
+                long execStart = System.nanoTime();
                 try {
                     handler.run(context, instruction);
                 } catch (Exception e) {
@@ -151,17 +176,24 @@ public final class ScriptManager {
                             "执行 `" + instruction.directive() + "` 失败: " + describe(e)));
                     LOGGER.error("UniYAML: 执行 {} 失败（{}）", instruction.directive(), file.getFileName(), e);
                 }
+                execNanos += System.nanoTime() - execStart;
             }
         }
 
-        diagnostics.forEach(diagnostic -> LOGGER.error("UniYAML:\n{}", renderForLog(diagnostic, files)));
-        LOGGER.info("UniYAML: 生效 {} 个脚本文件，{} 条诊断", scripts.size(), diagnostics.size());
+        lastDiagnostics = List.copyOf(diagnostics);
+        lastDiagnostics.forEach(this::logDiagnostic);
 
-        return new ReloadResult(scripts.size(), diagnostics);
+        LOGGER.info("UniYAML: 生效 {} 个脚本文件（重编译 {}，缓存 {}），编译 {}ms，执行 {}ms，{} 条诊断",
+                scripts.size(), cache.misses(), cache.hits(),
+                compileNanos / 1_000_000, execNanos / 1_000_000, diagnostics.size());
+
+        return new ReloadResult(scripts.size(), lastDiagnostics,
+                cache.misses(), cache.hits(), compileNanos / 1_000_000, execNanos / 1_000_000);
     }
 
     /** 一次 reload 的结果。 */
-    public record ReloadResult(int loaded, List<Diagnostic> diagnostics) {
+    public record ReloadResult(int loaded, List<Diagnostic> diagnostics,
+                               int recompiled, int cached, long compileMillis, long execMillis) {
 
         public boolean ok() {
             return diagnostics.stream().noneMatch(Diagnostic::isError);
@@ -170,20 +202,38 @@ public final class ScriptManager {
         public long errorCount() {
             return diagnostics.stream().filter(Diagnostic::isError).count();
         }
+
+        /** 一行摘要，命令回显和日志共用。 */
+        public String summary() {
+            return loaded + " 个文件生效（重编译 " + recompiled + "，缓存 " + cached
+                    + "）· 编译 " + compileMillis + "ms · 执行 " + execMillis + "ms";
+        }
     }
 
-    private static String renderForLog(Diagnostic diagnostic, List<Path> files) {
-        return files.stream()
-                .filter(file -> file.equals(diagnostic.span().file()))
-                .findFirst()
-                .map(file -> {
-                    try {
-                        return diagnostic.render(SourceFile.read(file));
-                    } catch (IOException e) {
-                        return diagnostic.message();
-                    }
-                })
-                .orElse(diagnostic.span().shortLocation() + " " + diagnostic.message());
+    private void logDiagnostic(Diagnostic diagnostic) {
+        LOGGER.error("UniYAML: {}\n{}", diagnostic.code(), render(diagnostic));
+    }
+
+    private String render(Diagnostic diagnostic) {
+        try {
+            return diagnostic.render(SourceFile.read(diagnostic.span().file()));
+        } catch (IOException e) {
+            return diagnostic.span().shortLocation() + " " + diagnostic.message();
+        }
+    }
+
+    private List<Path> scan(Path dir, List<Diagnostic> diagnostics) {
+        try (Stream<Path> walk = Files.walk(dir)) {
+            return walk
+                    .filter(Files::isRegularFile)
+                    .filter(ScriptManager::isYaml)
+                    .sorted(Comparator.comparing(Path::toString))
+                    .toList();
+        } catch (IOException e) {
+            diagnostics.add(Diagnostic.error("UY009", SourceSpan.point(dir, 1, 1),
+                    "无法遍历脚本目录: " + e.getMessage()));
+            return List.of();
+        }
     }
 
     private void writeSchemaIfMissing() throws IOException {

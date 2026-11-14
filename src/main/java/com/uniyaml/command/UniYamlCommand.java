@@ -1,17 +1,24 @@
 package com.uniyaml.command;
 
+import java.nio.file.Path;
+
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.uniyaml.core.Diagnostic;
+import com.uniyaml.core.Directive;
+import com.uniyaml.core.FieldSpec;
+import com.uniyaml.core.ValueKind;
 import com.uniyaml.script.ScriptManager;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 
 /**
- * {@code /uniyaml reload|status}，权限等级 2（与 {@code /reload} 对齐）。
+ * {@code /uniyaml reload [文件] | status | errors | docs [指令]}，权限等级 2。
  *
- * <p>聊天框只给"谁错了、错在哪行"，完整片段带 caret 的版本写进服务端日志。</p>
+ * <p>聊天框只给"谁错了、错在哪行"，完整 caret 片段写进服务端日志。</p>
  */
 public final class UniYamlCommand {
 
@@ -19,30 +26,48 @@ public final class UniYamlCommand {
     }
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        dispatcher.register(
-                Commands.literal("uniyaml")
-                        .requires(source -> source.hasPermission(2))
-                        .then(Commands.literal("reload").executes(UniYamlCommand::reload))
-                        .then(Commands.literal("status").executes(UniYamlCommand::status))
-        );
+        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("uniyaml")
+                .requires(source -> source.hasPermission(2))
+                .then(Commands.literal("reload")
+                        .executes(UniYamlCommand::reloadAll)
+                        .then(Commands.argument("file", StringArgumentType.greedyString())
+                                .executes(UniYamlCommand::reloadOne)))
+                .then(Commands.literal("status").executes(UniYamlCommand::status))
+                .then(Commands.literal("errors").executes(UniYamlCommand::errors));
+
+        // 指令名作为字面量子命令注册：顺手获得 tab 补全，且不用引入参数类型
+        LiteralArgumentBuilder<CommandSourceStack> docs =
+                Commands.literal("docs").executes(UniYamlCommand::listDocs);
+        for (Directive directive : ScriptManager.INSTANCE.directives().all()) {
+            docs = docs.then(Commands.literal(directive.id())
+                    .executes(context -> showDoc(context, directive)));
+        }
+
+        dispatcher.register(root.then(docs));
     }
 
-    private static int reload(CommandContext<CommandSourceStack> context) {
-        ScriptManager.ReloadResult result =
-                ScriptManager.INSTANCE.reload(context.getSource().getServer());
+    private static int reloadAll(CommandContext<CommandSourceStack> context) {
+        return report(context, ScriptManager.INSTANCE.reload(context.getSource().getServer()));
+    }
 
+    private static int reloadOne(CommandContext<CommandSourceStack> context) {
+        String file = StringArgumentType.getString(context, "file");
+        return report(context, ScriptManager.INSTANCE.reload(
+                context.getSource().getServer(), Path.of(file)));
+    }
+
+    private static int report(CommandContext<CommandSourceStack> context, ScriptManager.ReloadResult result) {
         if (result.ok()) {
-            context.getSource().sendSuccess(() -> Component.literal(
-                    "UniYAML: " + result.loaded() + " 个文件生效，无错误"), true);
+            context.getSource().sendSuccess(() -> Component.literal("UniYAML: " + result.summary()), true);
             return 1;
         }
 
         context.getSource().sendFailure(Component.literal(
-                "UniYAML: " + result.loaded() + " 个文件生效，" + result.errorCount() + " 条错误（完整片段见日志）"));
-
+                "UniYAML: " + result.summary() + "，" + result.errorCount() + " 条错误（完整片段见日志）"));
         for (Diagnostic diagnostic : result.diagnostics()) {
             context.getSource().sendFailure(Component.literal(
-                    "  " + diagnostic.span().shortLocation() + "  " + diagnostic.code() + "  " + diagnostic.message()));
+                    "  " + diagnostic.span().shortLocation() + "  "
+                            + diagnostic.code() + "  " + diagnostic.message()));
         }
         return 0;
     }
@@ -56,6 +81,53 @@ public final class UniYamlCommand {
                         + "，已注册执行器: " + String.join(", ", manager.executableIds())), false);
         context.getSource().sendSuccess(() -> Component.literal(
                 "已定义指令: " + String.join(", ", manager.directives().ids())), false);
+        return 1;
+    }
+
+    private static int errors(CommandContext<CommandSourceStack> context) {
+        var diagnostics = ScriptManager.INSTANCE.lastDiagnostics();
+        if (diagnostics.isEmpty()) {
+            context.getSource().sendSuccess(() -> Component.literal("UniYAML: 上次重载没有诊断"), false);
+            return 1;
+        }
+        context.getSource().sendSuccess(() -> Component.literal(
+                "UniYAML: 上次重载 " + diagnostics.size() + " 条诊断"), false);
+        for (Diagnostic diagnostic : diagnostics) {
+            context.getSource().sendSuccess(() -> Component.literal(
+                    "  " + diagnostic.span().shortLocation() + "  "
+                            + diagnostic.code() + "  " + diagnostic.message()), false);
+        }
+        return 1;
+    }
+
+    private static int listDocs(CommandContext<CommandSourceStack> context) {
+        context.getSource().sendSuccess(() -> Component.literal(
+                "可用指令（/uniyaml docs <指令> 查看字段）:"), false);
+        for (Directive directive : ScriptManager.INSTANCE.directives().all()) {
+            context.getSource().sendSuccess(() -> Component.literal(
+                    "  " + directive.id() + "  —  " + directive.doc()), false);
+        }
+        return 1;
+    }
+
+    private static int showDoc(CommandContext<CommandSourceStack> context, Directive directive) {
+        context.getSource().sendSuccess(() -> Component.literal(
+                "指令 " + directive.id() + " — " + directive.doc()), false);
+
+        if (directive.fields().isEmpty()) {
+            context.getSource().sendSuccess(() -> Component.literal(
+                    "  值类型: " + directive.kind().label()), false);
+        }
+
+        for (FieldSpec field : directive.fields()) {
+            String kind = field.kind() == ValueKind.ENUM
+                    ? "enum(" + String.join("|", field.enumValues()) + ")"
+                    : field.kind().label();
+            context.getSource().sendSuccess(() -> Component.literal(
+                    "  " + field.name() + "  " + kind
+                            + (field.required() ? "  必填" : "  可选")
+                            + "  " + field.doc()), false);
+        }
         return 1;
     }
 }

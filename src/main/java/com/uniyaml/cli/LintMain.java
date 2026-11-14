@@ -5,15 +5,17 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
 
 import com.uniyaml.core.CompiledScript;
-import com.uniyaml.core.Diagnostic;
 import com.uniyaml.core.DirectiveRegistry;
 import com.uniyaml.core.SchemaGenerator;
+import com.uniyaml.core.ScriptCache;
 import com.uniyaml.core.ScriptCompiler;
 import com.uniyaml.core.SourceFile;
 
@@ -21,27 +23,32 @@ import com.uniyaml.core.SourceFile;
  * 离线 lint：不启动游戏，直接校验脚本目录。
  *
  * <pre>
- * java -cp uniyaml-core.jar:snakeyaml.jar com.uniyaml.cli.LintMain [--schema] [--strict] &lt;路径...&gt;
- * </pre>
+ * java -cp uniyaml-core.jar:snakeyaml.jar com.uniyaml.cli.LintMain [选项] [路径...]
  *
- * <p>这是把反馈环压缩到"保存即校验"的关键：解析 + 校验一个文件通常只有几毫秒，
- * 编辑器保存钩子、CI、pre-commit 都能直接用。</p>
+ *   --schema   打印 JSON Schema
+ *   --cache    增量编译自检：冷/热/只改 mtime/真改内容 四轮对比
+ * </pre>
  */
 public final class LintMain {
 
     private LintMain() {
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws IOException {
         PrintStream out = new PrintStream(System.out, true, StandardCharsets.UTF_8);
         List<String> targets = new ArrayList<>();
         boolean schemaOnly = false;
+        boolean cacheCheck = false;
 
         for (String arg : args) {
-            if (arg.equals("--schema")) {
-                schemaOnly = true;
-            } else if (!arg.isBlank()) {
-                targets.add(arg);
+            switch (arg) {
+                case "--schema" -> schemaOnly = true;
+                case "--cache" -> cacheCheck = true;
+                default -> {
+                    if (!arg.isBlank()) {
+                        targets.add(arg);
+                    }
+                }
             }
         }
 
@@ -53,12 +60,19 @@ public final class LintMain {
         }
 
         if (targets.isEmpty()) {
-            targets.add(Path.of("config", "uniyaml", "scripts").toString());
+            targets.add(cacheCheck
+                    ? Path.of("examples", "scripts").toString()
+                    : Path.of("config", "uniyaml", "scripts").toString());
         }
 
         List<Path> files = collect(targets);
         if (files.isEmpty()) {
             out.println("没有找到任何 .yaml / .yml 脚本（查找路径: " + String.join(", ", targets) + "）");
+            return;
+        }
+
+        if (cacheCheck) {
+            runCacheCheck(registry, files, out);
             return;
         }
 
@@ -99,6 +113,67 @@ public final class LintMain {
         if (errors > 0) {
             System.exit(1);
         }
+    }
+
+    /**
+     * 增量编译自检：把示例复制到临时目录，依次验证
+     * 冷启动全量编译 → 无改动全命中 → 只改 mtime 仍命中 → 真改内容只重编译一个文件。
+     */
+    private static void runCacheCheck(DirectiveRegistry registry, List<Path> files, PrintStream out)
+            throws IOException {
+        Path work = Path.of("x-lint", "cache-check");
+        if (Files.exists(work)) {
+            try (Stream<Path> walk = Files.walk(work)) {
+                walk.sorted(Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
+            }
+        }
+        Files.createDirectories(work);
+
+        List<Path> copies = new ArrayList<>();
+        for (Path file : files) {
+            Path copy = work.resolve(file.getFileName().toString());
+            Files.copy(file, copy, StandardCopyOption.REPLACE_EXISTING);
+            copies.add(copy);
+        }
+
+        ScriptCache cache = new ScriptCache(registry);
+
+        out.println("== 增量编译自检 ==");
+        pass(cache, copies, "第 1 轮 冷启动", out);
+
+        pass(cache, copies, "第 2 轮 无改动", out);
+
+        Files.setLastModifiedTime(copies.get(0), FileTime.fromMillis(System.currentTimeMillis() + 5_000));
+        pass(cache, copies, "第 3 轮 只改 mtime（模拟保存但内容没变）", out);
+
+        Path edited = copies.get(copies.size() - 1);
+        Files.writeString(edited, Files.readString(edited) + "\n# edited by cache check\n",
+                StandardCharsets.UTF_8);
+        pass(cache, copies, "第 4 轮 真改一个文件的内容", out);
+    }
+
+    private static void pass(ScriptCache cache, List<Path> files, String label, PrintStream out) {
+        cache.resetStats();
+        long started = System.nanoTime();
+        long parseNanos = 0;
+        int diagnostics = 0;
+
+        for (Path file : files) {
+            long fileStart = System.nanoTime();
+            try {
+                CompiledScript compiled = cache.compile(file);
+                diagnostics += compiled.diagnostics().size();
+            } catch (IOException e) {
+                out.println("  读取失败 " + file + ": " + e.getMessage());
+            }
+            parseNanos += System.nanoTime() - fileStart;
+        }
+
+        long totalMillis = (System.nanoTime() - started) / 1_000_000;
+        out.printf("%-42s 命中 %d · 重编译 %d · 总耗时 %dms · 诊断 %d%n",
+                label, cache.hits(), cache.misses(), totalMillis, diagnostics);
+        out.printf("%-42s %d 个文件，平均 %.2f ms/文件%n", "", files.size(),
+                files.isEmpty() ? 0.0 : parseNanos / 1_000_000.0 / files.size());
     }
 
     private static List<Path> collect(List<String> targets) {
