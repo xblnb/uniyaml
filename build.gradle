@@ -29,6 +29,20 @@ repositories {
     }
 
     mavenCentral()
+
+    // 共存验证用的真实模组来源
+    maven {
+        name = 'Create'
+        url = 'https://maven.createmod.net'
+    }
+    maven {
+        name = 'IThundxr'
+        url = 'https://maven.ithundxr.dev/snapshots'
+    }
+    maven {
+        name = 'BlameJared'
+        url = 'https://maven.blamejared.com'
+    }
 }
 
 // 任何指向官方 NeoForged 仓库的请求都改走本地仓库
@@ -86,6 +100,14 @@ dependencies {
     // 编译期用它；同时把类展开进 mod 自身，开发运行与发布 jar 都能加载
     implementation 'org.yaml:snakeyaml:2.2'
     embedded 'org.yaml:snakeyaml:2.2'
+
+    // 共存验证：开发运行时加载 Create（及其运行时依赖），只在 dev 生效
+    if (project.hasProperty('withCreate')) {
+        implementation("com.simibubi.create:create-1.21.1:6.0.10-280:slim") { transitive = false }
+        runtimeOnly("net.createmod.ponder:ponder-neoforge:1.0.82+mc1.21.1") { transitive = false }
+        runtimeOnly("dev.engine-room.flywheel:flywheel-neoforge-1.21.1:1.0.6") { transitive = false }
+        runtimeOnly("com.tterrag.registrate:Registrate:MC1.21-1.3.0+67") { transitive = false }
+    }
 }
 
 tasks.withType(ProcessResources).configureEach {

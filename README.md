@@ -22,6 +22,7 @@
 | Fabric 适配（2026-11-14 真机） | ✅ **构建成功 + 服务端启动 + 共享核心层跨加载器运行** |
 | Fabric v1：注册 / 数据包 / 配方 / 命令 / 事件 | ✅ **真机 `Loaded 1293 recipes`，Mixin 注入虚拟包** |
 | 跨加载器一致性（字节级） | ✅ **两边清单逐字节相同（1602B / 同一 SHA-256）** |
+| 模组共存（Create 6.0.10） | ✅ **2819 → 移除 1526 条 Create 配方 → 1293** |
 | Fabric 客户端资源 | ✅ **真机：预生成命中缓存，无模型缺失告警** |
 | 契约格式作为公开标准（规范 + Schema + 校验） | ✅ **治理自检 14/14**，见 [docs/contracts-spec.md](docs/contracts-spec.md) |
 | 一致性用例数据化（第三方可自证兼容） | ✅ **3/3 通过，改坏期望会失败** |
@@ -783,6 +784,31 @@ on:
 1. 客户端没有服务端实例，脚本原先是**从不加载**的，所以模型/语言根本不生成 → 新增 `ClientScriptReloadListener`（`RegisterClientReloadListenersEvent`），用 `reload(null, ...)` 生成资源；
 2. 生成时机必须在**第一次资源重载开始之前**：放在注册监听器时执行，模型第一次就能读到；放在 `FMLClientSetupEvent` 就晚了一轮（实测无效）；
 3. 剩下的 **Missing textures 告警是预期行为**：我们只生成模型 JSON，不生成 PNG，贴图需要用户提供。后续可加 `color:` 自动生成占位贴图（需要在 `ScriptData` 里支持二进制资源）。
+
+### 模组共存验证：和 Create 一起跑（2026-11-14）
+
+共存验证用真实大型模组做外部输入，而不是自造场景。Create 的 maven（`maven.createmod.net`）可达，
+依赖通过 `-PwithCreate` 按需加入开发运行时，默认构建不受影响：
+
+```powershell
+.\gradlew.bat runServer -PwithCreate
+```
+
+真机结果：
+
+```
+Create 6.0.10 initializing! Commit hash: ac0c444...
+Loaded 2816 recipes          ← 原版 1290 + Create 1526
+Loaded 2819 recipes          ← 追加重载后 + 我们生成的 3 条
+UniYAML: 移除 1526 条配方（原 2819 条，剩余 1293 条）
+```
+
+`recipe_remove: [{mod: create}]` 精确移除了 Create 的全部 1526 条配方，剩下 1290 原版 + 3 条自生成，
+**没有 Mixin 冲突、没有异常**。这证明了三件事同时成立：
+
+1. 我们的虚拟包与真实模组的包可以共存且优先级正确；
+2. 配方过滤在跨模组场景下按命名空间精确工作；
+3. 追加重载机制在重型模组环境下依然可靠。
 
 ## 下一步
 
