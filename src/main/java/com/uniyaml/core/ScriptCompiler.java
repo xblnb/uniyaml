@@ -180,6 +180,12 @@ public final class ScriptCompiler {
             case BLOCKS -> node instanceof YamlMap map
                     ? new Validated(true, com.uniyaml.core.content.ContentCollector.collectBlocks(map, diagnostics))
                     : fail(typeMismatch(ValueKind.BLOCKS, context, node, diagnostics));
+            case EVENT -> {
+                if (!(node instanceof YamlMap) && !(node instanceof YamlSeq)) {
+                    yield fail(typeMismatch(ValueKind.EVENT, context, node, diagnostics));
+                }
+                yield new Validated(true, com.uniyaml.core.event.EventCompiler.compileAll(node, diagnostics));
+            }
             case ANY -> new Validated(true, toPlain(node));
         };
     }

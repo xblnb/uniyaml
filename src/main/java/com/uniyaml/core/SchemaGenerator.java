@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import com.uniyaml.core.event.ActionRegistry;
+import com.uniyaml.core.event.EventRegistry;
 import com.uniyaml.core.recipe.RecipeSchemas;
 import com.uniyaml.core.recipe.RecipeType;
 
@@ -139,6 +141,23 @@ public final class SchemaGenerator {
                         : "键是方块 id，值是 model/texture/model_type/lang/tags/item_tags");
                 schema.put("additionalProperties", Map.of("type", "object"));
                 schema.put("propertyNames", Map.of("pattern", "^[a-z0-9_.-]+:[a-z0-9_./-]+$"));
+            }
+            case EVENT -> {
+                Map<String, Object> single = new LinkedHashMap<>();
+                single.put("type", "object");
+                single.put("additionalProperties", false);
+                single.put("required", List.of("event", "do"));
+
+                Map<String, Object> properties = new LinkedHashMap<>();
+                properties.put("event", Map.of("type", "string", "enum", new ArrayList<>(EventRegistry.ids())));
+                properties.put("when", Map.of("type", "array", "items", Map.of("type", "string")));
+                properties.put("do", Map.of("type", "array", "items", Map.of("type", "object")));
+                single.put("properties", properties);
+                single.put("description", "可用事件: " + String.join(", ", EventRegistry.ids())
+                        + "；可用动作: " + String.join(", ", ActionRegistry.ids()));
+
+                // 单个绑定或绑定列表都合法
+                schema.put("oneOf", List.of(single, Map.of("type", "array", "items", single)));
             }
             case ANY -> {
                 // 空 schema：任意值

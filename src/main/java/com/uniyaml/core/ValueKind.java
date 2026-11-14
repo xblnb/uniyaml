@@ -18,6 +18,8 @@ public enum ValueKind {
     ITEMS("物品映射"),
     /** 方块定义：键是方块 id，值是 model/texture/lang/tags 等。 */
     BLOCKS("方块映射"),
+    /** 事件绑定：event + when + do，由 {@link com.uniyaml.core.event.EventCompiler} 处理。 */
+    EVENT("事件绑定"),
     ANY("任意值");
 
     private final String label;

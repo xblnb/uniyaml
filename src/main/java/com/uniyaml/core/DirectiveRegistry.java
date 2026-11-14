@@ -67,6 +67,18 @@ public final class DirectiveRegistry {
                             item_tags: [uniyaml:gems]
                         """));
 
+        registry.register(Directive.scalar("on", ValueKind.EVENT,
+                "订阅一个事件：event 是事件名，when 是条件表达式列表，do 是动作列表。",
+                """
+                        on:
+                          event: player.logged_in
+                          when:
+                            - "player.health < 10"
+                          do:
+                            - message: "&c血量告急"
+                            - give: {item: minecraft:bread, count: 3}
+                        """));
+
         registry.register(Directive.scalar("datapack", ValueKind.DATAPACK,
                 "直接写数据包/资源包 JSON。键是 data/ 或 assets/ 下的路径，值是任意 JSON（可用 YAML 锚点与合并键）。",
                 """

@@ -34,6 +34,7 @@ public final class UniYamlCommand {
                                 .executes(UniYamlCommand::reloadOne)))
                 .then(Commands.literal("status").executes(UniYamlCommand::status))
                 .then(Commands.literal("recipes").executes(UniYamlCommand::recipes))
+                .then(Commands.literal("events").executes(UniYamlCommand::events))
                 .then(Commands.literal("errors").executes(UniYamlCommand::errors));
 
         // 指令名作为字面量子命令注册：顺手获得 tab 补全，且不用引入参数类型
@@ -113,6 +114,26 @@ public final class UniYamlCommand {
             }
             context.getSource().sendSuccess(() -> Component.literal("  " + path), false);
         }
+        return 1;
+    }
+
+    private static int events(CommandContext<CommandSourceStack> context) {
+        var bindings = com.uniyaml.core.event.EventBindings.INSTANCE.all();
+        if (bindings.isEmpty()) {
+            context.getSource().sendSuccess(() -> Component.literal(
+                    "UniYAML: 当前没有事件绑定"), false);
+            return 1;
+        }
+
+        int total = com.uniyaml.core.event.EventBindings.INSTANCE.size();
+        context.getSource().sendSuccess(() -> Component.literal(
+                "UniYAML: 已绑定 " + bindings.size() + " 类事件，共 " + total + " 条"), false);
+
+        bindings.forEach((eventId, list) -> list.forEach(binding ->
+                context.getSource().sendSuccess(() -> Component.literal(
+                        "  " + eventId + "  ← " + binding.span().shortLocation()
+                                + "（" + binding.conditions().size() + " 条件 / "
+                                + binding.actions().size() + " 动作）"), false)));
         return 1;
     }
 

@@ -41,6 +41,7 @@ public final class LintMain {
         boolean cacheCheck = false;
         boolean packCheck = false;
         boolean contentCheck = false;
+        boolean eventsCheck = false;
         Path emitDir = null;
         Path packDir = null;
 
@@ -51,6 +52,7 @@ public final class LintMain {
                 case "--cache" -> cacheCheck = true;
                 case "--pack-check" -> packCheck = true;
                 case "--content" -> contentCheck = true;
+                case "--events" -> eventsCheck = true;
                 case "--emit" -> {
                     if (i + 1 >= args.length) {
                         System.err.println("--emit 需要一个输出目录参数");
@@ -110,6 +112,7 @@ public final class LintMain {
 
         List<com.uniyaml.core.Instruction> collected = new ArrayList<>();
         List<com.uniyaml.core.Diagnostic> emitDiagnostics = new ArrayList<>();
+        List<com.uniyaml.core.event.EventBinding> bindings = new ArrayList<>();
 
         for (Path file : files) {
             CompiledScript compiled;
@@ -124,6 +127,18 @@ public final class LintMain {
 
             if ((emitDir != null || packDir != null || packCheck) && !compiled.hasErrors()) {
                 collected.addAll(compiled.instructions());
+            }
+
+            if (eventsCheck && !compiled.hasErrors()) {
+                for (com.uniyaml.core.Instruction instruction : compiled.instructions()) {
+                    if (instruction.directive().equals("on") && instruction.value() instanceof List<?> list) {
+                        for (Object value : list) {
+                            if (value instanceof com.uniyaml.core.event.EventBinding binding) {
+                                bindings.add(binding);
+                            }
+                        }
+                    }
+                }
             }
 
             if (compiled.diagnostics().isEmpty()) {
@@ -168,8 +183,39 @@ public final class LintMain {
             }
         }
 
+        if (eventsCheck) {
+            runEventCheck(bindings, out);
+        }
+
         if (errors > 0 || packFailures > 0) {
             System.exit(1);
+        }
+    }
+
+    /** 事件绑定 dry-run：用事件定义里的样例值把条件跑一遍。 */
+    private static void runEventCheck(List<com.uniyaml.core.event.EventBinding> bindings, PrintStream out) {
+        out.println("\n== 事件绑定（dry-run，样例值来自事件定义）==");
+        if (bindings.isEmpty()) {
+            out.println("  （没有 on 指令）");
+            return;
+        }
+
+        for (com.uniyaml.core.event.EventBinding binding : bindings) {
+            var spec = com.uniyaml.core.event.EventRegistry.get(binding.eventId()).orElse(null);
+            java.util.Map<String, Object> sample = spec == null ? java.util.Map.of() : spec.sampleValues();
+
+            out.printf("  %s  @%s%n", binding.eventId(), binding.span().shortLocation());
+            for (com.uniyaml.core.event.EventBinding.Condition condition : binding.conditions()) {
+                Object value = com.uniyaml.core.event.Evaluator.eval(condition.expr(), sample::get);
+                out.printf("    条件 %-40s → %s%n", "`" + condition.source() + "`",
+                        com.uniyaml.core.event.Evaluator.truthy(value));
+            }
+            out.printf("    动作: %s%n", binding.actions().stream()
+                    .map(com.uniyaml.core.event.EventBinding.ActionCall::id)
+                    .collect(java.util.stream.Collectors.joining(", ")));
+            out.printf("    总判定: %s%n",
+                    com.uniyaml.core.event.Evaluator.allConditions(binding.conditions(), sample)
+                            ? "触发" : "不触发");
         }
     }
 

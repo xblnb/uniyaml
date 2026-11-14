@@ -15,6 +15,7 @@
 | 虚拟资源包（`PackResources` + `AddPackFindersEvent`） | ✅ **真实编译通过，索引自检 7/7** |
 | 物品/方块真实注册（启动期编译 + DeferredRegister） | ✅ **真实编译通过，注册内容离线可查** |
 | 热加载（`/reload` + 立即生效 + 内容哈希防假热载） | ✅ **真实编译通过，哈希不变量自检 9/9** |
+| 事件层（`on:` + 条件表达式 + 动作 + dry-run） | ✅ **编译期三层校验，`--events` 可演练** |
 | 增量编译 / 单文件重载 / 耗时回显 | ✅ **已实测（CLI 自检）** |
 | MC 侧接入（ScriptManager / 命令 / 事件 / 资源包） | ✅ **真实编译通过**（javac + NFRT 缓存的合并 jar） |
 | `./gradlew build` 完整构建 | ⚠️ 仍缺 `neoform-runtime` jar，见「网络说明」 |
@@ -293,6 +294,50 @@ $ .\tools\lint.ps1 --content x-lint\clean
 
 加载时机也理顺了：服务端启动时本身会经历一次资源重载，所以脚本在那时首次加载；`ServerStartedEvent` 只在"还没加载过"时兜底，不会重复执行。
 
+### 13. 事件层：`on:` + 条件表达式 + 动作
+
+```yaml
+on:
+  - event: player.logged_in
+    when:
+      - "player.health < 10"
+      - "player.level >= 5"
+    do:
+      - message: "&c血量告急"
+      - give: {item: minecraft:bread, count: 3}
+```
+
+`on` 接受单个绑定或绑定列表（顶层键同文件只能出现一次，列表形式解决了多事件问题）。
+
+三层校验，全在编译期：
+
+| 层 | 检查 | 错误码 |
+| --- | --- | --- |
+| 事件 | 事件名是否存在、属性名是否存在、条件是否布尔 | `UY030` / `UY032` / `UY033` |
+| 表达式 | 词法/语法、类型匹配（数字比较、布尔运算） | `UY031` / `UY033` |
+| 动作 | 动作名、字段名、必填、类型、枚举 | `UY035` / `UY002` / `UY003` / `UY004` |
+
+表达式引擎是手写的递归下降（比较、布尔、四则、括号、属性引用），**不是** JS：属性必须出现在事件定义里，写错立刻报错并给出可用列表。
+
+`--events` 用事件定义里的样例值做 dry-run：
+
+```
+== 事件绑定（dry-run，样例值来自事件定义）==
+  player.logged_in  @events.yaml:3:5
+    条件 `player.health < 10`                     → true
+    条件 `player.level >= 5`                      → true
+    动作: message, give, sound
+    总判定: 触发
+  block.right_clicked  @events.yaml:12:5
+    条件 `block.id == "minecraft:diamond_block"`  → false
+    动作: message, title
+    总判定: 不触发
+```
+
+内置 8 个事件、8 个动作（message / give / heal / damage / run_command / sound / title / cancel）。`/uniyaml events` 可查看当前绑定。
+
+动作支持两种写法：字段映射 `give: {item: ..., count: 3}`，以及单字段简写 `message: "hi"`；无参动作可以裸写 `- cancel`。
+
 ## 环境
 
 | 项 | 版本 |
@@ -319,6 +364,7 @@ $ .\tools\lint.ps1 --content x-lint\clean
 .\tools\lint.ps1 --pack build\pack examples\scripts       # 导出完整资源包（含 pack.mcmeta）
 .\tools\lint.ps1 --pack-check examples\scripts            # 包索引自检
 .\tools\lint.ps1 --content examples\scripts               # 打印启动期会注册的物品/方块
+.\tools\lint.ps1 --events examples\scripts                # 事件绑定 dry-run（样例值求值）
 .\tools\typecheck.ps1      # 对真实 MC/NeoForge 类做编译检查（不用 Gradle）
 ```
 

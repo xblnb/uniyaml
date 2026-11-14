@@ -1,0 +1,24 @@
+# 事件示例：一个文件里可以写多个绑定（on 接受映射或映射列表）
+on:
+  - event: player.logged_in
+    when:
+      - "player.health < 10"
+      - "player.level >= 5"
+    do:
+      - message: "&c血量告急，先吃点东西吧"
+      - give: {item: minecraft:bread, count: 3}
+      - sound: {id: minecraft:entity.experience_orb.pickup, volume: 0.6}
+
+  - event: block.right_clicked
+    when:
+      - "block.id == \"minecraft:diamond_block\""
+    do:
+      - message: "&e你摸到了钻石块"
+      - title:
+          text: "&b钻石"
+          subtitle: "右键已记录"
+
+  - event: player.death
+    do:
+      - message: "&7你倒下了"
+      - cancel

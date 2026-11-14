@@ -1,0 +1,82 @@
+package com.uniyaml.core.event;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/** 内置事件表。先覆盖高频事件，属性刻意保持精简。 */
+public final class EventRegistry {
+
+    private static final Map<String, EventSpec> EVENTS = new LinkedHashMap<>();
+
+    static {
+        register(EventSpec.of("player.logged_in", "玩家进入服务器", false,
+                List.of(
+                        new PropertySpec("player.name", ExprType.STRING, "玩家名"),
+                        new PropertySpec("player.health", ExprType.NUMBER, "当前血量"),
+                        new PropertySpec("player.level", ExprType.NUMBER, "经验等级")),
+                Map.of("player.name", "Steve", "player.health", 5.0, "player.level", 12.0)));
+
+        register(EventSpec.of("player.logged_out", "玩家离开服务器", false,
+                List.of(new PropertySpec("player.name", ExprType.STRING, "玩家名")),
+                Map.of("player.name", "Steve")));
+
+        register(EventSpec.of("player.death", "玩家死亡", false,
+                List.of(
+                        new PropertySpec("player.name", ExprType.STRING, "玩家名"),
+                        new PropertySpec("player.health", ExprType.NUMBER, "死亡时血量"),
+                        new PropertySpec("player.x", ExprType.NUMBER, "坐标 X")),
+                Map.of("player.name", "Steve", "player.health", 0.0, "player.x", 128.0)));
+
+        register(EventSpec.of("block.right_clicked", "玩家右键方块", true,
+                List.of(
+                        new PropertySpec("player.name", ExprType.STRING, "玩家名"),
+                        new PropertySpec("block.id", ExprType.STRING, "方块 id"),
+                        new PropertySpec("block.x", ExprType.NUMBER, "坐标 X"),
+                        new PropertySpec("block.y", ExprType.NUMBER, "坐标 Y"),
+                        new PropertySpec("block.z", ExprType.NUMBER, "坐标 Z")),
+                Map.of("player.name", "Steve", "block.id", "minecraft:stone",
+                        "block.x", 10.0, "block.y", 64.0, "block.z", -3.0)));
+
+        register(EventSpec.of("item.right_clicked", "玩家右键物品", true,
+                List.of(
+                        new PropertySpec("player.name", ExprType.STRING, "玩家名"),
+                        new PropertySpec("item.id", ExprType.STRING, "物品 id")),
+                Map.of("player.name", "Steve", "item.id", "minecraft:stick")));
+
+        register(EventSpec.of("entity.hurt", "实体受伤", true,
+                List.of(
+                        new PropertySpec("entity.type", ExprType.STRING, "实体类型"),
+                        new PropertySpec("entity.health", ExprType.NUMBER, "受伤前血量")),
+                Map.of("entity.type", "minecraft:zombie", "entity.health", 7.0)));
+
+        register(EventSpec.of("level.tick", "每个游戏刻", false,
+                List.of(
+                        new PropertySpec("level.time", ExprType.NUMBER, "世界时间"),
+                        new PropertySpec("level.dimension", ExprType.STRING, "维度 id")),
+                Map.of("level.time", 6000.0, "level.dimension", "minecraft:overworld")));
+
+        register(EventSpec.of("server.started", "服务端启动完成", false, List.of(), Map.of()));
+    }
+
+    private EventRegistry() {
+    }
+
+    private static void register(EventSpec spec) {
+        EVENTS.put(spec.id(), spec);
+    }
+
+    public static Optional<EventSpec> get(String id) {
+        return Optional.ofNullable(EVENTS.get(id));
+    }
+
+    public static Set<String> ids() {
+        return EVENTS.keySet();
+    }
+
+    public static List<EventSpec> all() {
+        return List.copyOf(EVENTS.values());
+    }
+}

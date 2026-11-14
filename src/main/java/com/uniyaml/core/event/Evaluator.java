@@ -110,9 +110,10 @@ public final class Evaluator {
         return String.valueOf(value);
     }
 
-    public static boolean all(List<Expr> conditions, Map<String, Object> values) {
-        for (Expr condition : conditions) {
-            if (!truthy(eval(condition, values::get))) {
+    /** 所有条件都成立才返回 true（AND 语义）。 */
+    public static boolean allConditions(List<EventBinding.Condition> conditions, Map<String, Object> values) {
+        for (EventBinding.Condition condition : conditions) {
+            if (!truthy(eval(condition.expr(), values::get))) {
                 return false;
             }
         }
