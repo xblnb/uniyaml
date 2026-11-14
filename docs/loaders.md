@@ -84,7 +84,7 @@ BUILD SUCCESSFUL
 | 事件（进服/离开/死亡/挖掘/右键） | ✅ | Fabric API 回调 |
 | 变量落盘 | ✅ | 复用 `VariableStore` |
 | 配方探测 | ⚠️ | Fabric 无 `Recipe.CONDITIONAL_CODEC`，命令返回"不支持" |
-| 客户端资源（模型/语言） | ❌ | 尚未接 `CLIENT_RESOURCES` |
+| 客户端资源（模型/语言） | ✅ | `CLIENT_RESOURCES` + 预生成；真机无缺失模型告警 |
 | 事件取消 | ⚠️ | Fabric 回调大多不可取消，`cancel` 无效 |
 
 真机日志（`gradlew -p fabric runServer`）：

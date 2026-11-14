@@ -43,6 +43,7 @@ sourceSets {
             include 'com/uniyaml/command/**'
             include 'com/uniyaml/runtime/**'
             include 'com/uniyaml/pack/**'
+            include 'com/uniyaml/client/**'
             include 'com/uniyaml/UniYamlCommon.java'
         }
     }
@@ -50,6 +51,7 @@ sourceSets {
 
 // NeoForge 专用的包查找器不参与 Fabric 构建
 sourceSets.main.java.exclude 'com/uniyaml/pack/ScriptPackFinder.java'
+sourceSets.main.java.exclude 'com/uniyaml/client/UniYamlClientEvents.java'
 
 processResources {
     inputs.property 'version', project.version

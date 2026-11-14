@@ -8,7 +8,8 @@
   "license": "MIT",
   "environment": "*",
   "entrypoints": {
-    "main": ["com.uniyaml.fabric.UniYamlFabric"]
+    "main": ["com.uniyaml.fabric.UniYamlFabric"],
+    "client": ["com.uniyaml.fabric.UniYamlFabricClient"]
   },
   "mixins": [
     "uniyaml.mixins.json"
