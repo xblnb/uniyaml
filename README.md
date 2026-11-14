@@ -18,7 +18,8 @@
 | 事件层（`on:` + 条件表达式 + 动作 + dry-run） | ✅ **编译期三层校验，`--events` 可演练** |
 | 契约探测（oracle 驱动，A/B/C 分级） | ✅ **模拟 oracle 23/23，真实 codec 适配器已编译** |
 | 多加载器架构（平台 SPI + NeoForge 适配） | ✅ 重构完成并编译通过；Fabric/Forge 见 [docs/loaders.md](docs/loaders.md) |
-| 契约格式作为公开标准（规范 + Schema + 校验） | ✅ **治理自检 10/10**，见 [docs/contracts-spec.md](docs/contracts-spec.md) |
+| 契约格式作为公开标准（规范 + Schema + 校验） | ✅ **治理自检 14/14**，见 [docs/contracts-spec.md](docs/contracts-spec.md) |
+| 一致性用例数据化（第三方可自证兼容） | ✅ **3/3 通过，改坏期望会失败** |
 | 增量编译 / 单文件重载 / 耗时回显 | ✅ **已实测（CLI 自检）** |
 | MC 侧接入（ScriptManager / 命令 / 事件 / 资源包） | ✅ **真实编译通过**（javac + NFRT 缓存的合并 jar） |
 | `./gradlew build` 完整构建 | ⚠️ 仍缺 `neoform-runtime` jar，见「网络说明」 |
@@ -478,6 +479,7 @@ $ .\tools\lint.ps1 --normalize examples\contracts-invalid\unquoted-version.yaml
 .\tools\lint.ps1 --events examples\scripts                # 事件绑定 dry-run（样例值求值）
 .\tools\lint.ps1 --probe                                  # 契约探测自检（模拟 oracle）
 .\tools\lint.ps1 --contracts                              # 契约治理自检
+.\tools\lint.ps1 --conformance                            # 一致性用例（第三方可复现）
 .\tools\lint.ps1 --normalize x.yaml --out x.json          # YAML/JSON → 规范 JSON
 .\tools\typecheck.ps1      # 对真实 MC/NeoForge 类做编译检查（不用 Gradle）
 ```

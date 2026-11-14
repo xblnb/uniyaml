@@ -44,6 +44,8 @@ public final class LintMain {
         boolean eventsCheck = false;
         boolean probeCheck = false;
         boolean contractsCheck = false;
+        boolean conformanceCheck = false;
+        boolean conformanceWrite = false;
         Path emitDir = null;
         Path packDir = null;
         Path normalizeIn = null;
@@ -59,6 +61,8 @@ public final class LintMain {
                 case "--events" -> eventsCheck = true;
                 case "--probe" -> probeCheck = true;
                 case "--contracts" -> contractsCheck = true;
+                case "--conformance" -> conformanceCheck = true;
+                case "--conformance-write" -> conformanceWrite = true;
                 case "--normalize" -> {
                     if (i + 1 >= args.length) {
                         System.err.println("--normalize 需要一个输入文件");
@@ -116,6 +120,12 @@ public final class LintMain {
 
         if (normalizeIn != null) {
             runNormalize(normalizeIn, normalizeOut, out);
+            return;
+        }
+
+        if (conformanceCheck || conformanceWrite) {
+            Path root = targets.isEmpty() ? Path.of("spec", "conformance") : Path.of(targets.get(0));
+            runConformance(root, out, conformanceWrite);
             return;
         }
 
@@ -435,8 +445,112 @@ public final class LintMain {
         }
     }
 
+    /** 一致性用例：每个目录含 environment.json + input/*.json + expected.json。 */
+    private static void runConformance(Path root, PrintStream out, boolean write) throws IOException {
+        if (!Files.isDirectory(root)) {
+            out.println("找不到一致性用例目录: " + root);
+            System.exit(1);
+            return;
+        }
+
+        List<Path> cases;
+        try (var walk = Files.list(root)) {
+            cases = walk.filter(Files::isDirectory)
+                    .sorted(Comparator.comparing(Path::toString))
+                    .toList();
+        }
+
+        int passed = 0;
+        int failed = 0;
+        out.println("\n== 一致性用例 ==");
+
+        for (Path dir : cases) {
+            String name = dir.getFileName().toString();
+            Path envFile = dir.resolve("environment.json");
+            Path inputDir = dir.resolve("input");
+
+            if (!Files.isRegularFile(envFile) || !Files.isDirectory(inputDir)) {
+                out.println("  [SKIP] " + name + "（缺 environment.json 或 input/）");
+                continue;
+            }
+
+            var environment = readEnvironment(envFile);
+            List<com.uniyaml.core.contract.ContractFile> files = new ArrayList<>();
+            try (var walk = Files.list(inputDir)) {
+                for (Path file : walk.filter(Files::isRegularFile)
+                        .filter(path -> path.toString().endsWith(".json"))
+                        .sorted(Comparator.comparing(Path::toString)).toList()) {
+                    files.add(com.uniyaml.core.contract.ContractFile.parse(
+                            Files.readString(file), file.getFileName().toString()));
+                }
+            }
+
+            var registry = com.uniyaml.core.contract.ContractMerger.merge(files, environment);
+            String actual = com.uniyaml.core.contract.ContractReport.toJson(registry, environment);
+            Path expectedFile = dir.resolve("expected.json");
+
+            if (write) {
+                Files.writeString(expectedFile, actual);
+                out.println("  [写入] " + name);
+                continue;
+            }
+
+            if (!Files.isRegularFile(expectedFile)) {
+                out.println("  [FAIL] " + name + "（缺 expected.json）");
+                failed++;
+                continue;
+            }
+
+            boolean ok = com.uniyaml.core.JsonEquality.equal(
+                    com.uniyaml.core.contract.ContractValidator.read(actual),
+                    com.uniyaml.core.contract.ContractValidator.read(Files.readString(expectedFile)));
+
+            out.println((ok ? "  [PASS] " : "  [FAIL] ") + name);
+            if (!ok) {
+                out.println("    实际: " + firstLine(actual));
+                out.println("    期望: " + firstLine(Files.readString(expectedFile)));
+                failed++;
+            } else {
+                passed++;
+            }
+        }
+
+        out.printf("一致性用例: %d 通过，%d 失败%n", passed, failed);
+        if (failed > 0) {
+            System.exit(1);
+        }
+    }
+
+    private static com.uniyaml.core.contract.Environment readEnvironment(Path file) throws IOException {
+        Object root = com.uniyaml.core.contract.ContractValidator.read(Files.readString(file));
+        if (!(root instanceof java.util.Map<?, ?> map)) {
+            throw new IllegalArgumentException(file + ": environment.json 必须是对象");
+        }
+        java.util.Map<String, String> modVersions = new java.util.LinkedHashMap<>();
+        if (map.get("modVersions") instanceof java.util.Map<?, ?> mods) {
+            mods.forEach((key, value) -> modVersions.put(String.valueOf(key), String.valueOf(value)));
+        }
+        return new com.uniyaml.core.contract.Environment(
+                envString(map, "minecraft"),
+                envString(map, "loader"),
+                envString(map, "loaderVersion"),
+                modVersions);
+    }
+
+    private static String envString(java.util.Map<?, ?> map, String key) {
+        Object value = map.get(key);
+        return value == null ? "" : String.valueOf(value);
+    }
+
+    private static String firstLine(String text) {
+        int newline = text.indexOf('\n');
+        String line = newline < 0 ? text : text.substring(0, newline);
+        return line.length() > 100 ? line.substring(0, 100) + "…" : line;
+    }
+
     /** 契约治理自检：版本绑定、信任分级、冲突解决、过期排除。 */
-    private static void runContractsCheck(Path dir, PrintStream out) throws IOException {        List<com.uniyaml.core.contract.ContractFile> files = new ArrayList<>();
+    private static void runContractsCheck(Path dir, PrintStream out) throws IOException {
+        List<com.uniyaml.core.contract.ContractFile> files = new ArrayList<>();
         List<String> parseErrors = new ArrayList<>();
 
         try (var walk = Files.walk(dir)) {
@@ -470,8 +584,8 @@ public final class LintMain {
         for (var file : files) {
             out.printf("  %-30s tier=%-10s mc=%s%n", file.origin(), file.tier(), file.minecraft());
         }
-        registry.rejectedFiles().forEach(reason -> out.println("  [拒绝] " + reason));
-        registry.staleFiles().forEach(reason -> out.println("  [过期] " + reason));
+        registry.rejectedFiles().forEach(entry -> out.println("  [拒绝] " + entry.file() + " — " + entry.reason()));
+        registry.staleFiles().forEach(entry -> out.println("  [过期] " + entry.file() + " — " + entry.reason()));
 
         out.println("解析结果:");
         for (var contract : registry.contracts().values()) {

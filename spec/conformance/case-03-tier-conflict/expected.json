@@ -1,0 +1,39 @@
+{
+  "conflicts": [
+    {
+      "contractId": "create:mixing",
+      "field": "chance",
+      "loser": "AUTO",
+      "resolvedByTrust": false,
+      "winner": "AUTO"
+    }
+  ],
+  "contracts": [
+    {
+      "authoritative": false,
+      "fields": [
+        {
+          "disputed": true,
+          "name": "chance",
+          "required": false,
+          "shape": "number",
+          "tier": "auto"
+        }
+      ],
+      "id": "create:mixing",
+      "kind": "recipe_type",
+      "tier": "auto"
+    }
+  ],
+  "environment": {
+    "loader": "neoforge",
+    "loaderVersion": "21.1.251",
+    "minecraft": "1.21.1",
+    "modVersions": {
+      "create": "6.0.4"
+    }
+  },
+  "rejected": [],
+  "schema": "uniyaml/contracts@1",
+  "stale": []
+}

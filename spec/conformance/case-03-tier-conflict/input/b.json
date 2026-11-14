@@ -1,0 +1,13 @@
+{
+  "schema": "uniyaml/contracts@1",
+  "minecraft": "1.21.1",
+  "loader": "neoforge",
+  "tier": "auto",
+  "contracts": [
+    {
+      "id": "create:mixing",
+      "kind": "recipe_type",
+      "fields": [ { "name": "chance", "shape": "number", "required": false, "confidence": 0.90 } ]
+    }
+  ]
+}

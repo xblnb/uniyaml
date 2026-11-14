@@ -1,0 +1,41 @@
+{
+  "conflicts": [],
+  "contracts": [
+    {
+      "authoritative": true,
+      "fields": [
+        {
+          "disputed": false,
+          "name": "ingredients",
+          "required": true,
+          "shape": "array",
+          "tier": "community"
+        }
+      ],
+      "id": "create:crushing",
+      "kind": "recipe_type",
+      "tier": "community"
+    }
+  ],
+  "environment": {
+    "loader": "neoforge",
+    "loaderVersion": "21.1.251",
+    "minecraft": "1.21.1",
+    "modVersions": {
+      "create": "6.0.4"
+    }
+  },
+  "rejected": [
+    {
+      "file": "old-mc.json",
+      "reason": "版本不匹配：mc=1.20.1，环境=1.21.1"
+    }
+  ],
+  "schema": "uniyaml/contracts@1",
+  "stale": [
+    {
+      "file": "old-mod.json",
+      "reason": "mod 版本过期：create 契约=6.0.0，当前=6.0.4"
+    }
+  ]
+}

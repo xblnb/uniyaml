@@ -1,0 +1,53 @@
+{
+  "conflicts": [
+    {
+      "contractId": "create:crushing",
+      "field": "processing_time",
+      "loser": "AUTO",
+      "resolvedByTrust": true,
+      "winner": "LOCAL"
+    }
+  ],
+  "contracts": [
+    {
+      "authoritative": true,
+      "fields": [
+        {
+          "disputed": false,
+          "name": "heat_requirement",
+          "required": false,
+          "shape": "string",
+          "tier": "community"
+        },
+        {
+          "disputed": false,
+          "name": "ingredients",
+          "required": true,
+          "shape": "array",
+          "tier": "community"
+        },
+        {
+          "disputed": false,
+          "name": "processing_time",
+          "required": false,
+          "shape": "number",
+          "tier": "local"
+        }
+      ],
+      "id": "create:crushing",
+      "kind": "recipe_type",
+      "tier": "local"
+    }
+  ],
+  "environment": {
+    "loader": "neoforge",
+    "loaderVersion": "21.1.251",
+    "minecraft": "1.21.1",
+    "modVersions": {
+      "create": "6.0.4"
+    }
+  },
+  "rejected": [],
+  "schema": "uniyaml/contracts@1",
+  "stale": []
+}

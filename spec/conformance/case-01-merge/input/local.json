@@ -1,0 +1,18 @@
+{
+  "schema": "uniyaml/contracts@1",
+  "minecraft": "1.21.1",
+  "loader": "neoforge",
+  "loaderVersion": "21.1.251",
+  "modVersions": { "create": "6.0.4" },
+  "tier": "local",
+  "contracts": [
+    {
+      "id": "create:crushing",
+      "kind": "recipe_type",
+      "mod": "create",
+      "fields": [
+        { "name": "processing_time", "shape": "number", "required": false, "confidence": 1.0, "pinned": true }
+      ]
+    }
+  ]
+}

@@ -24,13 +24,17 @@ public final class ContractRegistry {
                            TrustTier winner, TrustTier loser, boolean resolvedByTrust) {
     }
 
+    /** 被拒绝或判定过期的文件，带原因，便于工具展示。 */
+    public record Rejected(String file, String reason) {
+    }
+
     private final Map<String, ResolvedContract> contracts;
     private final List<Conflict> conflicts;
-    private final List<String> rejectedFiles;
-    private final List<String> staleFiles;
+    private final List<Rejected> rejectedFiles;
+    private final List<Rejected> staleFiles;
 
     public ContractRegistry(Map<String, ResolvedContract> contracts, List<Conflict> conflicts,
-                            List<String> rejectedFiles, List<String> staleFiles) {
+                            List<Rejected> rejectedFiles, List<Rejected> staleFiles) {
         this.contracts = Map.copyOf(contracts);
         this.conflicts = List.copyOf(conflicts);
         this.rejectedFiles = List.copyOf(rejectedFiles);
@@ -45,11 +49,11 @@ public final class ContractRegistry {
         return conflicts;
     }
 
-    public List<String> rejectedFiles() {
+    public List<Rejected> rejectedFiles() {
         return rejectedFiles;
     }
 
-    public List<String> staleFiles() {
+    public List<Rejected> staleFiles() {
         return staleFiles;
     }
 

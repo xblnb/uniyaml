@@ -1,0 +1,13 @@
+{
+  "schema": "uniyaml/contracts@1",
+  "minecraft": "1.20.1",
+  "loader": "neoforge",
+  "tier": "community",
+  "contracts": [
+    {
+      "id": "create:crushing",
+      "kind": "recipe_type",
+      "fields": [ { "name": "old_field", "shape": "string", "required": false, "confidence": 0.9 } ]
+    }
+  ]
+}

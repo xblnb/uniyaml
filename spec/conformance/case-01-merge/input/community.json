@@ -1,0 +1,19 @@
+{
+  "schema": "uniyaml/contracts@1",
+  "minecraft": "1.21.1",
+  "loader": "neoforge",
+  "loaderVersion": "21.1.251",
+  "modVersions": { "create": "6.0.4" },
+  "tier": "community",
+  "contracts": [
+    {
+      "id": "create:crushing",
+      "kind": "recipe_type",
+      "mod": "create",
+      "fields": [
+        { "name": "ingredients", "shape": "array", "required": true, "confidence": 1.0 },
+        { "name": "heat_requirement", "shape": "string", "required": false, "confidence": 0.8 }
+      ]
+    }
+  ]
+}

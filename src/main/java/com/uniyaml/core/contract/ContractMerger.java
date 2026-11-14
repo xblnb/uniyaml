@@ -33,15 +33,15 @@ public final class ContractMerger {
     }
 
     public static ContractRegistry merge(List<ContractFile> files, Environment environment) {
-        List<String> rejected = new ArrayList<>();
-        List<String> stale = new ArrayList<>();
+        List<ContractRegistry.Rejected> rejected = new ArrayList<>();
+        List<ContractRegistry.Rejected> stale = new ArrayList<>();
         List<ContractRegistry.Conflict> conflicts = new ArrayList<>();
         Map<String, List<Candidate>> byId = new LinkedHashMap<>();
 
         for (ContractFile file : files) {
             String reason = rejectReason(file, environment);
             if (reason != null) {
-                (reason.startsWith("版本") ? rejected : stale).add(file.origin() + " — " + reason);
+                (reason.startsWith("版本") ? rejected : stale).add(new ContractRegistry.Rejected(file.origin(), reason));
                 continue;
             }
             for (ContractEntry entry : file.entries()) {

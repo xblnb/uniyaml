@@ -179,6 +179,8 @@ uniyaml --normalize contracts.yaml --out c.json
 
 声明兼容时请注明等级与主版本，例如：`UniYAML 0.1 (L3, contracts@1)`。
 
+一致性用例位于 `spec/conformance/`，每个目录是 `environment.json` + `input/*.json` + `expected.json`（规范输出）。比较必须是**语义比较**（对象键顺序无关），实现通过全部用例即可声明相应等级。
+
 ## 9. 变更流程
 
 - 任何格式变更走 RFC：在仓库提交 `docs/rfc/NNNN-title.md`；
