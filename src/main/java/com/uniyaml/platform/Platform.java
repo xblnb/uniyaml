@@ -1,0 +1,36 @@
+package com.uniyaml.platform;
+
+import java.nio.file.Path;
+import java.util.List;
+
+import com.uniyaml.core.content.BlockDef;
+import com.uniyaml.core.content.ItemDef;
+import net.minecraft.server.MinecraftServer;
+
+/**
+ * 加载器差异的唯一收口点。
+ *
+ * <p>core 与大部分 Minecraft 代码都是加载器无关的（Brigadier、{@code PackResources}、
+ * 命令、资源重载监听器在三家都一样），真正不同的只有五件事：</p>
+ *
+ * <ol>
+ *   <li>入口怎么被调用（{@code @Mod} / {@code ModInitializer} / {@code @Mod}）；</li>
+ *   <li>配置文件目录在哪；</li>
+ *   <li>物品/方块怎么注册（{@code DeferredRegister} vs {@code Registry.register}）；</li>
+ *   <li>资源包怎么注入（event vs {@code ResourceManagerHelper}）；</li>
+ *   <li>命令/重载/服务端事件挂在哪个总线。</li>
+ * </ol>
+ *
+ * <p>所以这个接口刻意做得很小：只包含"平台必须回答的问题"，其余逻辑保持共享。</p>
+ */
+public interface Platform {
+
+    /** 配置目录，脚本目录是它下面的 {@code uniyaml/scripts}。 */
+    Path configDir();
+
+    /** 当前服务端；启动前/客户端侧可能为 null。 */
+    MinecraftServer currentServer();
+
+    /** 把 YAML 里声明的内容注册进游戏。各加载器实现不同。 */
+    void registerContent(List<ItemDef> items, List<BlockDef> blocks);
+}

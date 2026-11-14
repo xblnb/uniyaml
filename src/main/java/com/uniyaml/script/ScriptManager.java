@@ -95,7 +95,7 @@ public final class ScriptManager {
     }
 
     public Path scriptsDir() {
-        return FMLPaths.CONFIGDIR.get().resolve(SCRIPT_DIR);
+        return com.uniyaml.platform.Platforms.get().configDir().resolve(SCRIPT_DIR);
     }
 
     /** 已成功编译并执行的文件，按路径排序。 */
@@ -290,7 +290,7 @@ public final class ScriptManager {
             }
         }
 
-        var startup = com.uniyaml.registry.Registrations.startupContent();
+        var startup = com.uniyaml.script.StartupContent.get();
         if (!items.equals(new LinkedHashSet<>(startup.items().keySet()))
                 || !blocks.equals(new LinkedHashSet<>(startup.blocks().keySet()))) {
             diagnostics.add(Diagnostic.warning("UY029", SourceSpan.point(dir, 1, 1),
@@ -347,7 +347,7 @@ public final class ScriptManager {
     }
 
     private void writeSchemaIfMissing() throws IOException {
-        Path schema = FMLPaths.CONFIGDIR.get().resolve(SCHEMA_FILE);
+        Path schema = com.uniyaml.platform.Platforms.get().configDir().resolve(SCHEMA_FILE);
         if (Files.exists(schema)) {
             return;
         }

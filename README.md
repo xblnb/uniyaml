@@ -17,6 +17,7 @@
 | 热加载（`/reload` + 立即生效 + 内容哈希防假热载） | ✅ **真实编译通过，哈希不变量自检 9/9** |
 | 事件层（`on:` + 条件表达式 + 动作 + dry-run） | ✅ **编译期三层校验，`--events` 可演练** |
 | 契约探测（oracle 驱动，A/B/C 分级） | ✅ **模拟 oracle 23/23，真实 codec 适配器已编译** |
+| 多加载器架构（平台 SPI + NeoForge 适配） | ✅ 重构完成并编译通过；Fabric/Forge 见 [docs/loaders.md](docs/loaders.md) |
 | 增量编译 / 单文件重载 / 耗时回显 | ✅ **已实测（CLI 自检）** |
 | MC 侧接入（ScriptManager / 命令 / 事件 / 资源包） | ✅ **真实编译通过**（javac + NFRT 缓存的合并 jar） |
 | `./gradlew build` 完整构建 | ⚠️ 仍缺 `neoform-runtime` jar，见「网络说明」 |
@@ -383,6 +384,29 @@ on:
 
 生产可用的含义不是"什么都知道"，而是**"说出来的必须对"**：A 级只来自 oracle，假报错概率按构造为零；66% 的必填性推断永远待在 B 级。
 
+### 15. 多加载器：把差异压到五件事
+
+KubeJS 在 1.21+ 只支持 NeoForge，Fabric / Forge 1.21.1 没有官方替代——这是最明确的机会。做法不是写三份代码，而是让加载器差异只剩五件事：
+
+| 关注点 | 是否加载器相关 |
+| --- | --- |
+| 编译、校验、数据包生成、契约、表达式 | ❌ 纯 Java（core） |
+| 命令、`PackResources`、重载监听器、Brigadier | ❌ Minecraft 通用（common） |
+| 入口、配置目录、内容注册、资源包注入、事件总线 | ✅ 收口在 `Platform` 接口 |
+
+```
+core/      纯 Java，零 Minecraft 依赖
+common/    ScriptManager、命令、ScriptPackResources、重载监听器
+platform/  Platform 接口 + CommonHooks（三家调同一套钩子）
+neoforge/  NeoForge 入口与注册（已完成）
+fabric/    Fabric 入口与注册（计划）
+forge/     Forge 入口与注册（计划）
+```
+
+`CommonHooks` 只有三个方法（注册命令、服务端启动、重载监听器），三个加载器的入口类各自调用它们。详细对照表、Fabric/Forge 草图、构建布局与里程碑都在 [docs/loaders.md](docs/loaders.md)。
+
+最终验收标准是 M5：**同一份 YAML 在三个加载器产出逐字节相同的数据包**——这正是现在没人能做到的事。
+
 ## 环境
 
 | 项 | 版本 |
@@ -435,7 +459,9 @@ src/main/java/com/uniyaml/
     pack/                   包索引（纯 Java）+ pack.mcmeta 生成
     JsonWriter              紧凑 JSON 序列化
   pack/                     Minecraft 适配层：ScriptPackResources / ScriptPackFinder
-  registry/Registrations    启动期注册物品/方块（DeferredRegister）
+  neoforge/                 NeoForge 平台实现（入口由 UniYaml 调起）
+  platform/                 Platform 接口 + CommonHooks（加载器无关的接线点）
+  probe/                    真实 codec 判定器（RecipeCodecOracle）
   cli/LintMain              离线 lint / --emit / --cache 自检入口
   script/                   Minecraft 侧
     ScriptManager           扫描 / 编译 / 分发 / 错误汇总 / 生成 schema

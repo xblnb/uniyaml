@@ -1,27 +1,32 @@
 package com.uniyaml;
 
 import com.mojang.logging.LogUtils;
+import com.uniyaml.neoforge.NeoForgePlatform;
+import com.uniyaml.platform.Platforms;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import org.slf4j.Logger;
 
 /**
- * UniYAML 主入口。
+ * UniYAML 主入口（NeoForge）。
  *
- * <p>这里只做最轻的初始化：脚本加载与命令注册都挂在事件总线上（见
- * {@link com.uniyaml.event.UniYamlEvents}），避免在模组构造期访问还未就绪的服务端。</p>
+ * <p>只做两件事：登记平台实现、触发启动期内容注册。其余逻辑都在
+ * {@link com.uniyaml.platform.CommonHooks} 与 core 里，Fabric / Forge 的入口类
+ * 只需要换成各自的加载器 API。</p>
  */
 @Mod(UniYaml.MOD_ID)
 public class UniYaml {
 
-    public static final String MOD_ID = "uniyaml";
+    public static final String MOD_ID = UniYamlCommon.MOD_ID;
 
     public static final Logger LOGGER = LogUtils.getLogger();
 
     public UniYaml(IEventBus modEventBus, ModContainer modContainer) {
-        // 注册必须发生在模组构造期，所以这里先做一次启动期编译，只取物品/方块定义
-        com.uniyaml.registry.Registrations.init(modEventBus);
-        LOGGER.info("UniYAML initializing");
+        NeoForgePlatform platform = new NeoForgePlatform();
+        Platforms.set(platform);
+        platform.init(modEventBus);
+
+        LOGGER.info("UniYAML initializing (neoforge)");
     }
 }

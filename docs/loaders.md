@@ -1,0 +1,129 @@
+# 多加载器支持（NeoForge / Fabric / Forge）
+
+## 为什么现在做
+
+KubeJS 在 1.21+ 只发布 NeoForge 版本。Fabric 1.21.1 和 Forge 1.21.1 的玩家目前**没有官方 KubeJS 可用**——这是我们在同一时间窗里最确定的差异点。
+
+但"支持三家"不等于"写三份代码"。目标是把加载器相关的部分压到最小，共享逻辑只写一次。
+
+## 分层
+
+```
+core/                 纯 Java：编译、校验、数据包生成、契约、表达式。零 Minecraft 依赖
+common/               Minecraft 通用：ScriptManager、命令、PackResources、重载监听器
+platform/             SPI：Platform 接口 + CommonHooks（三家都调用同一套钩子）
+neoforge/  fabric/  forge/    各自入口 + 注册 + 事件接线
+```
+
+判断标准：**如果一个类只用到 `net.minecraft.*` 和 Brigadier，它就属于 common**。现在只剩五件事是加载器相关的，全部收口在 `Platform` 接口里。
+
+## 三家差异对照
+
+| 关注点 | NeoForge | Fabric | Forge |
+| --- | --- | --- | --- |
+| 入口 | `@Mod` 构造器 | `ModInitializer#onInitialize` | `@Mod` 构造器 |
+| 配置目录 | `FMLPaths.CONFIGDIR` | `FabricLoader.getInstance().getConfigDir()` | `FMLPaths.CONFIGDIR` |
+| 物品/方块注册 | `DeferredRegister.Items/Blocks` | `Registry.register(BuiltInRegistries.ITEM, id, ...)` | `DeferredRegister`（Forge 版） |
+| 资源包注入 | `AddPackFindersEvent` | `ResourceManagerHelper.registerBuiltinResourcePack` | `AddPackFindersEvent` |
+| 资源重载 | `AddReloadListenerEvent` | `ResourceManagerHelper.registerReloadListener` | `AddReloadListenerEvent` |
+| 命令注册 | `RegisterCommandsEvent` | `CommandRegistrationCallback` | `RegisterCommandsEvent` |
+| 服务端启动 | `ServerStartedEvent` | `ServerLifecycleEvents.SERVER_STARTED` | `ServerStartedEvent` |
+| 当前服务端 | `ServerLifecycleHooks` | `MinecraftServer` 由事件传入 | `ServerLifecycleHooks` |
+| 映射 | 官方 Mojang | Yarn 或 official | 官方 Mojang（Forge 1.21.1 用 official） |
+
+关键观察：**命令、PackResources、重载监听器、Brigadier 全部是 Minecraft 通用类**，所以 `CommonHooks` 和 `ScriptPackResources` 一份代码三家复用。
+
+## 适配器草图（Fabric）
+
+```java
+public final class UniYamlFabric implements ModInitializer {
+    @Override
+    public void onInitialize() {
+        Platforms.set(new FabricPlatform());
+        ((FabricPlatform) Platforms.get()).init();   // 启动期内容注册
+    }
+}
+```
+
+```java
+final class FabricPlatform implements Platform {
+    @Override public Path configDir() { return FabricLoader.getInstance().getConfigDir(); }
+    @Override public MinecraftServer currentServer() { return currentServer; }  // 由 SERVER_STARTED 记录
+
+    @Override
+    public void registerContent(List<ItemDef> items, List<BlockDef> blocks) {
+        for (ItemDef def : items) {
+            Registry.register(BuiltInRegistries.ITEM, id(def), new Item(properties(def)));
+        }
+        for (BlockDef def : blocks) {
+            Block block = Registry.register(BuiltInRegistries.BLOCK, id(def), new Block(blockProperties()));
+            Registry.register(BuiltInRegistries.ITEM, id(def), new BlockItem(block, new Item.Properties()));
+        }
+    }
+}
+```
+
+注意 Fabric 的注册是**立即注册**，必须塞进 `onInitialize`，不能延后到服务端启动——这一点和 NeoForge 的 `DeferredRegister` 语义不同，但我们的"启动期编译"时机正好吻合。
+
+## 适配器草图（Forge）
+
+Forge 1.21.1 与 NeoForge 的差别主要在包名与依赖：
+
+```java
+@Mod(UniYamlCommon.MOD_ID)
+public final class UniYamlForge {
+    public UniYamlForge() {
+        Platforms.set(new ForgePlatform());
+        ((ForgePlatform) Platforms.get()).init(FMLJavaModLoadingContext.get().getModEventBus());
+    }
+}
+```
+
+因为 NeoForge 本来就是 Forge 的分叉，`DeferredRegister`、`AddPackFindersEvent`、`FMLPaths` 的形状高度相似，适配层基本是复制 + 改包名。真正需要单独处理的是：
+
+- ForgeGradle 的依赖坐标与映射（official mappings）
+- `mods.toml` 的 loader 版本范围（`[52,)`）
+- mixin 配置文件名（`<modid>.mixins.json` 不变）
+
+## 构建布局
+
+```groovy
+// settings.gradle
+include 'common', 'neoforge', 'fabric', 'forge'
+```
+
+- `common` 用最"干净"的依赖编译：Minecraft + Brigadier（不含任何加载器），这样能保证它真的通用；
+- 每个加载器子项目 `implementation project(':common')`，只写自己的入口与注册；
+- 资源（`neoforge.mods.toml` / `fabric.mod.json` / `mods.toml`）按加载器分别放在子项目里；
+- 测试：`common` 的纯 Java 部分跑 JUnit（CLI 自检已经覆盖大部分）。
+
+版本矩阵：
+
+| 加载器 | 版本 |
+| --- | --- |
+| Minecraft | 1.21.1 |
+| NeoForge | 21.1.x |
+| Forge | 52.0.x |
+| Fabric Loader | ≥0.16 |
+| Fabric API | 0.108.x+1.21.1 |
+
+## 里程碑
+
+| 阶段 | 内容 | 验收 |
+| --- | --- | --- |
+| M1 | NeoForge 跑通（当前） | 启动、注册、配方生效、热载 |
+| M2 | 抽出 common + platform SPI | 本文件对应的重构，NeoForge 行为不变 |
+| M3 | Fabric 适配 | Fabric 服务端能加载脚本、生成数据包 |
+| M4 | Forge 适配 | 同 M3 |
+| M5 | 三端共享测试 | 同一份脚本在三个加载器产出**逐字节相同**的数据包 |
+
+M5 是这件事真正的护城河：**同一份 YAML 在三端行为一致**，这正是 KubeJS 现在给不了的。
+
+## 风险
+
+| 风险 | 应对 |
+| --- | --- |
+| Fabric 立即注册 vs 延迟注册的语义差 | 启动期编译已提前，注册时机天然满足 |
+| Forge 1.21.1 的 ForgeGradle 配置复杂 | 先照官方 MDK 模板走，不引入 Architectury（它不支持 Forge 1.21） |
+| 三家映射/包名差异导致 common 代码泄漏 | common 只允许依赖 `net.minecraft.*` 与 Brigadier，CI 里用依赖白名单检查 |
+| 构建时间 ×3 | 只对 common 跑完整测试，加载器子项目只做编译 |

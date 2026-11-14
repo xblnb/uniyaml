@@ -30,7 +30,7 @@ public final class ScriptReloadListener extends SimplePreparableReloadListener<V
 
     @Override
     protected void apply(Void unused, ResourceManager resourceManager, ProfilerFiller profiler) {
-        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        MinecraftServer server = com.uniyaml.platform.Platforms.get().currentServer();
         if (server == null) {
             return;
         }

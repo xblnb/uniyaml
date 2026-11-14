@@ -1,9 +1,7 @@
 package com.uniyaml.event;
 
-import com.uniyaml.UniYaml;
-import com.uniyaml.command.UniYamlCommand;
-import com.uniyaml.script.ScriptManager;
-import com.uniyaml.script.ScriptReloadListener;
+import com.uniyaml.UniYamlCommon;
+import com.uniyaml.platform.CommonHooks;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
@@ -11,12 +9,11 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 
 /**
- * 游戏总线上的事件：命令注册、资源重载、服务端启动。
+ * NeoForge 游戏总线接线：把加载器事件转发给 {@link CommonHooks}。
  *
- * <p>脚本的首选加载时机是资源重载（服务端启动过程中就会经历一次），
- * 所以 {@link ServerStartedEvent} 只在"还没加载过"时兜底。</p>
+ * <p>Fabric / Forge 的入口类会调用同样的三个钩子，共享代码不需要知道是哪个加载器。</p>
  */
-@EventBusSubscriber(modid = UniYaml.MOD_ID)
+@EventBusSubscriber(modid = UniYamlCommon.MOD_ID)
 public final class UniYamlEvents {
 
     private UniYamlEvents() {
@@ -24,19 +21,17 @@ public final class UniYamlEvents {
 
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
-        UniYamlCommand.register(event.getDispatcher());
+        CommonHooks.registerCommands(event.getDispatcher());
     }
 
     /** 让原版 {@code /reload} 也重载脚本。 */
     @SubscribeEvent
     public static void onAddReloadListener(AddReloadListenerEvent event) {
-        event.addListener(new ScriptReloadListener());
+        event.addListener(CommonHooks.reloadListener());
     }
 
     @SubscribeEvent
     public static void onServerStarted(ServerStartedEvent event) {
-        if (!ScriptManager.INSTANCE.isLoaded()) {
-            ScriptManager.INSTANCE.reload(event.getServer());
-        }
+        CommonHooks.onServerStarted(event.getServer());
     }
 }
