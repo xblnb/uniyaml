@@ -55,6 +55,9 @@ neoForge {
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 dependencies {
+    // YAML 解析（Minecraft 运行时不自带；正式发布前需要用 JarJar 内嵌，见 README「打包注意」）
+    implementation 'org.yaml:snakeyaml:2.2'
+
     // 之后在这里添加依赖，例如：
     // compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:..."
     // localRuntime "mezz.jei:jei-${minecraft_version}-neoforge:..."

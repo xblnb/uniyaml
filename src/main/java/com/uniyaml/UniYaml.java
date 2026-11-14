@@ -9,14 +9,17 @@ import org.slf4j.Logger;
 /**
  * UniYAML 主入口。
  *
- * <p>后续的脚本加载、事件总线和注册钩子都从这里分发给各个子模块。</p>
+ * <p>这里只做最轻的初始化：脚本加载与命令注册都挂在事件总线上（见
+ * {@link com.uniyaml.event.UniYamlEvents}），避免在模组构造期访问还未就绪的服务端。</p>
  */
 @Mod(UniYaml.MOD_ID)
 public class UniYaml {
+
     public static final String MOD_ID = "uniyaml";
+
     public static final Logger LOGGER = LogUtils.getLogger();
 
     public UniYaml(IEventBus modEventBus, ModContainer modContainer) {
-        LOGGER.info("UniYAML initializing (mc={})", modContainer.getModInfo().getVersion());
+        LOGGER.info("UniYAML initializing");
     }
 }
