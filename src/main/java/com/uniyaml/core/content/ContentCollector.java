@@ -34,10 +34,17 @@ public final class ContentCollector {
     private static final Pattern ID = Pattern.compile("^[a-z0-9_.-]+:[a-z0-9_./-]+$");
     private static final List<String> RARITIES = List.of("common", "uncommon", "rare", "epic");
 
-    private static final Set<String> ITEM_FIELDS =
-            Set.of("model", "texture", "stack", "rarity", "lang", "tags");
-    private static final Set<String> BLOCK_FIELDS =
-            Set.of("model", "texture", "model_type", "lang", "tags", "item_tags");
+    private static final Set<String> ITEM_FIELDS = Set.of("model", "texture", "stack", "rarity",
+            "durability", "food", "tool", "tier", "lang", "tags");
+    private static final Set<String> BLOCK_FIELDS = Set.of("model", "texture", "model_type",
+            "hardness", "resistance", "light", "sound", "requires_tool", "lang", "tags", "item_tags");
+
+    private static final List<String> TOOLS = List.of("sword", "pickaxe", "axe", "shovel", "hoe");
+    private static final List<String> TIERS =
+            List.of("wooden", "stone", "iron", "gold", "diamond", "netherite");
+    private static final List<String> SOUNDS = List.of("stone", "wood", "gravel", "grass", "sand",
+            "wool", "glass", "metal", "plant", "snow", "ladder", "bamboo", "deepslate",
+            "netherite_block", "mud");
 
     private ContentCollector() {
     }
@@ -65,6 +72,10 @@ public final class ContentCollector {
             String texture = fields.string("texture").orElse(null);
             Integer stack = fields.integer("stack", 1, 64).orElse(null);
             String rarity = fields.enumValue("rarity", RARITIES).orElse(null);
+            Integer durability = fields.integer("durability", 1, 1_000_000).orElse(null);
+            FoodDef food = fields.food("food");
+            String tool = fields.enumValue("tool", TOOLS).orElse(null);
+            String tier = fields.enumValue("tier", TIERS).orElse(null);
             Map<String, String> lang = fields.stringMap("lang");
             List<String> tags = fields.stringList("tags");
             fields.checkUnknown();
@@ -77,6 +88,13 @@ public final class ContentCollector {
                                 + pathOf(entry.key()) + ".png；也可写 `texture: minecraft:item/xxx` 复用原版贴图"));
             }
 
+            if (tool != null && tier == null) {
+                fields.fail("的 `tool` 需要同时指定 `tier`");
+            }
+            if (tool == null && tier != null) {
+                fields.fail("的 `tier` 只能和 `tool` 一起用");
+            }
+
             if (!modelRequired(fields, entry.key(), model, texture)) {
                 continue;
             }
@@ -85,7 +103,7 @@ public final class ContentCollector {
             }
 
             items.put(entry.key(), new ItemDef(entry.key(), model, texture, stack, rarity,
-                    lang, tags, entry.value().span()));
+                    durability, food, tool, tier, lang, tags, entry.value().span()));
         }
 
         return items;
@@ -111,6 +129,11 @@ public final class ContentCollector {
             String model = fields.string("model").orElse(null);
             String texture = fields.string("texture").orElse(null);
             String modelType = fields.string("model_type").orElse("cube_all");
+            Float hardness = fields.decimal("hardness", 0f, 100f).orElse(null);
+            Float resistance = fields.decimal("resistance", 0f, 1000f).orElse(null);
+            Integer light = fields.integer("light", 0, 15).orElse(null);
+            String sound = fields.enumValue("sound", SOUNDS).orElse(null);
+            Boolean requiresTool = fields.bool("requires_tool").orElse(null);
             Map<String, String> lang = fields.stringMap("lang");
             List<String> tags = fields.stringList("tags");
             List<String> itemTags = fields.stringList("item_tags");
@@ -132,6 +155,7 @@ public final class ContentCollector {
             }
 
             blocks.put(entry.key(), new BlockDef(entry.key(), model, texture, modelType,
+                    hardness, resistance, light, sound, requiresTool,
                     lang, tags, itemTags, entry.value().span()));
         }
 
@@ -379,6 +403,135 @@ public final class ContentCollector {
             diagnostics.add(Diagnostic.error("UY004", entry.value().span(),
                     context + "的 `" + name + "` 期望字符串，实际是" + kindOf(entry.value())));
             return Optional.empty();
+        }
+
+        Optional<Float> decimal(String name, float min, float max) {
+            YamlEntry entry = body.entry(name).orElse(null);
+            if (entry == null) {
+                return Optional.empty();
+            }
+            if (entry.value() instanceof YamlScalar scalar && scalar.value() instanceof Number number) {
+                float value = number.floatValue();
+                if (value < min || value > max) {
+                    ok = false;
+                    diagnostics.add(Diagnostic.error("UY024", entry.value().span(),
+                            context + "的 `" + name + "` 应在 " + min + "~" + max + " 之间，实际 " + value));
+                    return Optional.empty();
+                }
+                return Optional.of(value);
+            }
+            ok = false;
+            diagnostics.add(Diagnostic.error("UY004", entry.value().span(),
+                    context + "的 `" + name + "` 期望小数，实际是" + kindOf(entry.value())));
+            return Optional.empty();
+        }
+
+        Optional<Boolean> bool(String name) {
+            YamlEntry entry = body.entry(name).orElse(null);
+            if (entry == null) {
+                return Optional.empty();
+            }
+            if (entry.value() instanceof YamlScalar scalar && scalar.value() instanceof Boolean value) {
+                return Optional.of(value);
+            }
+            ok = false;
+            diagnostics.add(Diagnostic.error("UY004", entry.value().span(),
+                    context + "的 `" + name + "` 期望布尔值，实际是" + kindOf(entry.value())));
+            return Optional.empty();
+        }
+
+        /** 食物属性：nutrition 必填，其余可选。 */
+        FoodDef food(String name) {
+            YamlEntry entry = body.entry(name).orElse(null);
+            if (entry == null) {
+                return null;
+            }
+            if (!(entry.value() instanceof YamlMap map)) {
+                ok = false;
+                diagnostics.add(Diagnostic.error("UY004", entry.value().span(),
+                        context + "的 `" + name + "` 期望映射（nutrition/saturation/always_edible/fast），实际是"
+                                + kindOf(entry.value())));
+                return null;
+            }
+
+            Integer nutrition = null;
+            float saturation = 0.3f;
+            boolean alwaysEdible = false;
+            boolean fast = false;
+            boolean good = true;
+            Set<String> allowed = Set.of("nutrition", "saturation", "always_edible", "fast");
+
+            for (YamlEntry item : map.entries()) {
+                if (!allowed.contains(item.key())) {
+                    ok = false;
+                    good = false;
+                    diagnostics.add(Diagnostic.error("UY002", item.keySpan(),
+                                    context + "的 `" + name + "` 没有字段 `" + item.key() + "`")
+                            .withHint("可用字段: always_edible, fast, nutrition, saturation"));
+                    continue;
+                }
+                if (!(item.value() instanceof YamlScalar scalar)) {
+                    ok = false;
+                    good = false;
+                    diagnostics.add(Diagnostic.error("UY004", item.value().span(),
+                            context + "的 `" + name + "." + item.key() + "` 期望标量"));
+                    continue;
+                }
+                Object value = scalar.value();
+                switch (item.key()) {
+                    case "nutrition" -> {
+                        if (value instanceof Number number && number.intValue() >= 0 && number.intValue() <= 20) {
+                            nutrition = number.intValue();
+                        } else {
+                            ok = false;
+                            good = false;
+                            diagnostics.add(Diagnostic.error("UY024", item.value().span(),
+                                    context + "的 `" + name + ".nutrition` 应是 0~20 的整数"));
+                        }
+                    }
+                    case "saturation" -> {
+                        if (value instanceof Number number && number.floatValue() >= 0
+                                && number.floatValue() <= 10) {
+                            saturation = number.floatValue();
+                        } else {
+                            ok = false;
+                            good = false;
+                            diagnostics.add(Diagnostic.error("UY024", item.value().span(),
+                                    context + "的 `" + name + ".saturation` 应是 0~10 的小数"));
+                        }
+                    }
+                    case "always_edible" -> {
+                        if (value instanceof Boolean flag) {
+                            alwaysEdible = flag;
+                        } else {
+                            ok = false;
+                            good = false;
+                            diagnostics.add(Diagnostic.error("UY004", item.value().span(),
+                                    context + "的 `" + name + ".always_edible` 期望布尔值"));
+                        }
+                    }
+                    case "fast" -> {
+                        if (value instanceof Boolean flag) {
+                            fast = flag;
+                        } else {
+                            ok = false;
+                            good = false;
+                            diagnostics.add(Diagnostic.error("UY004", item.value().span(),
+                                    context + "的 `" + name + ".fast` 期望布尔值"));
+                        }
+                    }
+                    default -> {
+                    }
+                }
+            }
+
+            if (nutrition == null && good) {
+                ok = false;
+                good = false;
+                diagnostics.add(Diagnostic.error("UY003", map.span(),
+                        context + "的 `" + name + "` 缺少必填字段 `nutrition`"));
+            }
+            return good ? new FoodDef(nutrition, saturation, alwaysEdible, fast) : null;
         }
 
         Map<String, String> stringMap(String name) {

@@ -1,9 +1,7 @@
-# 物品与方块：模型、语言、标签都会自动生成。
-# 贴图不由脚本生成——我们只产出模型 JSON；贴图由资源包提供，或用原版现成的。
+# 物品与方块：模型、语言、标签自动生成；注册属性（食物/工具/硬度等）需要重启生效。
+# 贴图不由脚本生成——模型只引用 textureRef，由资源包提供或用原版现成的。
 items:
   uniyaml:ruby:
-    # 复用原版贴图，保证开箱即用；要自己的贴图就写 uniyaml:item/ruby，
-    # 并在资源包里放 assets/uniyaml/textures/item/ruby.png
     texture: minecraft:item/redstone
     stack: 64
     rarity: rare
@@ -12,22 +10,34 @@ items:
       zh_cn: 红宝石
     tags: [uniyaml:gems]
 
-  uniyaml:ruby_nugget:
-    texture: minecraft:item/redstone_torch
+  # 食物：nutrition 必填（0–20），saturation 是饱和度系数
+  uniyaml:ruby_apple:
+    texture: minecraft:item/apple
+    food:
+      nutrition: 4
+      saturation: 0.3
     lang:
-      en_us: Ruby Nugget
-      zh_cn: 红宝石碎片
-    tags: [uniyaml:gems]
+      en_us: Ruby Apple
+      zh_cn: 红宝石苹果
 
-  # 故意不写 texture：会得到 UY030 警告，告诉你该把 PNG 放在哪
-  uniyaml:sapphire_gem:
+  # 工具：tool + tier 必须成对出现；写了 durability 就覆盖材质自带耐久
+  uniyaml:ruby_sword:
+    texture: minecraft:item/iron_sword
+    tool: sword
+    tier: diamond
+    durability: 500
     lang:
-      en_us: Sapphire Gem
-    tags: [uniyaml:gems]
+      en_us: Ruby Sword
+      zh_cn: 红宝石剑
 
 blocks:
   uniyaml:ruby_block:
     texture: minecraft:block/redstone_block
+    hardness: 5.0
+    resistance: 6.0
+    light: 7
+    sound: metal
+    requires_tool: true
     lang:
       en_us: Ruby Block
       zh_cn: 红宝石块

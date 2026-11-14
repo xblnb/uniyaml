@@ -27,6 +27,8 @@
 | 真实服务端运行 | ✅ **1293 条配方（原版 1290 + 生成 3），零异常** |
 | 真实客户端运行 | ✅ **模型/方块状态首次加载即命中；仅缺贴图（预期）** |
 | 事件运行时 | ✅ **`server.started` 派发与动作执行已验证** |
+| 物品/方块属性（食物、工具、耐久、硬度、发光、音效） | ✅ **真机注册日志确认；非法组合编译期报错** |
+| 配方移除（id / output / input / type / mod） | ✅ **真机：移除 2 条（原版 + 自生成），剩 1291** |
 
 ## 已实现的东西（这一轮）
 
@@ -254,6 +256,36 @@ assets/uniyaml/lang/en_us.json     ← 两个文件的词条合并
 ```
 
 重复定义同一 id 给 `UY028` 警告并保留第一个。实测：两份文件产出 16 个文件；连续两次 `--emit` 的 SHA256 完全一致（生成物确定性，diff 不会抖）。
+
+### 9.1 物品 / 方块属性（注册期，需重启）
+
+```yaml
+items:
+  uniyaml:ruby_apple:
+    food: {nutrition: 4, saturation: 0.3}     # nutrition 必填
+  uniyaml:ruby_sword:
+    tool: sword                                # sword|pickaxe|axe|shovel|hoe
+    tier: diamond                              # wooden|stone|iron|gold|diamond|netherite
+    durability: 500                            # 覆盖材质自带耐久
+blocks:
+  uniyaml:ruby_block:
+    hardness: 5.0
+    resistance: 6.0
+    light: 7
+    sound: metal
+    requires_tool: true
+```
+
+真机注册日志：
+
+```
+UniYAML: 注册物品 uniyaml:ruby_apple（食物 4/0.3）
+UniYAML: 注册物品 uniyaml:ruby_sword（sword/diamond，耐久 500）
+UniYAML: 注册方块 uniyaml:ruby_block（硬度 5.0，抗爆 6.0，发光 7，音效 metal，需正确工具）
+UniYAML: 启动期注册 3 个物品、1 个方块
+```
+
+约束是**编译期**校验的：`tool` 缺 `tier`、`tier` 单独出现、`nutrition` 越界都会直接报错；有耐久或工具属性的物品自动不可堆叠。
 
 ### 10. 虚拟资源包：内容直接进游戏
 

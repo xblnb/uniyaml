@@ -812,13 +812,13 @@ public final class LintMain {
                 String note = def.id().startsWith("uniyaml:")
                         ? "注册为 " + def.id()
                         : "跳过（非 uniyaml 命名空间）";
-                out.println("  物品  " + def.id() + "  →  " + note);
+                out.println("  物品  " + def.id() + "  →  " + note + "  [" + def.summary() + "]");
             }
             for (com.uniyaml.core.content.BlockDef def : content.blocks().values()) {
                 String note = def.id().startsWith("uniyaml:")
                         ? "注册为 " + def.id() + "（含方块物品）"
                         : "跳过（非 uniyaml 命名空间）";
-                out.println("  方块  " + def.id() + "  →  " + note);
+                out.println("  方块  " + def.id() + "  →  " + note + "  [" + def.summary() + "]");
             }
             for (com.uniyaml.core.Diagnostic diagnostic : content.diagnostics()) {
                 if (diagnostic.isError()) {

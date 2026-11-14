@@ -8,10 +8,11 @@ import com.uniyaml.core.SourceSpan;
 /**
  * 一个物品定义。
  *
- * <p>{@code model}/{@code texture} 决定生成哪个模型 JSON；{@code stack}/{@code rarity}
- * 不影响数据包，是将来注册物品时用的属性，现在先存着。</p>
+ * <p>{@code model}/{@code texture} 决定模型与贴图；{@code stack}/{@code rarity}/{@code durability}/
+ * {@code food}/{@code tool}+{@code tier} 是注册物品时的真实属性（需要重启才生效）。</p>
  */
 public record ItemDef(String id, String model, String texture, Integer stack, String rarity,
+                      Integer durability, FoodDef food, String tool, String tier,
                       Map<String, String> lang, List<String> tags, SourceSpan span) {
 
     public String namespace() {
@@ -20,5 +21,46 @@ public record ItemDef(String id, String model, String texture, Integer stack, St
 
     public String path() {
         return id.substring(id.indexOf(':') + 1);
+    }
+
+    /** 模型里引用的贴图 id：用户指定优先，否则用 {@code ns:item/<path>}（贴图由资源包提供）。 */
+    public String textureRef() {
+        return texture != null ? texture : namespace() + ":item/" + path();
+    }
+
+    /** 有耐久或工具属性的物品，默认不可堆叠。 */
+    public int effectiveStack() {
+        if (stack != null) {
+            return stack;
+        }
+        return durability != null || tool != null ? 1 : 64;
+    }
+
+    /** 人类可读的属性摘要，用于日志与 CLI 输出。 */
+    public String summary() {
+        StringBuilder text = new StringBuilder();
+        if (tool != null) {
+            text.append(tool).append('/').append(tier);
+        }
+        if (durability != null) {
+            append(text, "耐久 " + durability);
+        }
+        if (food != null) {
+            append(text, "食物 " + food.nutrition() + "/" + food.saturation());
+        }
+        if (rarity != null) {
+            append(text, "稀有度 " + rarity);
+        }
+        if (text.isEmpty()) {
+            return "普通";
+        }
+        return text.toString();
+    }
+
+    private static void append(StringBuilder text, String part) {
+        if (!text.isEmpty()) {
+            text.append("，");
+        }
+        text.append(part);
     }
 }
