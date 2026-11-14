@@ -16,6 +16,7 @@
 | 物品/方块真实注册（启动期编译 + DeferredRegister） | ✅ **真实编译通过，注册内容离线可查** |
 | 热加载（`/reload` + 立即生效 + 内容哈希防假热载） | ✅ **真实编译通过，哈希不变量自检 9/9** |
 | 事件层（`on:` + 条件表达式 + 动作 + dry-run） | ✅ **编译期三层校验，`--events` 可演练** |
+| 事件运行时（真实事件 → 条件 → 动作 → 取消） | ✅ **真实编译通过；未接线事件会显式标注** |
 | 契约探测（oracle 驱动，A/B/C 分级） | ✅ **模拟 oracle 23/23，真实 codec 适配器已编译** |
 | 多加载器架构（平台 SPI + NeoForge 适配） | ✅ 重构完成并编译通过；Fabric/Forge 见 [docs/loaders.md](docs/loaders.md) |
 | 契约格式作为公开标准（规范 + Schema + 校验） | ✅ **治理自检 14/14**，见 [docs/contracts-spec.md](docs/contracts-spec.md) |
@@ -339,6 +340,31 @@ on:
 ```
 
 内置 8 个事件、8 个动作（message / give / heal / damage / run_command / sound / title / cancel）。`/uniyaml events` 可查看当前绑定。
+
+### 17. 事件运行时：真的执行
+
+编译通过只是一半，另一半是把绑定挂到真实事件上：
+
+| 脚本事件 | NeoForge 事件 | 属性 |
+| --- | --- | --- |
+| `player.logged_in` | `PlayerEvent.PlayerLoggedInEvent` | name / health / level |
+| `player.logged_out` | `PlayerEvent.PlayerLoggedOutEvent` | name |
+| `player.death` | `LivingDeathEvent` | name / health / x |
+| `block.right_clicked` | `PlayerInteractEvent.RightClickBlock` | block.id / x / y / z + player.* |
+| `item.right_clicked` | `PlayerInteractEvent.RightClickItem` | item.id + player.* |
+| `entity.hurt` | `LivingDamageEvent.Pre` | entity.type / health |
+| `server.started` | `ServerStartedEvent`（脚本加载后派发） | — |
+| `level.tick` | 已定义、暂未接线（每 tick 热路径，等性能评估） | — |
+
+派发逻辑（`EventRuntime`）：
+
+1. 没有绑定的事件**直接返回**——热路径零开销；
+2. 条件用样例之外的**真实值**求值（`Evaluator`）；
+3. 动作按顺序执行；`cancel` 在全部动作跑完后统一生效；
+4. 单条绑定出错不影响其它绑定，错误按「脚本位置 + 异常类型」**5 秒节流**，避免刷屏；
+5. 只处理 `ServerPlayer`，客户端不重复执行副作用。
+
+`&` 颜色码会转成真实组件（`TextParser`），`give` 背包满了会掉落而不是吞掉，`run_command` 以玩家身份执行。
 
 动作支持两种写法：字段映射 `give: {item: ..., count: 3}`，以及单字段简写 `message: "hi"`；无参动作可以裸写 `- cancel`。
 

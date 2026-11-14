@@ -52,7 +52,7 @@ public final class EventRegistry {
                         new PropertySpec("entity.health", ExprType.NUMBER, "受伤前血量")),
                 Map.of("entity.type", "minecraft:zombie", "entity.health", 7.0)));
 
-        register(EventSpec.of("level.tick", "每个游戏刻", false,
+        register(EventSpec.of("level.tick", "每个游戏刻（已定义、暂未接线）", false, false,
                 List.of(
                         new PropertySpec("level.time", ExprType.NUMBER, "世界时间"),
                         new PropertySpec("level.dimension", ExprType.STRING, "维度 id")),

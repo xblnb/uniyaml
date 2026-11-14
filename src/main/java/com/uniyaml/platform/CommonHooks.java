@@ -24,11 +24,12 @@ public final class CommonHooks {
         UniYamlCommand.register(dispatcher);
     }
 
-    /** 服务端启动完成：资源重载已经跑过的话就不重复加载。 */
+    /** 服务端启动完成：资源重载已经跑过的话就不重复加载，然后派发 {@code server.started}。 */
     public static void onServerStarted(MinecraftServer server) {
         if (!ScriptManager.INSTANCE.isLoaded()) {
             ScriptManager.INSTANCE.reload(server);
         }
+        com.uniyaml.runtime.EventRuntime.dispatch("server.started", java.util.Map.of(), null, null);
     }
 
     /** 资源重载监听器实例；各平台把它挂到自己的重载流程里。 */

@@ -143,6 +143,9 @@ public final class ScriptManager {
 
         writeExampleIfMissing(dir);
 
+        // 重载后让事件错误的节流表清空，新脚本的问题能立刻看到
+        com.uniyaml.runtime.EventRuntime.resetThrottle();
+
         List<Path> targets;
         if (only == null) {
             targets = scan(dir, diagnostics);

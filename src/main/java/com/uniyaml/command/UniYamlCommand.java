@@ -132,11 +132,15 @@ public final class UniYamlCommand {
         context.getSource().sendSuccess(() -> Component.literal(
                 "UniYAML: 已绑定 " + bindings.size() + " 类事件，共 " + total + " 条"), false);
 
-        bindings.forEach((eventId, list) -> list.forEach(binding ->
-                context.getSource().sendSuccess(() -> Component.literal(
-                        "  " + eventId + "  ← " + binding.span().shortLocation()
-                                + "（" + binding.conditions().size() + " 条件 / "
-                                + binding.actions().size() + " 动作）"), false)));
+        bindings.forEach((eventId, list) -> {
+            boolean wired = com.uniyaml.core.event.EventRegistry.get(eventId)
+                    .map(com.uniyaml.core.event.EventSpec::wired).orElse(false);
+            list.forEach(binding -> context.getSource().sendSuccess(() -> Component.literal(
+                    "  " + eventId + (wired ? "" : "（未接线，不会触发）")
+                            + "  ← " + binding.span().shortLocation()
+                            + "（" + binding.conditions().size() + " 条件 / "
+                            + binding.actions().size() + " 动作）"), false));
+        });
         return 1;
     }
 

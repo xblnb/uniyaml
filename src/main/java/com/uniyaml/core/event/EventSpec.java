@@ -11,12 +11,18 @@ import java.util.Map;
  * @param properties    暴露给条件表达式的只读属性（点分名）
  * @param sampleValues  dry-run 用的示例值，同时用于文档展示
  */
-public record EventSpec(String id, String doc, boolean cancellable,
+public record EventSpec(String id, String doc, boolean cancellable, boolean wired,
                         List<PropertySpec> properties, Map<String, Object> sampleValues) {
 
+    /** 默认已接线；{@code wired=false} 的用于"已定义但还没有挂到真实事件"的情况。 */
     public static EventSpec of(String id, String doc, boolean cancellable,
                                List<PropertySpec> properties, Map<String, Object> sampleValues) {
-        return new EventSpec(id, doc, cancellable, List.copyOf(properties), Map.copyOf(sampleValues));
+        return of(id, doc, cancellable, true, properties, sampleValues);
+    }
+
+    public static EventSpec of(String id, String doc, boolean cancellable, boolean wired,
+                               List<PropertySpec> properties, Map<String, Object> sampleValues) {
+        return new EventSpec(id, doc, cancellable, wired, List.copyOf(properties), Map.copyOf(sampleValues));
     }
 
     public Map<String, PropertySpec> propertyMap() {

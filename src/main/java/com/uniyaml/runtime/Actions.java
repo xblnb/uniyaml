@@ -1,0 +1,98 @@
+package com.uniyaml.runtime;
+
+import com.mojang.logging.LogUtils;
+import com.uniyaml.core.event.EventBinding;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import org.slf4j.Logger;
+
+/**
+ * 动作执行器：把编译期校验过的动作调用落到 Minecraft 上。
+ *
+ * <p>动作 id 与字段在编译期已经确定，这里只负责"做"。任何动作失败都会抛异常，
+ * 由 {@link EventRuntime} 统一记录（带脚本位置、5 秒节流）。</p>
+ */
+public final class Actions {
+
+    private static final Logger LOGGER = LogUtils.getLogger();
+
+    private Actions() {
+    }
+
+    public static void execute(EventContext context, EventBinding.ActionCall call) {
+        switch (call.id()) {
+            case "message" -> player(context, call).sendSystemMessage(TextParser.parse(text(call, "text")));
+            case "give" -> {
+                ServerPlayer player = player(context, call);
+                Item item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(text(call, "item")));
+                if (item == net.minecraft.world.item.Items.AIR) {
+                    throw new IllegalArgumentException("未知物品: " + text(call, "item"));
+                }
+                ItemStack stack = new ItemStack(item, number(call, "count", 1));
+                if (!player.getInventory().add(stack)) {
+                    player.drop(stack, false);
+                }
+            }
+            case "heal" -> player(context, call).heal((float) decimal(call, "amount", 1));
+            case "damage" -> {
+                ServerPlayer player = player(context, call);
+                player.hurt(player.damageSources().generic(), (float) decimal(call, "amount", 1));
+            }
+            case "run_command" -> {
+                ServerPlayer player = player(context, call);
+                player.getServer().getCommands()
+                        .performPrefixedCommand(player.createCommandSourceStack(), text(call, "command"));
+            }
+            case "sound" -> {
+                ServerPlayer player = player(context, call);
+                SoundEvent sound = BuiltInRegistries.SOUND_EVENT.get(ResourceLocation.parse(text(call, "id")));
+                player.level().playSound(null, player.blockPosition(), sound, SoundSource.PLAYERS,
+                        (float) decimal(call, "volume", 1), (float) decimal(call, "pitch", 1));
+            }
+            case "title" -> {
+                ServerPlayer player = player(context, call);
+                if (player.connection == null) {
+                    return;
+                }
+                String subtitle = call.fields().get("subtitle") instanceof String value ? value : "";
+                if (!subtitle.isEmpty()) {
+                    player.connection.send(new ClientboundSetSubtitleTextPacket(TextParser.parse(subtitle)));
+                }
+                player.connection.send(new ClientboundSetTitleTextPacket(TextParser.parse(text(call, "text"))));
+            }
+            case "cancel" -> context.cancel();
+            default -> LOGGER.warn("UniYAML: 未知动作 `{}`（编译期应已拦截）", call.id());
+        }
+    }
+
+    private static ServerPlayer player(EventContext context, EventBinding.ActionCall call) {
+        ServerPlayer player = context.player();
+        if (player == null) {
+            throw new IllegalStateException("动作 `" + call.id() + "` 需要玩家上下文，但该事件没有玩家");
+        }
+        return player;
+    }
+
+    private static String text(EventBinding.ActionCall call, String key) {
+        Object value = call.fields().get(key);
+        if (value == null) {
+            throw new IllegalArgumentException("动作 `" + call.id() + "` 缺少字段 `" + key + "`");
+        }
+        return String.valueOf(value);
+    }
+
+    private static int number(EventBinding.ActionCall call, String key, int fallback) {
+        return call.fields().get(key) instanceof Number number ? number.intValue() : fallback;
+    }
+
+    private static double decimal(EventBinding.ActionCall call, String key, double fallback) {
+        return call.fields().get(key) instanceof Number number ? number.doubleValue() : fallback;
+    }
+}

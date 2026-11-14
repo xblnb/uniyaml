@@ -1,0 +1,105 @@
+package com.uniyaml.neoforge;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import com.uniyaml.UniYamlCommon;
+import com.uniyaml.runtime.EventRuntime;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.bus.api.ICancellableEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+
+/**
+ * 把真实游戏事件翻译成 {@code on:} 绑定的属性表，再交给 {@link EventRuntime}。
+ *
+ * <p>只处理服务端玩家相关事件——脚本的副作用（发消息、给物品、执行命令）
+ * 都必须在服务端发生，客户端重复执行会造成双倍效果。</p>
+ */
+@EventBusSubscriber(modid = UniYamlCommon.MOD_ID)
+public final class NeoForgeEventHooks {
+
+    private NeoForgeEventHooks() {
+    }
+
+    @SubscribeEvent
+    public static void onLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            EventRuntime.dispatch("player.logged_in", playerValues(player), player, null);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            Map<String, Object> values = new LinkedHashMap<>();
+            values.put("player.name", player.getGameProfile().getName());
+            EventRuntime.dispatch("player.logged_out", values, player, null);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onDeath(LivingDeathEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            Map<String, Object> values = playerValues(player);
+            values.put("player.x", player.getX());
+            EventRuntime.dispatch("player.death", values, player, event);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+
+        BlockState state = event.getLevel().getBlockState(event.getPos());
+        Map<String, Object> values = playerValues(player);
+        values.put("block.id", BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
+        values.put("block.x", (double) event.getPos().getX());
+        values.put("block.y", (double) event.getPos().getY());
+        values.put("block.z", (double) event.getPos().getZ());
+
+        EventRuntime.dispatch("block.right_clicked", values, player, event);
+    }
+
+    @SubscribeEvent
+    public static void onRightClickItem(PlayerInteractEvent.RightClickItem event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+
+        Map<String, Object> values = playerValues(player);
+        values.put("item.id", BuiltInRegistries.ITEM.getKey(event.getItemStack().getItem()).toString());
+
+        EventRuntime.dispatch("item.right_clicked", values, player, event);
+    }
+
+    @SubscribeEvent
+    public static void onDamage(LivingDamageEvent.Pre event) {
+        LivingEntity entity = event.getEntity();
+        ServerPlayer player = entity instanceof ServerPlayer serverPlayer ? serverPlayer : null;
+
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("entity.type", BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
+        values.put("entity.health", (double) entity.getHealth());
+
+        ICancellableEvent cancellable = event instanceof ICancellableEvent cancelable ? cancelable : null;
+        EventRuntime.dispatch("entity.hurt", values, player, cancellable);
+    }
+
+    private static Map<String, Object> playerValues(ServerPlayer player) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("player.name", player.getGameProfile().getName());
+        values.put("player.health", (double) player.getHealth());
+        values.put("player.level", (double) player.experienceLevel);
+        return values;
+    }
+}

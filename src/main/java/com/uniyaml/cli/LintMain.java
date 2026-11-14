@@ -251,7 +251,9 @@ public final class LintMain {
             var spec = com.uniyaml.core.event.EventRegistry.get(binding.eventId()).orElse(null);
             java.util.Map<String, Object> sample = spec == null ? java.util.Map.of() : spec.sampleValues();
 
-            out.printf("  %s  @%s%n", binding.eventId(), binding.span().shortLocation());
+            boolean wired = spec == null || spec.wired();
+            out.printf("  %s%s  @%s%n", binding.eventId(), wired ? "" : "（未接线，不会触发）",
+                    binding.span().shortLocation());
             for (com.uniyaml.core.event.EventBinding.Condition condition : binding.conditions()) {
                 Object value = com.uniyaml.core.event.Evaluator.eval(condition.expr(), sample::get);
                 out.printf("    条件 %-40s → %s%n", "`" + condition.source() + "`",
