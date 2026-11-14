@@ -45,6 +45,7 @@ public final class LintMain {
         boolean filtersCheck = false;
         boolean varsCheck = false;
         boolean manifestCheck = false;
+        Path contractsDir = null;
         boolean probeCheck = false;
         boolean contractsCheck = false;
         boolean conformanceCheck = false;
@@ -65,6 +66,13 @@ public final class LintMain {
                 case "--filters" -> filtersCheck = true;
                 case "--vars" -> varsCheck = true;
                 case "--manifest" -> manifestCheck = true;
+                case "--contracts-dir" -> {
+                    if (i + 1 >= args.length) {
+                        System.err.println("--contracts-dir 需要一个目录");
+                        return;
+                    }
+                    contractsDir = Path.of(args[++i]);
+                }
                 case "--probe" -> probeCheck = true;
                 case "--contracts" -> contractsCheck = true;
                 case "--conformance" -> conformanceCheck = true;
@@ -133,6 +141,14 @@ public final class LintMain {
             Path root = targets.isEmpty() ? Path.of("spec", "conformance") : Path.of(targets.get(0));
             runConformance(root, out, conformanceWrite);
             return;
+        }
+
+        if (contractsDir != null) {
+            com.uniyaml.core.contract.ContractLibrary.INSTANCE.load(contractsDir);
+            out.printf("已加载契约库：%d 个类型（%d 个文件，跳过 %d）%n",
+                    com.uniyaml.core.contract.ContractLibrary.INSTANCE.typeCount(),
+                    com.uniyaml.core.contract.ContractLibrary.INSTANCE.fileCount(),
+                    com.uniyaml.core.contract.ContractLibrary.INSTANCE.skippedFiles());
         }
 
         if (targets.isEmpty()) {

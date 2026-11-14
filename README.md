@@ -23,6 +23,7 @@
 | Fabric v1：注册 / 数据包 / 配方 / 命令 / 事件 | ✅ **真机 `Loaded 1293 recipes`，Mixin 注入虚拟包** |
 | 跨加载器一致性（字节级） | ✅ **两边清单逐字节相同（1602B / 同一 SHA-256）** |
 | 模组共存（Create 6.0.10） | ✅ **2819 → 移除 1526 条 Create 配方 → 1293** |
+| 契约闭环（生成 → 校验） | ✅ **40 类型 / 103 字段；UY038、UY003 真机生效** |
 | Fabric 客户端资源 | ✅ **真机：预生成命中缓存，无模型缺失告警** |
 | 契约格式作为公开标准（规范 + Schema + 校验） | ✅ **治理自检 14/14**，见 [docs/contracts-spec.md](docs/contracts-spec.md) |
 | 一致性用例数据化（第三方可自证兼容） | ✅ **3/3 通过，改坏期望会失败** |
@@ -784,6 +785,41 @@ on:
 1. 客户端没有服务端实例，脚本原先是**从不加载**的，所以模型/语言根本不生成 → 新增 `ClientScriptReloadListener`（`RegisterClientReloadListenersEvent`），用 `reload(null, ...)` 生成资源；
 2. 生成时机必须在**第一次资源重载开始之前**：放在注册监听器时执行，模型第一次就能读到；放在 `FMLClientSetupEvent` 就晚了一轮（实测无效）；
 3. 剩下的 **Missing textures 告警是预期行为**：我们只生成模型 JSON，不生成 PNG，贴图需要用户提供。后续可加 `color:` 自动生成占位贴图（需要在 `ScriptData` 里支持二进制资源）。
+
+### 契约闭环：自动生成 → 编译期校验（2026-11-14）
+
+`config/uniyaml/probe.txt` 写 `auto`，服务端启动时会：
+
+1. 扫描**所有数据包里的真实配方 JSON**（含其他模组），按 `type` 分组收集字段名与**真实取值**；
+2. 用 `Recipe.CONDITIONAL_CODEC` 逐类型实测必填/可选字段；
+3. 写出 `config/uniyaml/contracts/auto-*.json`（标准契约格式，`tier: auto`）。
+
+与 Create 6.0.10 一起跑的真实结果：**40 个类型（17 Create + 23 原版）、103 个字段、58 个必填**。样例：
+
+```json
+{"id": "create:crushing",
+ "fields": [{"name":"results","shape":"array","required":true},
+            {"name":"ingredients","shape":"array","required":true},
+            {"name":"processing_time","shape":"number","required":false}]}
+```
+
+契约随即**参与校验**：
+
+```
+warning[UY020]: 配方类型 `create:crushing` 未内置，按自动契约校验（3 个字段）
+warning[UY038]: 契约里没有字段 `ingredientz`     = 提示: 契约字段: results, ingredients, processing_time
+error[UY003]: 配方 `uniyaml:crush_typo` 缺少契约要求的必填字段 `ingredients`
+```
+
+离线与运行时同源：
+
+```powershell
+.\tools\lint.ps1 --contracts-dir config\uniyaml\contracts examples\scripts
+```
+
+**校准过程（三轮真机）**：第一轮 40 文件 0 字段（DFU 1.21.1 文案是 `No key X in MapLike`，不是
+`Missing required field: X`）→ 修 `OracleMessage`；第二轮两个类型爆到 32 字段（嵌套 codec 的
+`tag` 被当顶层必填）→ 加"同名仍缺失就放弃"守卫；第三轮得到 103 个可信字段。
 
 ### 模组共存验证：和 Create 一起跑（2026-11-14）
 

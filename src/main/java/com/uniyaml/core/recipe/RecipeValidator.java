@@ -66,15 +66,24 @@ public final class RecipeValidator {
 
             RecipeType type = RecipeSchemas.get(typeId);
             if (!type.known()) {
-                diagnostics.add(Diagnostic.warning("UY020", typeEntry.value().span(),
-                        "配方类型 `" + typeId + "` 未收录，字段不做校验，原样写入数据包")
-                        .withHint("内置类型: " + RecipeSchemas.knownCount() + " 个，可用 /uniyaml recipes 查看"));
+                var library = com.uniyaml.core.contract.ContractLibrary.INSTANCE.get(typeId);
+                if (library.isPresent()) {
+                    diagnostics.add(Diagnostic.warning("UY020", typeEntry.value().span(),
+                                    "配方类型 `" + typeId + "` 未内置，按自动契约校验（"
+                                            + library.get().fields().size() + " 个字段）")
+                            .withHint("契约字段: " + String.join(", ", library.get().fieldNames())));
+                } else {
+                    diagnostics.add(Diagnostic.warning("UY020", typeEntry.value().span(),
+                                    "配方类型 `" + typeId + "` 未收录，字段不做校验，原样写入数据包")
+                            .withHint("内置类型: " + RecipeSchemas.knownCount()
+                                    + " 个，可用 /uniyaml recipes 查看"));
+                }
             }
 
             Map<String, Object> json = new LinkedHashMap<>();
             json.put("type", typeId);
 
-            if (validateFields(id, type, body, json, diagnostics)) {
+            if (validateFields(id, typeId, type, body, json, diagnostics)) {
                 emitted.put(resourcePath(id), JsonWriter.write(json));
             }
         }
@@ -84,7 +93,7 @@ public final class RecipeValidator {
 
     // ---------------------------------------------------------------- 字段
 
-    private static boolean validateFields(String id, RecipeType type, YamlMap body,
+    private static boolean validateFields(String id, String typeId, RecipeType type, YamlMap body,
                                           Map<String, Object> json, List<Diagnostic> diagnostics) {
         boolean ok = true;
         Set<String> seen = new LinkedHashSet<>();
@@ -101,7 +110,20 @@ public final class RecipeValidator {
             String context = "配方 `" + id + "` 的字段 `" + entry.key() + "` ";
 
             if (!type.known()) {
-                json.put(entry.key(), toPlain(entry.value()));
+                Object plain = toPlain(entry.value());
+                var contract = com.uniyaml.core.contract.ContractLibrary.INSTANCE.get(typeId);
+                if (contract.isPresent()) {
+                    var field = contract.get().field(entry.key());
+                    if (field.isEmpty()) {
+                        diagnostics.add(Diagnostic.warning("UY038", entry.keySpan(),
+                                        "契约里没有字段 `" + entry.key() + "`")
+                                .withHint("契约字段: " + String.join(", ", contract.get().fieldNames())));
+                    } else if (com.uniyaml.core.contract.JsonShape.of(plain) != field.get().shape()) {
+                        diagnostics.add(Diagnostic.warning("UY039", entry.value().span(),
+                                "字段 `" + entry.key() + "` 形状与契约不符"));
+                    }
+                }
+                json.put(entry.key(), plain);
                 continue;
             }
 
@@ -131,6 +153,19 @@ public final class RecipeValidator {
                     diagnostics.add(Diagnostic.error("UY003", body.span(),
                                     "配方 `" + id + "` 缺少必填字段 `" + field.name() + "`")
                             .withHint("该类型必填字段: " + requiredNames(type)));
+                }
+            }
+        } else {
+            // 未内置的类型：如果加载了自动契约，就按契约检查必填
+            var contract = com.uniyaml.core.contract.ContractLibrary.INSTANCE.get(typeId);
+            if (contract.isPresent()) {
+                for (var field : contract.get().fields()) {
+                    if (field.required() && !seen.contains(field.name())) {
+                        ok = false;
+                        diagnostics.add(Diagnostic.error("UY003", body.span(),
+                                        "配方 `" + id + "` 缺少契约要求的必填字段 `" + field.name() + "`")
+                                .withHint("该类型的契约字段: " + String.join(", ", contract.get().fieldNames())));
+                    }
                 }
             }
         }

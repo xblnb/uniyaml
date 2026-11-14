@@ -141,6 +141,10 @@ public final class ScriptManager {
             return new ReloadResult(scripts.size(), lastDiagnostics, 0, 0, 0, 0, false);
         }
 
+        // 加载自动生成的契约，供未内置配方类型的校验使用
+        com.uniyaml.core.contract.ContractLibrary.INSTANCE
+                .load(dir.getParent().resolve("contracts"));
+
         writeExampleIfMissing(dir);
 
         // 重载后让事件错误的节流表清空，新脚本的问题能立刻看到
@@ -357,7 +361,12 @@ public final class ScriptManager {
     }
 
     private void logDiagnostic(Diagnostic diagnostic) {
-        LOGGER.error("UniYAML: {}\n{}", diagnostic.code(), render(diagnostic));
+        // 警告不要用 ERROR 级别刷屏——会掩盖真正的错误
+        if (diagnostic.isError()) {
+            LOGGER.error("UniYAML: {}\n{}", diagnostic.code(), render(diagnostic));
+        } else {
+            LOGGER.warn("UniYAML: {}\n{}", diagnostic.code(), render(diagnostic));
+        }
     }
 
     private String render(Diagnostic diagnostic) {
