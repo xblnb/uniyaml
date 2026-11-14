@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "uniyaml",
+  "version": "${version}",
+  "name": "UniYAML (Fabric)",
+  "description": "YAML 驱动的 Minecraft 配置层（Fabric）。",
+  "authors": ["UniYAML"],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.uniyaml.fabric.UniYamlFabric"]
+  },
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "fabric-api": "*",
+    "minecraft": "~1.21.1",
+    "java": ">=21"
+  }
+}

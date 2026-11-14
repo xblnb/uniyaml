@@ -33,6 +33,42 @@ neoforge/  fabric/  forge/    各自入口 + 注册 + 事件接线
 
 关键观察：**命令、PackResources、重载监听器、Brigadier 全部是 Minecraft 通用类**，所以 `CommonHooks` 和 `ScriptPackResources` 一份代码三家复用。
 
+## Fabric 可行性验证结果（2026-11-14，真机）
+
+这台机器上 `maven.neoforged.net` 不可达，但 **Fabric 的三个入口全通**：
+
+| 站点 | 结果 |
+| --- | --- |
+| `maven.fabricmc.net`（Loom / loader / API / mappings） | ✅ 200 |
+| `meta.fabricmc.net`（版本清单） | ✅ 200 |
+| Mojang 官方映射与版本文件（Loom 需要） | ✅ 可下载 |
+
+**已跑通的组合**（`fabric/` 子构建，复用主工程 wrapper）：
+
+| 项 | 取值 | 说明 |
+| --- | --- | --- |
+| Gradle | 8.9（root wrapper） | Loom ≥1.9 要求 8.11+，所以锁 **Loom 1.7.4** |
+| Loom | `fabric-loom 1.7.4` | 从 `maven.fabricmc.net` 解析成功 |
+| Loader | `0.20.1` | 1.21.1 的最新稳定 |
+| Fabric API | `0.116.18+1.21.1` | |
+| 映射 | **`loom.officialMojangMappings()`** | 关键决定：共享代码是 mojmap 写的，用 Yarn 等于维护两套名字 |
+
+构建与运行都是真的：
+
+```
+> Task :remapJar
+> Task :build
+BUILD SUCCESSFUL
+```
+
+```
+[main/INFO] (uniyaml) UniYAML: Fabric 入口启动（共享核心层探针）
+[main/INFO] (uniyaml) UniYAML: 共享编译器产出 2 条指令、0 条诊断（跨加载器同一份代码）
+[Server thread/INFO] (Minecraft) Done (3.475s)! For help, type "help"
+```
+
+**结论**：`com.uniyaml.core`（编译器、校验、配方 schema、契约、事件编译、变量）在两个加载器上是**同一份源码、同一套 mojmap 名字**，不需要 fork。
+
 ## 适配器草图（Fabric）
 
 ```java

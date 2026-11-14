@@ -35,3 +35,9 @@ gradle/local-repo/
 runs/
 build-out.txt
 server-out*.txt
+
+fabric/build/
+fabric/run/
+fabric/.gradle/
+fabric-probe*.txt
+fabric-run.txt

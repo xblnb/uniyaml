@@ -1,0 +1,61 @@
+plugins {
+    id 'fabric-loom' version "${loom_version}"
+    id 'java-library'
+}
+
+version = mod_version
+group = 'com.uniyaml'
+
+base {
+    archivesName = "${mod_id}-fabric"
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+repositories {
+    maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    // 用 Mojang 官方映射：共享代码（com.uniyaml.core 等）是 mojmap 写的，
+    // 换 Yarn 就得维护一套名字映射，代价远大于收益
+    mappings loom.officialMojangMappings()
+
+    modImplementation "net.fabricmc:fabric-loader:${loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+
+    implementation 'org.yaml:snakeyaml:2.2'
+    include 'org.yaml:snakeyaml:2.2'
+}
+
+// 复用主工程的纯 Java 核心层（不依赖任何加载器）
+sourceSets {
+    main {
+        java {
+            srcDir '../src/main/java'
+            include 'com/uniyaml/core/**'
+            include 'com/uniyaml/fabric/**'
+        }
+    }
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') {
+        expand 'version': project.version, 'loader_version': loader_version
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+loom {
+    runs {
+        server {
+            server()
+        }
+    }
+}
