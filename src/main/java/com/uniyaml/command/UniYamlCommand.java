@@ -33,6 +33,7 @@ public final class UniYamlCommand {
                         .then(Commands.argument("file", StringArgumentType.greedyString())
                                 .executes(UniYamlCommand::reloadOne)))
                 .then(Commands.literal("status").executes(UniYamlCommand::status))
+                .then(Commands.literal("recipes").executes(UniYamlCommand::recipes))
                 .then(Commands.literal("errors").executes(UniYamlCommand::errors));
 
         // 指令名作为字面量子命令注册：顺手获得 tab 补全，且不用引入参数类型
@@ -81,6 +82,28 @@ public final class UniYamlCommand {
                         + "，已注册执行器: " + String.join(", ", manager.executableIds())), false);
         context.getSource().sendSuccess(() -> Component.literal(
                 "已定义指令: " + String.join(", ", manager.directives().ids())), false);
+        return 1;
+    }
+
+    private static int recipes(CommandContext<CommandSourceStack> context) {
+        var data = com.uniyaml.core.ScriptData.INSTANCE;
+        if (data.size() == 0) {
+            context.getSource().sendSuccess(() -> Component.literal(
+                    "UniYAML: 当前没有生成任何数据包内容"), false);
+            return 1;
+        }
+
+        context.getSource().sendSuccess(() -> Component.literal(
+                "UniYAML: 已生成 " + data.size() + " 个数据包文件"), false);
+
+        int shown = 0;
+        for (String path : data.paths().keySet()) {
+            if (shown++ >= 20) {
+                context.getSource().sendSuccess(() -> Component.literal("  …（其余省略）"), false);
+                break;
+            }
+            context.getSource().sendSuccess(() -> Component.literal("  " + path), false);
+        }
         return 1;
     }
 

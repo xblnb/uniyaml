@@ -39,11 +39,20 @@ public final class LintMain {
         List<String> targets = new ArrayList<>();
         boolean schemaOnly = false;
         boolean cacheCheck = false;
+        Path emitDir = null;
 
-        for (String arg : args) {
+        for (int i = 0; i < args.length; i++) {
+            String arg = args[i];
             switch (arg) {
                 case "--schema" -> schemaOnly = true;
                 case "--cache" -> cacheCheck = true;
+                case "--emit" -> {
+                    if (i + 1 >= args.length) {
+                        System.err.println("--emit 需要一个输出目录参数");
+                        return;
+                    }
+                    emitDir = Path.of(args[++i]);
+                }
                 default -> {
                     if (!arg.isBlank()) {
                         targets.add(arg);
@@ -80,6 +89,7 @@ public final class LintMain {
         int errors = 0;
         int warnings = 0;
         int failedFiles = 0;
+        int emitted = 0;
         long started = System.nanoTime();
 
         for (Path file : files) {
@@ -91,6 +101,10 @@ public final class LintMain {
                 errors++;
                 failedFiles++;
                 continue;
+            }
+
+            if (emitDir != null && !compiled.hasErrors()) {
+                emitted += emit(emitDir, compiled);
             }
 
             if (compiled.diagnostics().isEmpty()) {
@@ -110,9 +124,31 @@ public final class LintMain {
         out.printf("%n共 %d 个文件，%d 个通过，%d 个有错误；错误 %d 条，警告 %d 条，用时 %d ms%n",
                 files.size(), files.size() - failedFiles, failedFiles, errors, warnings, elapsedMillis);
 
+        if (emitDir != null) {
+            out.printf("已写出 %d 个数据包文件到 %s%n", emitted, emitDir.toAbsolutePath());
+        }
+
         if (errors > 0) {
             System.exit(1);
         }
+    }
+
+    /** 把编译产物里的配方写成数据包文件，目录结构与 {@code data/<ns>/recipe/...} 一致。 */
+    private static int emit(Path dir, CompiledScript compiled) throws IOException {
+        int written = 0;
+        for (com.uniyaml.core.Instruction instruction : compiled.instructions()) {
+            if (!"recipes".equals(instruction.directive())
+                    || !(instruction.value() instanceof java.util.Map<?, ?> files)) {
+                continue;
+            }
+            for (java.util.Map.Entry<?, ?> entry : files.entrySet()) {
+                Path target = dir.resolve(String.valueOf(entry.getKey()));
+                Files.createDirectories(target.getParent());
+                Files.writeString(target, String.valueOf(entry.getValue()), StandardCharsets.UTF_8);
+                written++;
+            }
+        }
+        return written;
     }
 
     /**

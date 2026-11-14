@@ -9,6 +9,7 @@
 | 项目骨架、Gradle 配置、Mixin 声明 | ✅ |
 | 编译器核心（位置信息 / 校验 / 错误码 / Schema 生成） | ✅ **已用 javac 实测** |
 | 离线 lint CLI | ✅ **已实测，见下方输出** |
+| 配方指令（YAML → 数据包 JSON） | ✅ **已实测，`--emit` 产出可校验的 JSON** |
 | 增量编译 / 单文件重载 / 耗时回显 | ✅ **已实测（CLI 自检）** |
 | MC 侧接入（ScriptManager / 命令 / 事件） | ✅ 代码完成，已用 API 桩做类型校验 |
 | `./gradlew build` 完整构建 | ⚠️ 仍缺 `neoform-runtime` jar，见「网络说明」 |
@@ -43,7 +44,7 @@ error[UY004]: 字段 `name` 期望字符串，实际是整数 123
   = 提示: 没加引号的值会被 YAML 解析成数字/布尔；要当字符串用就加引号，例如 "123"
 ```
 
-错误码：`UY001` 未知指令、`UY002` 未知字段、`UY003` 缺必填、`UY004` 类型不符、`UY005` 语法错误、`UY006` 枚举非法、`UY007` 根节点非映射、`UY008` 重复键、`UY009` IO、`UY010` 执行失败。
+错误码：`UY001` 未知指令、`UY002` 未知字段、`UY003` 缺必填、`UY004` 类型不符、`UY005` 语法错误、`UY006` 枚举非法、`UY007` 根节点非映射、`UY008` 重复键、`UY009` IO、`UY010` 执行失败、`UY020` 未收录的配方类型、`UY021` 配方 id 非法、`UY023` pattern 不合法、`UY024` 原料/物品堆不合法。
 
 **文件级隔离**：一个文件有错，整份不生效；其余文件照常执行。
 
@@ -92,12 +93,54 @@ VSCode / IDEA 的 YAML 插件据此补全指令、字段、枚举值，并标红
 /uniyaml reload            全量重载，回显「生效数 / 重编译数 / 缓存数 / 编译耗时 / 执行耗时」
 /uniyaml reload <文件>     只重载一个文件
 /uniyaml status            脚本目录、已生效文件、已注册执行器
+/uniyaml recipes           当前生成的数据包文件
 /uniyaml errors            上次重载的诊断（错误码 + 位置 + 消息）
 /uniyaml docs              指令一览
 /uniyaml docs <指令>       字段表（类型、必填、说明）
 ```
 
 `docs` 直接读 `Directive` 定义，新增指令无需再写文档。
+
+### 7. 配方：YAML → 数据包 JSON
+
+`recipes:` 下的键是配方 id，值是配方体。字段名取自本机反编译的 1.21.1 源码（`ShapedRecipe` / `ShapedRecipePattern` / `ItemStack.STRICT_CODEC` / `SmithingTransformRecipe` 等），不是猜的。
+
+```yaml
+recipes:
+  uniyaml:ruby_block:
+    type: minecraft:crafting_shaped
+    pattern: ["RRR", "RRR", "RRR"]
+    key: {R: uniyaml:ruby}
+    result: {item: uniyaml:ruby_block, count: 1}
+    category: building
+```
+
+生成 `data/uniyaml/recipe/ruby_block.json`：
+
+```json
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["RRR", "RRR", "RRR"],
+  "key": { "R": { "item": "uniyaml:ruby" } },
+  "result": { "id": "uniyaml:ruby_block" },
+  "category": "building"
+}
+```
+
+两个 YAML 侧的人体工学处理：
+
+- 原料支持简写：`"minecraft:stick"` → `{"item": ...}`，`"#minecraft:planks"` → `{"tag": ...}`，也接受 `{item: ...}` / `{tag: ...}` / 数组；
+- 产物支持 `{item: ..., count: 2}`，内部转成 1.21 的 `{"id": ..., "count": ...}`（`count: 1` 时省略）。
+
+内置 23 个原版配方类型的字段表（crafting_shaped / shapeless、四种烹饪、stonecutting、两种 smithing、以及各类 `crafting_special_*`）。**未收录的类型**（如 `create:crushing`）仍然可用：给一条 `UY020` 警告后字段原样透传，方便接 mod 配方。
+
+校验还会跨字段检查：`pattern` 里出现的字符必须在 `key` 里定义，否则 `UY023`。
+
+导出数据包（不启动游戏）：
+
+```powershell
+.\tools\lint.ps1 --emit build\datapack examples\scripts
+```
 
 ## 环境
 
@@ -119,6 +162,9 @@ VSCode / IDEA 的 YAML 插件据此补全指令、字段、枚举值，并标红
 .\gradlew.bat runData
 
 .\tools\lint.ps1           # 离线校验脚本（不依赖以上任何一步）
+.\tools\lint.ps1 --cache   # 增量编译自检
+.\tools\lint.ps1 --schema  # 打印 JSON Schema
+.\tools\lint.ps1 --emit build\datapack examples\scripts   # 导出数据包
 ```
 
 ## 目录结构
@@ -133,8 +179,10 @@ src/main/java/com/uniyaml/
     DirectiveRegistry       内置指令表
     ScriptCompiler          校验 → Instruction 列表
     ScriptCache             增量编译（mtime+大小 → 哈希兜底）
+    ScriptData              生成的数据包内容（内存，按来源文件分组）
     SchemaGenerator         指令表 → JSON Schema
-  cli/LintMain              离线 lint + 增量自检入口
+    recipe/                 配方契约 + 校验 + JSON 生成（原版 23 个类型）
+  cli/LintMain              离线 lint / --emit / --cache 自检入口
   script/                   Minecraft 侧
     ScriptManager           扫描 / 编译 / 分发 / 错误汇总 / 生成 schema
     ScriptHandler           执行器接口
@@ -172,6 +220,6 @@ debug:
 ## 下一步
 
 1. 网络恢复后跑通 `build` / `runClient`，验证 Mixin、命令、热重载；
-2. 文件监听（保存即生效）+ `AddReloadListenerEvent` 让 `/reload` 也能重载脚本；
-3. 指令扩展：`recipe` / `item` / `block`（接虚拟数据包）；
-4. 契约挖掘器（静态扫描 + 运行时采集），把 mod 的数据契约并入 schema。
+2. 虚拟 `PackResources`：把 `ScriptData` 挂成数据包，让配方真正进游戏，并联动 `/reload`；
+3. 文件监听（保存即生效）+ 物品/方块指令（含模型、贴图、lang 生成）；
+4. 契约挖掘器（静态扫描 + 运行时采集），把 mod 的配方/数据契约并入 schema 与校验。

@@ -158,6 +158,9 @@ public final class ScriptCompiler {
             case MAP -> node instanceof YamlMap map
                     ? new Validated(true, toPlain(map))
                     : fail(typeMismatch(ValueKind.MAP, context, node, diagnostics));
+            case RECIPES -> node instanceof YamlMap map
+                    ? new Validated(true, com.uniyaml.core.recipe.RecipeValidator.validate(map, diagnostics))
+                    : fail(typeMismatch(ValueKind.RECIPES, context, node, diagnostics));
             case ANY -> new Validated(true, toPlain(node));
         };
     }

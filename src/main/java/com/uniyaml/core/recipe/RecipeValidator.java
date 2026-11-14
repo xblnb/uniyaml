@@ -1,0 +1,520 @@
+package com.uniyaml.core.recipe;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+import com.uniyaml.core.Diagnostic;
+import com.uniyaml.core.JsonWriter;
+import com.uniyaml.core.YamlEntry;
+import com.uniyaml.core.YamlMap;
+import com.uniyaml.core.YamlNode;
+import com.uniyaml.core.YamlScalar;
+import com.uniyaml.core.YamlSeq;
+
+/**
+ * 把 {@code recipes:} 下的 YAML 校验并转换成数据包 JSON。
+ *
+ * <p>产物是「资源路径 -> JSON 文本」，例如
+ * {@code data/uniyaml/recipe/ruby_block.json}。真正的写入交给运行时（虚拟数据包）
+ * 或 CLI 的 {@code --emit}，这里保持纯函数，方便测试。</p>
+ */
+public final class RecipeValidator {
+
+    private static final Pattern ID = Pattern.compile("^[a-z0-9_.-]+:[a-z0-9_./-]+$");
+
+    private RecipeValidator() {
+    }
+
+    public static Map<String, String> validate(YamlMap node, List<Diagnostic> diagnostics) {
+        Map<String, String> emitted = new LinkedHashMap<>();
+
+        for (YamlEntry entry : node.entries()) {
+            String id = entry.key();
+
+            if (!ID.matcher(id).matches()) {
+                diagnostics.add(Diagnostic.error("UY021", entry.keySpan(),
+                                "配方 id `" + id + "` 不合法")
+                        .withHint("格式为 namespace:path，全小写，例如 uniyaml:ruby_block"));
+                continue;
+            }
+
+            if (!(entry.value() instanceof YamlMap body)) {
+                diagnostics.add(Diagnostic.error("UY004", entry.value().span(),
+                        "配方 `" + id + "` 期望映射（type + 字段），实际是" + describe(entry.value())));
+                continue;
+            }
+
+            YamlEntry typeEntry = body.entry("type").orElse(null);
+            if (typeEntry == null) {
+                diagnostics.add(Diagnostic.error("UY003", body.span(),
+                                "配方 `" + id + "` 缺少必填字段 `type`")
+                        .withHint("例如 type: minecraft:crafting_shaped"));
+                continue;
+            }
+            if (!(typeEntry.value() instanceof YamlScalar scalar) || !(scalar.value() instanceof String typeId)) {
+                diagnostics.add(Diagnostic.error("UY004", typeEntry.value().span(),
+                        "配方 `" + id + "` 的 type 期望字符串，实际是" + describe(typeEntry.value())));
+                continue;
+            }
+
+            RecipeType type = RecipeSchemas.get(typeId);
+            if (!type.known()) {
+                diagnostics.add(Diagnostic.warning("UY020", typeEntry.value().span(),
+                        "配方类型 `" + typeId + "` 未收录，字段不做校验，原样写入数据包")
+                        .withHint("内置类型: " + RecipeSchemas.knownCount() + " 个，可用 /uniyaml recipes 查看"));
+            }
+
+            Map<String, Object> json = new LinkedHashMap<>();
+            json.put("type", typeId);
+
+            if (validateFields(id, type, body, json, diagnostics)) {
+                emitted.put(resourcePath(id), JsonWriter.write(json));
+            }
+        }
+
+        return emitted;
+    }
+
+    // ---------------------------------------------------------------- 字段
+
+    private static boolean validateFields(String id, RecipeType type, YamlMap body,
+                                          Map<String, Object> json, List<Diagnostic> diagnostics) {
+        boolean ok = true;
+        Set<String> seen = new LinkedHashSet<>();
+        YamlEntry patternEntry = null;
+
+        for (YamlEntry entry : body.entries()) {
+            if (entry.key().equals("type")) {
+                continue;
+            }
+            if (entry.key().equals("pattern")) {
+                patternEntry = entry;
+            }
+            seen.add(entry.key());
+            String context = "配方 `" + id + "` 的字段 `" + entry.key() + "` ";
+
+            if (!type.known()) {
+                json.put(entry.key(), toPlain(entry.value()));
+                continue;
+            }
+
+            RecipeField spec = type.fields().stream()
+                    .filter(field -> field.name().equals(entry.key()))
+                    .findFirst()
+                    .orElse(null);
+
+            if (spec == null) {
+                ok = false;
+                diagnostics.add(unknownField(id, type, entry));
+                continue;
+            }
+
+            Conversion conversion = convert(spec, entry.value(), context, diagnostics);
+            if (conversion.ok()) {
+                json.put(entry.key(), conversion.value());
+            } else {
+                ok = false;
+            }
+        }
+
+        if (type.known()) {
+            for (RecipeField field : type.fields()) {
+                if (field.required() && !seen.contains(field.name())) {
+                    ok = false;
+                    diagnostics.add(Diagnostic.error("UY003", body.span(),
+                                    "配方 `" + id + "` 缺少必填字段 `" + field.name() + "`")
+                            .withHint("该类型必填字段: " + requiredNames(type)));
+                }
+            }
+        }
+
+        if (ok) {
+            ok = crossCheckShaped(id, json,
+                    patternEntry == null ? body.span() : patternEntry.value().span(), diagnostics);
+        }
+        return ok;
+    }
+
+    /** 形状配方：pattern 里出现的字符必须在 key 里定义（空格除外）。 */
+    private static boolean crossCheckShaped(String id, Map<String, Object> json,
+                                            com.uniyaml.core.SourceSpan anchor, List<Diagnostic> diagnostics) {
+        if (!"minecraft:crafting_shaped".equals(json.get("type"))) {
+            return true;
+        }
+        Object pattern = json.get("pattern");
+        Object key = json.get("key");
+        if (!(pattern instanceof List<?> rows) || !(key instanceof Map<?, ?> symbols)) {
+            return true;
+        }
+
+        Set<String> defined = symbols.keySet().stream().map(String::valueOf).collect(Collectors.toSet());
+        Set<String> missing = new LinkedHashSet<>();
+
+        for (Object row : rows) {
+            for (char symbol : String.valueOf(row).toCharArray()) {
+                if (symbol != ' ' && !defined.contains(String.valueOf(symbol))) {
+                    missing.add(String.valueOf(symbol));
+                }
+            }
+        }
+
+        if (missing.isEmpty()) {
+            return true;
+        }
+
+        diagnostics.add(Diagnostic.error("UY023", anchor,
+                        "配方 `" + id + "` 的 pattern 使用了未定义的符号: " + String.join(", ", missing))
+                .withHint("key 里已定义: " + String.join(", ", defined)));
+        return false;
+    }
+
+    private static Diagnostic unknownField(String id, RecipeType type, YamlEntry entry) {
+        StringBuilder hint = new StringBuilder("该类型可用字段: ")
+                .append(String.join(", ", type.fieldNames()));
+        Optional<String> suggestion = com.uniyaml.core.Suggestions.closest(entry.key(), type.fieldNames());
+        if (suggestion.isPresent()) {
+            hint.insert(0, "你是不是想写 `" + suggestion.get() + "`？\n");
+        }
+        return Diagnostic.error("UY002", entry.keySpan(),
+                "配方 `" + id + "` 的类型没有字段 `" + entry.key() + "`").withHint(hint.toString());
+    }
+
+    private static String requiredNames(RecipeType type) {
+        return type.fields().stream()
+                .filter(RecipeField::required)
+                .map(RecipeField::name)
+                .collect(Collectors.joining(", "));
+    }
+
+    // ---------------------------------------------------------------- 类型转换
+
+    private record Conversion(boolean ok, Object value) {
+
+        static Conversion of(Object value) {
+            return new Conversion(true, value);
+        }
+
+        static Conversion invalid() {
+            return new Conversion(false, null);
+        }
+    }
+
+    private static Conversion convert(RecipeField spec, YamlNode node, String context,
+                                      List<Diagnostic> diagnostics) {
+        return switch (spec.kind()) {
+            case STRING -> {
+                if (node instanceof YamlScalar scalar && scalar.value() instanceof String text) {
+                    yield Conversion.of(text);
+                }
+                yield fail(typeMismatch(spec.kind(), context, node, diagnostics));
+            }
+            case INT -> {
+                if (node instanceof YamlScalar scalar
+                        && (scalar.value() instanceof Integer || scalar.value() instanceof Long)) {
+                    yield Conversion.of(((Number) scalar.value()).intValue());
+                }
+                yield fail(typeMismatch(spec.kind(), context, node, diagnostics));
+            }
+            case FLOAT -> {
+                if (node instanceof YamlScalar scalar && scalar.value() instanceof Number number) {
+                    yield Conversion.of(number.doubleValue());
+                }
+                yield fail(typeMismatch(spec.kind(), context, node, diagnostics));
+            }
+            case BOOL -> {
+                if (node instanceof YamlScalar scalar && scalar.value() instanceof Boolean value) {
+                    yield Conversion.of(value);
+                }
+                yield fail(typeMismatch(spec.kind(), context, node, diagnostics));
+            }
+            case ENUM -> {
+                if (node instanceof YamlScalar scalar && scalar.value() instanceof String text) {
+                    if (spec.enumValues().contains(text)) {
+                        yield Conversion.of(text);
+                    }
+                    diagnostics.add(Diagnostic.error("UY006", node.span(),
+                                    context + "取值 `" + text + "` 不合法")
+                            .withHint("可选: " + String.join(", ", spec.enumValues())));
+                    yield Conversion.invalid();
+                }
+                yield fail(typeMismatch(spec.kind(), context, node, diagnostics));
+            }
+            case INGREDIENT -> ingredient(node, context, diagnostics);
+            case INGREDIENT_LIST -> ingredientList(node, context, diagnostics);
+            case ITEM_STACK -> itemStack(node, context, diagnostics);
+            case KEY_MAP -> keyMap(node, context, diagnostics);
+            case PATTERN -> pattern(node, context, diagnostics);
+        };
+    }
+
+    private static Conversion ingredient(YamlNode node, String context, List<Diagnostic> diagnostics) {
+        if (node instanceof YamlScalar scalar && scalar.value() instanceof String text) {
+            return Conversion.of(text.startsWith("#")
+                    ? Map.of("tag", text.substring(1))
+                    : Map.of("item", text));
+        }
+
+        if (node instanceof YamlSeq seq) {
+            List<Object> children = new ArrayList<>();
+            boolean ok = true;
+            for (YamlNode item : seq.items()) {
+                Conversion child = ingredient(item, context, diagnostics);
+                if (child.ok()) {
+                    children.add(child.value());
+                } else {
+                    ok = false;
+                }
+            }
+            return ok ? Conversion.of(List.copyOf(children)) : Conversion.invalid();
+        }
+
+        if (node instanceof YamlMap map) {
+            YamlEntry item = map.entry("item").orElse(null);
+            YamlEntry tag = map.entry("tag").orElse(null);
+
+            if (item != null && tag != null) {
+                diagnostics.add(Diagnostic.error("UY024", map.span(),
+                        context + "不能同时写 item 和 tag"));
+                return Conversion.invalid();
+            }
+            if (item != null) {
+                return stringValue(item, "item", context, diagnostics)
+                        .map(value -> Conversion.of(Map.of("item", value)))
+                        .orElseGet(Conversion::invalid);
+            }
+            if (tag != null) {
+                return stringValue(tag, "tag", context, diagnostics)
+                        .map(value -> Conversion.of(Map.of("tag", value)))
+                        .orElseGet(Conversion::invalid);
+            }
+            // 自定义原料是 dispatch 形式：必须带 type，否则视为写错
+            if (map.entry("type").isPresent()) {
+                return Conversion.of(toPlain(map));
+            }
+
+            diagnostics.add(Diagnostic.error("UY024", map.span(),
+                            context + "原料映射必须包含 `item` 或 `tag`，实际键: "
+                                    + map.entries().stream().map(YamlEntry::key).collect(Collectors.joining(", ")))
+                    .withHint("例如 {item: minecraft:stick}、{tag: minecraft:planks}；"
+                            + "自定义原料需要 type 字段"));
+            return Conversion.invalid();
+        }
+
+        diagnostics.add(Diagnostic.error("UY024", node.span(),
+                        context + "期望原料（字符串 / {item|tag} / 数组），实际是" + describe(node))
+                .withHint("例如 \"minecraft:stick\"、\"#minecraft:planks\" 或 {tag: minecraft:planks}"));
+        return Conversion.invalid();
+    }
+
+    private static Conversion ingredientList(YamlNode node, String context, List<Diagnostic> diagnostics) {
+        if (!(node instanceof YamlSeq seq)) {
+            return fail(typeMismatch(RecipeKind.INGREDIENT_LIST, context, node, diagnostics));
+        }
+        if (seq.items().isEmpty() || seq.items().size() > 9) {
+            diagnostics.add(Diagnostic.error("UY024", node.span(),
+                    context + "原料数量应为 1~9 个，实际 " + seq.items().size() + " 个"));
+            return Conversion.invalid();
+        }
+
+        List<Object> result = new ArrayList<>();
+        boolean ok = true;
+        for (YamlNode item : seq.items()) {
+            Conversion child = ingredient(item, context, diagnostics);
+            if (child.ok()) {
+                result.add(child.value());
+            } else {
+                ok = false;
+            }
+        }
+        return ok ? Conversion.of(List.copyOf(result)) : Conversion.invalid();
+    }
+
+    private static Conversion itemStack(YamlNode node, String context, List<Diagnostic> diagnostics) {
+        if (node instanceof YamlScalar scalar && scalar.value() instanceof String text) {
+            return Conversion.of(Map.of("id", text));
+        }
+
+        if (node instanceof YamlMap map) {
+            YamlEntry idEntry = map.entry("id").orElse(map.entry("item").orElse(null));
+            if (idEntry == null) {
+                diagnostics.add(Diagnostic.error("UY003", map.span(),
+                                context + "缺少 `id`（物品 id）")
+                        .withHint("也可以简写成字符串，例如 \"minecraft:stick\" 或 {item: stick, count: 2}"));
+                return Conversion.invalid();
+            }
+
+            Optional<String> id = stringValue(idEntry, "id", context, diagnostics);
+            if (id.isEmpty()) {
+                return Conversion.invalid();
+            }
+
+            Map<String, Object> stack = new LinkedHashMap<>();
+            stack.put("id", id.get());
+
+            boolean ok = true;
+            for (YamlEntry entry : map.entries()) {
+                switch (entry.key()) {
+                    case "id", "item" -> {
+                        // 已处理
+                    }
+                    case "count" -> {
+                        if (entry.value() instanceof YamlScalar scalar
+                                && (scalar.value() instanceof Integer || scalar.value() instanceof Long)) {
+                            int count = ((Number) scalar.value()).intValue();
+                            if (count < 1 || count > 99) {
+                                diagnostics.add(Diagnostic.error("UY024", entry.value().span(),
+                                        context + "count 应在 1~99 之间，实际 " + count));
+                                ok = false;
+                            } else if (count != 1) {
+                                stack.put("count", count);
+                            }
+                        } else {
+                            diagnostics.add(typeMismatch(RecipeKind.INT, context, entry.value(), diagnostics));
+                            ok = false;
+                        }
+                    }
+                    default -> stack.put(entry.key(), toPlain(entry.value()));
+                }
+            }
+            return ok ? Conversion.of(stack) : Conversion.invalid();
+        }
+
+        diagnostics.add(Diagnostic.error("UY024", node.span(),
+                        context + "期望物品（字符串或映射），实际是" + describe(node))
+                .withHint("例如 \"minecraft:stick\" 或 {item: minecraft:stick, count: 2}"));
+        return Conversion.invalid();
+    }
+
+    private static Conversion keyMap(YamlNode node, String context, List<Diagnostic> diagnostics) {
+        if (!(node instanceof YamlMap map)) {
+            return fail(typeMismatch(RecipeKind.KEY_MAP, context, node, diagnostics));
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        boolean ok = true;
+
+        for (YamlEntry entry : map.entries()) {
+            if (entry.key().length() != 1) {
+                diagnostics.add(Diagnostic.error("UY024", entry.keySpan(),
+                        context + "符号 `" + entry.key() + "` 必须是单个字符"));
+                ok = false;
+                continue;
+            }
+            Conversion ingredient = ingredient(entry.value(), context, diagnostics);
+            if (ingredient.ok()) {
+                result.put(entry.key(), ingredient.value());
+            } else {
+                ok = false;
+            }
+        }
+        return ok ? Conversion.of(result) : Conversion.invalid();
+    }
+
+    private static Conversion pattern(YamlNode node, String context, List<Diagnostic> diagnostics) {
+        if (!(node instanceof YamlSeq seq)) {
+            return fail(typeMismatch(RecipeKind.PATTERN, context, node, diagnostics));
+        }
+
+        List<String> rows = new ArrayList<>();
+        boolean ok = true;
+
+        for (YamlNode item : seq.items()) {
+            if (!(item instanceof YamlScalar scalar) || !(scalar.value() instanceof String row)) {
+                diagnostics.add(typeMismatch(RecipeKind.STRING, context + "的每一行", item, diagnostics));
+                ok = false;
+                continue;
+            }
+            if (row.isEmpty() || row.length() > 3) {
+                diagnostics.add(Diagnostic.error("UY023", item.span(),
+                        context + "每行长度应为 1~3，实际 " + row.length()));
+                ok = false;
+                continue;
+            }
+            rows.add(row);
+        }
+
+        if (rows.size() < 1 || rows.size() > 3) {
+            diagnostics.add(Diagnostic.error("UY023", node.span(),
+                    context + "行数应为 1~3，实际 " + rows.size()));
+            ok = false;
+        }
+
+        int width = rows.isEmpty() ? 0 : rows.get(0).length();
+        for (String row : rows) {
+            if (row.length() != width) {
+                diagnostics.add(Diagnostic.error("UY023", node.span(),
+                        context + "每行长度必须一致，出现 " + width + " 和 " + row.length()));
+                ok = false;
+                break;
+            }
+        }
+
+        return ok ? Conversion.of(List.copyOf(rows)) : Conversion.invalid();
+    }
+
+    // ---------------------------------------------------------------- 工具
+
+    private static Optional<String> stringValue(YamlEntry entry, String field, String context,
+                                                List<Diagnostic> diagnostics) {
+        if (entry.value() instanceof YamlScalar scalar && scalar.value() instanceof String text) {
+            return Optional.of(text);
+        }
+        diagnostics.add(Diagnostic.error("UY004", entry.value().span(),
+                context + "的 `" + field + "` 期望字符串，实际是" + describe(entry.value())));
+        return Optional.empty();
+    }
+
+    private static Conversion fail(Diagnostic ignored) {
+        return Conversion.invalid();
+    }
+
+    private static Diagnostic typeMismatch(RecipeKind expected, String context, YamlNode node,
+                                           List<Diagnostic> diagnostics) {
+        Diagnostic diagnostic = Diagnostic.error("UY004", node.span(),
+                context + "期望" + expected.label() + "，实际是" + describe(node));
+        diagnostics.add(diagnostic);
+        return diagnostic;
+    }
+
+    private static Object toPlain(YamlNode node) {
+        return switch (node) {
+            case YamlScalar scalar -> scalar.value();
+            case YamlSeq seq -> seq.items().stream().map(RecipeValidator::toPlain).toList();
+            case YamlMap map -> {
+                Map<String, Object> result = new LinkedHashMap<>();
+                for (YamlEntry entry : map.entries()) {
+                    result.put(entry.key(), toPlain(entry.value()));
+                }
+                yield result;
+            }
+        };
+    }
+
+    static String resourcePath(String id) {
+        int colon = id.indexOf(':');
+        return "data/" + id.substring(0, colon) + "/recipe/" + id.substring(colon + 1) + ".json";
+    }
+
+    private static String describe(YamlNode node) {
+        return switch (node) {
+            case YamlScalar scalar -> switch (scalar.value()) {
+                case null -> "空值";
+                case String text -> "字符串 `" + text + "`";
+                case Integer number -> "整数 " + number;
+                case Long number -> "整数 " + number;
+                case Double number -> "小数 " + number;
+                case Boolean value -> "布尔值 " + value;
+                default -> scalar.value().getClass().getSimpleName();
+            };
+            case YamlSeq seq -> "列表（" + seq.items().size() + " 项）";
+            case YamlMap map -> "映射（" + map.entries().size() + " 个键）";
+        };
+    }
+}

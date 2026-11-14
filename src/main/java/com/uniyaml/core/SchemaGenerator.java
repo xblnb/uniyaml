@@ -7,6 +7,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import com.uniyaml.core.recipe.RecipeSchemas;
+import com.uniyaml.core.recipe.RecipeType;
+
 /**
  * 从指令注册表生成 JSON Schema。
  *
@@ -39,7 +42,7 @@ public final class SchemaGenerator {
     }
 
     public static String toJson(DirectiveRegistry registry) {
-        return Json.write(schemaOf(registry));
+        return JsonWriter.write(schemaOf(registry));
     }
 
     private static Map<String, Object> directiveSchema(Directive directive) {
@@ -111,98 +114,21 @@ public final class SchemaGenerator {
                 schema.put("type", "object");
                 schema.put("additionalProperties", true);
             }
+            case RECIPES -> {
+                schema.put("type", "object");
+                schema.put("description", "键是配方 id，值是 type + 字段");
+
+                Map<String, Object> recipe = new LinkedHashMap<>();
+                recipe.put("type", "object");
+                recipe.put("additionalProperties", true);
+                recipe.put("x-recipe-types", RecipeSchemas.all().stream().map(RecipeType::id).toList());
+                schema.put("additionalProperties", recipe);
+            }
             case ANY -> {
                 // 空 schema：任意值
             }
         }
         return schema;
-    }
-
-    /** 极小的 JSON 序列化器，避免为了一个 schema 引入 Jackson。 */
-    static final class Json {
-
-        private Json() {
-        }
-
-        static String write(Object value) {
-            StringBuilder out = new StringBuilder();
-            write(value, out, 0);
-            return out.toString();
-        }
-
-        private static void write(Object value, StringBuilder out, int indent) {
-            if (value instanceof Map<?, ?> map) {
-                writeObject(map, out, indent);
-            } else if (value instanceof Collection<?> collection) {
-                writeArray(collection, out, indent);
-            } else if (value instanceof String text) {
-                out.append(quote(text));
-            } else if (value instanceof Number || value instanceof Boolean) {
-                out.append(value);
-            } else if (value == null) {
-                out.append("null");
-            } else {
-                out.append(quote(String.valueOf(value)));
-            }
-        }
-
-        private static void writeObject(Map<?, ?> map, StringBuilder out, int indent) {
-            if (map.isEmpty()) {
-                out.append("{}");
-                return;
-            }
-            out.append("{\n");
-            int index = 0;
-            for (Map.Entry<?, ?> entry : map.entrySet()) {
-                out.append("  ".repeat(indent + 1)).append(quote(String.valueOf(entry.getKey()))).append(": ");
-                write(entry.getValue(), out, indent + 1);
-                if (++index < map.size()) {
-                    out.append(',');
-                }
-                out.append('\n');
-            }
-            out.append("  ".repeat(indent)).append('}');
-        }
-
-        private static void writeArray(Collection<?> values, StringBuilder out, int indent) {
-            if (values.isEmpty()) {
-                out.append("[]");
-                return;
-            }
-            out.append("[\n");
-            int index = 0;
-            for (Object value : values) {
-                out.append("  ".repeat(indent + 1));
-                write(value, out, indent + 1);
-                if (++index < values.size()) {
-                    out.append(',');
-                }
-                out.append('\n');
-            }
-            out.append("  ".repeat(indent)).append(']');
-        }
-
-        static String quote(String text) {
-            StringBuilder out = new StringBuilder(text.length() + 2).append('"');
-            for (int i = 0; i < text.length(); i++) {
-                char c = text.charAt(i);
-                switch (c) {
-                    case '"' -> out.append("\\\"");
-                    case '\\' -> out.append("\\\\");
-                    case '\n' -> out.append("\\n");
-                    case '\r' -> out.append("\\r");
-                    case '\t' -> out.append("\\t");
-                    default -> {
-                        if (c < 0x20) {
-                            out.append(String.format("\\u%04x", (int) c));
-                        } else {
-                            out.append(c);
-                        }
-                    }
-                }
-            }
-            return out.append('"').toString();
-        }
     }
 
     /** 便于命令行打印的指令一览。 */

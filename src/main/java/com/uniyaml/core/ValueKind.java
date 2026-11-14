@@ -10,6 +10,8 @@ public enum ValueKind {
     ENUM("枚举"),
     LIST("列表"),
     MAP("映射"),
+    /** 配方映射：键是配方 id，值是配方体。由 {@link com.uniyaml.core.recipe.RecipeValidator} 专门处理。 */
+    RECIPES("配方映射"),
     ANY("任意值");
 
     private final String label;

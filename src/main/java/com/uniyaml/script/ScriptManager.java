@@ -56,6 +56,7 @@ public final class ScriptManager {
     private ScriptManager() {
         register(new com.uniyaml.script.handlers.LogHandler());
         register(new com.uniyaml.script.handlers.DebugHandler());
+        register(new com.uniyaml.script.handlers.RecipesHandler());
     }
 
     public void register(ScriptHandler handler) {
@@ -121,6 +122,8 @@ public final class ScriptManager {
                 return new ReloadResult(scripts.size(), lastDiagnostics, 0, 0, 0, 0);
             }
             cache.retainOnly(targets);
+            // 全量重载：旧产物全部作废，失败的脚本不该留下上次生成的资源
+            com.uniyaml.core.ScriptData.INSTANCE.clear();
         } else {
             Path resolved = dir.resolve(only).toAbsolutePath().normalize();
             if (!Files.isRegularFile(resolved)) {
@@ -159,6 +162,9 @@ public final class ScriptManager {
             }
 
             scripts.put(file, compiled);
+
+            // 该文件的指令如果被删掉了，之前生成的资源也要一并清掉
+            com.uniyaml.core.ScriptData.INSTANCE.clearSource(file);
 
             for (Instruction instruction : compiled.instructions()) {
                 ScriptHandler handler = handlers.get(instruction.directive());

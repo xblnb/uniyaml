@@ -33,6 +33,17 @@ public final class DirectiveRegistry {
                           level: warn
                         """));
 
+        registry.register(Directive.scalar("recipes", ValueKind.RECIPES,
+                "声明配方。键是配方 id（namespace:path），值是配方体：type + 该类型的字段。",
+                """
+                        recipes:
+                          uniyaml:ruby_block:
+                            type: minecraft:crafting_shaped
+                            pattern: ["RRR", "RRR", "RRR"]
+                            key: {R: uniyaml:ruby}
+                            result: {item: uniyaml:ruby_block}
+                        """));
+
         return registry;
     }
 

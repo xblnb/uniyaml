@@ -1,0 +1,28 @@
+# 配方示例：直接写数据包配方，但比 JSON 短、有校验
+recipes:
+  uniyaml:ruby_block:
+    type: minecraft:crafting_shaped
+    pattern:
+      - "RRR"
+      - "RRR"
+      - "RRR"
+    key:
+      R: uniyaml:ruby
+    result:
+      item: uniyaml:ruby_block
+    category: building
+
+  uniyaml:ruby_from_smelting:
+    type: minecraft:smelting
+    ingredient: uniyaml:ruby_ore
+    result: "uniyaml:ruby"
+    experience: 0.7
+    cookingtime: 200
+
+  uniyaml:sticks_from_planks:
+    type: minecraft:crafting_shapeless
+    ingredients:
+      - "#minecraft:planks"
+    result:
+      item: minecraft:stick
+      count: 4
