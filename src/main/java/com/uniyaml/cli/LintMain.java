@@ -44,6 +44,7 @@ public final class LintMain {
         boolean eventsCheck = false;
         boolean filtersCheck = false;
         boolean varsCheck = false;
+        boolean manifestCheck = false;
         boolean probeCheck = false;
         boolean contractsCheck = false;
         boolean conformanceCheck = false;
@@ -63,6 +64,7 @@ public final class LintMain {
                 case "--events" -> eventsCheck = true;
                 case "--filters" -> filtersCheck = true;
                 case "--vars" -> varsCheck = true;
+                case "--manifest" -> manifestCheck = true;
                 case "--probe" -> probeCheck = true;
                 case "--contracts" -> contractsCheck = true;
                 case "--conformance" -> conformanceCheck = true;
@@ -134,7 +136,8 @@ public final class LintMain {
         }
 
         if (targets.isEmpty()) {
-            boolean checkMode = cacheCheck || eventsCheck || filtersCheck || varsCheck || contentCheck;
+            boolean checkMode = cacheCheck || eventsCheck || filtersCheck || varsCheck || contentCheck
+                    || manifestCheck;
             targets.add(checkMode
                     ? Path.of("examples", "scripts").toString()
                     : Path.of("config", "uniyaml", "scripts").toString());
@@ -177,7 +180,7 @@ public final class LintMain {
                 continue;
             }
 
-            if ((emitDir != null || packDir != null || packCheck || filtersCheck)
+            if ((emitDir != null || packDir != null || packCheck || filtersCheck || manifestCheck)
                     && !compiled.hasErrors()) {
                 collected.addAll(compiled.instructions());
             }
@@ -212,11 +215,16 @@ public final class LintMain {
                 files.size(), files.size() - failedFiles, failedFiles, errors, warnings, elapsedMillis);
 
         int packFailures = 0;
-        if (emitDir != null || packDir != null || packCheck) {
+        if (emitDir != null || packDir != null || packCheck || manifestCheck) {
             java.util.Map<String, String> generated =
                     com.uniyaml.core.DatapackEmitter.emit(collected, emitDiagnostics);
             for (com.uniyaml.core.Diagnostic diagnostic : emitDiagnostics) {
                 out.println("warning[" + diagnostic.code() + "]: " + diagnostic.message());
+            }
+
+            if (manifestCheck) {
+                out.println(com.uniyaml.core.ContentManifest.of(generated, ""));
+                out.printf("清单包含 %d 个文件%n", generated.size());
             }
 
             if (emitDir != null) {

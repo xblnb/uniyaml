@@ -274,6 +274,7 @@ public final class ScriptManager {
                 + com.uniyaml.core.recipe.RecipeFilters.INSTANCE.signature();
         boolean contentChanged = !hash.equals(contentHash);
         contentHash = hash;
+        writeManifest(dir, generated);
         loaded = true;
 
         lastDiagnostics = List.copyOf(diagnostics);
@@ -289,6 +290,18 @@ public final class ScriptManager {
                 contentChanged);
     }
 
+    /** 写出内容清单：跨加载器一致性回归靠它逐字节比对。 */
+    private static void writeManifest(Path scriptsDir, Map<String, String> generated) {
+        try {
+            Path target = scriptsDir.getParent().resolve("manifest.json");
+            Files.createDirectories(target.getParent());
+            Files.writeString(target, com.uniyaml.core.ContentManifest.of(
+                    generated, com.uniyaml.core.recipe.RecipeFilters.INSTANCE.signature()),
+                    StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            LOGGER.warn("UniYAML: 写出内容清单失败", e);
+        }
+    }
     /** 物品/方块只能在启动期注册，重载后如果 id 集合变了，提示需要重启。 */
     private static void warnOnContentDrift(List<Instruction> instructions, Path dir, List<Diagnostic> diagnostics) {
         Set<String> items = new LinkedHashSet<>();

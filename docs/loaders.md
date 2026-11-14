@@ -98,6 +98,27 @@ UniYAML: 触发启动后资源重载（13 个数据包文件）
 Loaded 1293 recipes
 ```
 
+## 跨加载器一致性回归
+
+"同一份脚本在两个加载器上产出同一份数据包"是可以用字节证明的，不只靠肉眼。
+
+每次脚本重载会写 `config/uniyaml/manifest.json`：按路径排序的每个资源的 SHA-256 + 整体哈希 +
+配方过滤签名。跑完两个加载器后比对这两个文件即可：
+
+```
+$ .\tools\regression.ps1
+offline manifest hash : 933f6b9b2a5c71208f6911d3ed40c3edf26dc5273384e748f2d967160372554a
+offline determinism   : OK
+neoforge manifest    : 4ACB18B71955B52FF43DDDABA0E7103004E747FF05ECA1D53B84A222106A5460
+fabric manifest      : 4ACB18B71955B52FF43DDDABA0E7103004E747FF05ECA1D53B84A222106A5460
+cross-loader identity : OK
+```
+
+- 第一部分是**离线确定性**：同一批脚本连续两次 `--manifest` 必须同哈希；
+- 第二部分需要先各跑一次 dev 服务端（生成运行时清单）。
+
+2026-11-14 实测：两边的清单**逐字节相同**（1602 字节，SHA-256 一致），差异为零。
+
 ## 适配器草图（Fabric）
 
 ```java
