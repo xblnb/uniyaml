@@ -1,0 +1,100 @@
+plugins {
+    id 'java-library'
+    id 'idea'
+    id 'maven-publish'
+    // ModDevGradle 2.x：NeoForge 1.21.1 推荐的现代构建插件（免手动依赖 userdev 坐标）
+    id 'net.neoforged.moddev' version '2.0.147'
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = mod_id
+}
+
+// 1.20.5 起 Mojang 直接向玩家分发 Java 21，模组也应锁定 21
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+neoForge {
+    version = project.neo_version
+
+    // 可选：Parchment 映射，让 Minecraft 方法参数名可读（首次使用需联网下载）
+    // parchment {
+    //     mappingsVersion = project.parchment_mappings_version
+    //     minecraftVersion = project.minecraft_version
+    // }
+
+    runs {
+        // 客户端：./gradlew runClient
+        client {
+            client()
+        }
+        // 服务端：./gradlew runServer
+        server {
+            server()
+            programArguments.addAll '--nogui'
+        }
+        // 数据生成：./gradlew runData
+        data {
+            data()
+            programArguments.addAll '--mod', project.mod_id, '--all',
+                    '--output', file('src/generated/resources/').getAbsolutePath(),
+                    '--existing', file('src/main/resources/').getAbsolutePath()
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+// 数据生成器的产物也当作资源打进 jar
+sourceSets.main.resources { srcDir 'src/generated/resources' }
+
+dependencies {
+    // 之后在这里添加依赖，例如：
+    // compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:..."
+    // localRuntime "mezz.jei:jei-${minecraft_version}-neoforge:..."
+}
+
+// 把 gradle.properties 里的属性展开进 neoforge.mods.toml
+tasks.withType(ProcessResources).configureEach {
+    var replaceProperties = [
+            minecraft_version      : minecraft_version,
+            minecraft_version_range: minecraft_version_range,
+            neo_version            : neo_version,
+            neo_version_range      : neo_version_range,
+            loader_version_range   : loader_version_range,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_license            : mod_license,
+            mod_version            : mod_version,
+            mod_authors            : mod_authors,
+            mod_description        : mod_description
+    ]
+    inputs.properties replaceProperties
+
+    filesMatching(['META-INF/neoforge.mods.toml']) {
+        expand replaceProperties
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+publishing {
+    publications {
+        register('mavenJava', MavenPublication) {
+            from components.java
+        }
+    }
+    repositories {
+        maven {
+            url "file://${project.projectDir}/repo"
+        }
+    }
+}

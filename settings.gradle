@@ -1,0 +1,20 @@
+pluginManagement {
+    repositories {
+        // 官方插件门户：ModDevGradle 的 marker 与实现 jar 都在这里（无需访问被墙的 maven.neoforged.net）
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
+dependencyResolutionManagement {
+    repositories {
+        // 国内镜像：代理 maven.neoforged.net/releases（NeoForge userdev / universal / sources 等）
+        maven {
+            name = 'BMCLAPI-NeoForged-Mirror'
+            url = 'https://bmclapi2.bangbang93.com/maven'
+        }
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'uniyaml'
