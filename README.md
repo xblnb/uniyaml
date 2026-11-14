@@ -16,6 +16,7 @@
 | 物品/方块真实注册（启动期编译 + DeferredRegister） | ✅ **真实编译通过，注册内容离线可查** |
 | 热加载（`/reload` + 立即生效 + 内容哈希防假热载） | ✅ **真实编译通过，哈希不变量自检 9/9** |
 | 事件层（`on:` + 条件表达式 + 动作 + dry-run） | ✅ **编译期三层校验，`--events` 可演练** |
+| 契约探测（oracle 驱动，A/B/C 分级） | ✅ **模拟 oracle 23/23，真实 codec 适配器已编译** |
 | 增量编译 / 单文件重载 / 耗时回显 | ✅ **已实测（CLI 自检）** |
 | MC 侧接入（ScriptManager / 命令 / 事件 / 资源包） | ✅ **真实编译通过**（javac + NFRT 缓存的合并 jar） |
 | `./gradlew build` 完整构建 | ⚠️ 仍缺 `neoform-runtime` jar，见「网络说明」 |
@@ -338,6 +339,50 @@ on:
 
 动作支持两种写法：字段映射 `give: {item: ..., count: 3}`，以及单字段简写 `message: "hi"`；无参动作可以裸写 `- cancel`。
 
+### 14. 契约探测：把"猜 schema"换成"问 codec"
+
+样本推断的实测数字很说明问题：1290 个原版配方、9 个可比类型里，**字段集合 precision/recall 1.000，但必填性只有 0.659**——而且错误方向全是"把可选判成必填"。这种数字不能拿来报错。
+
+所以不推断，改探测。Minecraft 的 codec 就是权威规范：
+
+| 探测器发出的文档 | codec 的反馈 | 得到的结论 |
+| --- | --- | --- |
+| `{}` | `Missing required field: pattern` | 一个精确的必填字段 |
+| 补上 pattern | 下一个 missing | 继续 |
+| 构造到通过 | 接受 | 必填集合完整且精确 |
+| 加一个候选字段 | `Unknown field: foo` | 该字段不存在 |
+| 候选字段被接受 | 通过或换了个错误 | 字段存在（可选） |
+
+算法在 `RecipeProbe`：**构造必填字段 → 候选名发现可选字段 → 值类型试错**。因为判定者是解析器本身，结果在定义上就是正确的。
+
+自检（用按真实 codec 规则实现的模拟 oracle）：
+
+```
+类型 23；字段 precision=1.000 recall=1.000；必填集合一致 23/23
+```
+
+真实适配器 `RecipeCodecOracle` 用 `Recipe.CONDITIONAL_CODEC` + `RegistryOps` 做同样的判定，服务端用 `/uniyaml probe <类型>` 直接跑：
+
+```
+/uniyaml probe create:crushing
+探测 create:crushing（37ms）：5 个字段
+  ingredients  数组  必填
+  processing_time  数字  可选
+  ...
+```
+
+**风险被收口在一处**：算法与真实 codec 之间只隔着一个 `OracleMessage`（把报错文本解析成"缺哪个字段/哪个字段非法"）。如果某个版本的 DFU 改了措辞，探测会安全放弃并留下 note，而不是给出错误契约。`/uniyaml probe` 会把原始错误一并显示，方便校准这个匹配规则。
+
+### 分级承诺：低置信度不拦人
+
+| 级别 | 来源 | 行为 |
+| --- | --- | --- |
+| A 强校验 | oracle 探测 / 手写基线 | 报错 |
+| B 弱校验 | 静态提取、样本推断 | 只警告 |
+| C 透传 | 探测不到 | 不校验，原样写入 |
+
+生产可用的含义不是"什么都知道"，而是**"说出来的必须对"**：A 级只来自 oracle，假报错概率按构造为零；66% 的必填性推断永远待在 B 级。
+
 ## 环境
 
 | 项 | 版本 |
@@ -365,6 +410,7 @@ on:
 .\tools\lint.ps1 --pack-check examples\scripts            # 包索引自检
 .\tools\lint.ps1 --content examples\scripts               # 打印启动期会注册的物品/方块
 .\tools\lint.ps1 --events examples\scripts                # 事件绑定 dry-run（样例值求值）
+.\tools\lint.ps1 --probe                                  # 契约探测自检（模拟 oracle）
 .\tools\typecheck.ps1      # 对真实 MC/NeoForge 类做编译检查（不用 Gradle）
 ```
 

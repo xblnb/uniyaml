@@ -42,6 +42,7 @@ public final class LintMain {
         boolean packCheck = false;
         boolean contentCheck = false;
         boolean eventsCheck = false;
+        boolean probeCheck = false;
         Path emitDir = null;
         Path packDir = null;
 
@@ -53,6 +54,7 @@ public final class LintMain {
                 case "--pack-check" -> packCheck = true;
                 case "--content" -> contentCheck = true;
                 case "--events" -> eventsCheck = true;
+                case "--probe" -> probeCheck = true;
                 case "--emit" -> {
                     if (i + 1 >= args.length) {
                         System.err.println("--emit 需要一个输出目录参数");
@@ -79,6 +81,12 @@ public final class LintMain {
 
         if (schemaOnly) {
             out.println(SchemaGenerator.toJson(registry));
+            return;
+        }
+
+        // 不依赖脚本文件的自检
+        if (probeCheck) {
+            runProbeCheck(out);
             return;
         }
 
@@ -286,9 +294,132 @@ public final class LintMain {
         return condition ? 0 : 1;
     }
 
+    /**
+     * 契约探测自检：用"模拟 oracle"（按原版 codec 的规则判定）跑一遍探测算法，
+     * 再与手写基线对比。只要算法正确，探测结果应当与真实定义完全一致。
+     */
+    private static void runProbeCheck(PrintStream out) {
+        java.util.Set<String> candidates = new java.util.TreeSet<>();
+        com.uniyaml.core.recipe.RecipeSchemas.all().forEach(type -> candidates.addAll(type.fieldNames()));
+        candidates.add("bogus_field");
+
+        com.uniyaml.core.contract.RecipeProbe probe =
+                new com.uniyaml.core.contract.RecipeProbe(new SimulatedOracle());
+
+        int fieldTp = 0;
+        int fieldFp = 0;
+        int fieldFn = 0;
+        int requiredMatches = 0;
+        int types = 0;
+
+        out.println("\n== 契约探测自检（模拟 oracle） ==");
+        out.printf("%-34s %8s %8s%n", "type", "字段", "必填");
+
+        for (com.uniyaml.core.recipe.RecipeType type : com.uniyaml.core.recipe.RecipeSchemas.all()) {
+            com.uniyaml.core.contract.ProbedContract probed = probe.probe(type.id(), candidates);
+            types++;
+
+            java.util.Set<String> truthFields = new java.util.LinkedHashSet<>(type.fieldNames());
+            java.util.Set<String> foundFields = probed.fields().stream()
+                    .map(com.uniyaml.core.contract.ProbedContract.Field::name)
+                    .collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new));
+
+            java.util.Set<String> truthRequired = type.fields().stream()
+                    .filter(com.uniyaml.core.recipe.RecipeField::required)
+                    .map(com.uniyaml.core.recipe.RecipeField::name)
+                    .collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new));
+            java.util.Set<String> foundRequired = new java.util.LinkedHashSet<>(probed.requiredNames());
+
+            int tp = 0;
+            for (String name : foundFields) {
+                if (truthFields.contains(name)) {
+                    tp++;
+                }
+            }
+            fieldTp += tp;
+            fieldFp += foundFields.size() - tp;
+            fieldFn += truthFields.size() - tp;
+
+            boolean requiredOk = truthRequired.equals(foundRequired);
+            if (requiredOk) {
+                requiredMatches++;
+            }
+
+            out.printf("%-34s %5d/%-3d %5s%n",
+                    type.id().replace("minecraft:", ""),
+                    foundFields.size(), truthFields.size(),
+                    requiredOk ? "✓" : "✗ " + foundRequired + " vs " + truthRequired);
+        }
+
+        double precision = fieldTp + fieldFp == 0 ? 1.0 : (double) fieldTp / (fieldTp + fieldFp);
+        double recall = fieldTp + fieldFn == 0 ? 1.0 : (double) fieldTp / (fieldTp + fieldFn);
+
+        out.printf("%n类型 %d；字段 precision=%.3f recall=%.3f；必填集合一致 %d/%d%n",
+                types, precision, recall, requiredMatches, types);
+
+        if (fieldFp > 0 || fieldFn > 0 || requiredMatches < types) {
+            out.println("探测结果与基线不一致");
+            System.exit(1);
+        }
+    }
+
+    /** 模拟 Minecraft 的 codec 判定：按原版配方定义检查未知字段、必填与类型。 */
+    private static final class SimulatedOracle implements com.uniyaml.core.contract.Oracle {
+
+        @Override
+        public Result probe(String typeId, java.util.Map<String, Object> document) {
+            com.uniyaml.core.recipe.RecipeType type = com.uniyaml.core.recipe.RecipeSchemas.get(typeId);
+            if (!type.known()) {
+                return Result.fail("Unknown field: " + typeId);
+            }
+
+            for (java.util.Map.Entry<String, Object> entry : document.entrySet()) {
+                if (entry.getKey().equals("type")) {
+                    continue;
+                }
+                com.uniyaml.core.recipe.RecipeField spec = type.fields().stream()
+                        .filter(field -> field.name().equals(entry.getKey()))
+                        .findFirst()
+                        .orElse(null);
+
+                if (spec == null) {
+                    return Result.fail("Unknown field: " + entry.getKey());
+                }
+                if (!matches(spec.kind(), entry.getValue())) {
+                    return Result.fail("Expected " + spec.kind() + " but got " + shapeOf(entry.getValue()));
+                }
+            }
+
+            for (com.uniyaml.core.recipe.RecipeField field : type.fields()) {
+                if (field.required() && !document.containsKey(field.name())) {
+                    return Result.fail("Missing required field: " + field.name());
+                }
+            }
+
+            return Result.ok();
+        }
+
+        private static boolean matches(com.uniyaml.core.recipe.RecipeKind kind, Object value) {
+            return switch (kind) {
+                case STRING, ENUM -> value instanceof String;
+                case INT -> value instanceof Integer || value instanceof Long;
+                case FLOAT -> value instanceof Number;
+                case BOOL -> value instanceof Boolean;
+                case INGREDIENT -> value instanceof String || value instanceof java.util.Map
+                        || value instanceof java.util.List;
+                case INGREDIENT_LIST, PATTERN -> value instanceof java.util.List;
+                case ITEM_STACK -> value instanceof String || value instanceof java.util.Map;
+                case KEY_MAP -> value instanceof java.util.Map;
+            };
+        }
+
+        private static String shapeOf(Object value) {
+            return com.uniyaml.core.contract.JsonShape.of(value).label();
+        }
+    }
+
     /** 打印启动期会注册的内容，验证"注册"这条路径（不启动游戏）。 */
-    private static void runContentCheck(List<String> targets, PrintStream out) {
-        int errors = 0;
+    private static void runContentCheck(List<String> targets, PrintStream out) {        int errors = 0;
         for (String target : targets) {
             com.uniyaml.core.content.ContentBootstrap.Content content =
                     com.uniyaml.core.content.ContentBootstrap.load(Path.of(target));

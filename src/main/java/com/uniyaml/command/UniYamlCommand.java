@@ -35,6 +35,9 @@ public final class UniYamlCommand {
                 .then(Commands.literal("status").executes(UniYamlCommand::status))
                 .then(Commands.literal("recipes").executes(UniYamlCommand::recipes))
                 .then(Commands.literal("events").executes(UniYamlCommand::events))
+                .then(Commands.literal("probe")
+                        .then(Commands.argument("type", StringArgumentType.greedyString())
+                                .executes(UniYamlCommand::probe)))
                 .then(Commands.literal("errors").executes(UniYamlCommand::errors));
 
         // 指令名作为字面量子命令注册：顺手获得 tab 补全，且不用引入参数类型
@@ -134,6 +137,36 @@ public final class UniYamlCommand {
                         "  " + eventId + "  ← " + binding.span().shortLocation()
                                 + "（" + binding.conditions().size() + " 条件 / "
                                 + binding.actions().size() + " 动作）"), false)));
+        return 1;
+    }
+
+    private static int probe(CommandContext<CommandSourceStack> context) {
+        String typeId = StringArgumentType.getString(context, "type");
+        var server = context.getSource().getServer();
+
+        com.uniyaml.core.contract.RecipeProbe probe = new com.uniyaml.core.contract.RecipeProbe(
+                new com.uniyaml.probe.RecipeCodecOracle(server.registryAccess()));
+
+        // 候选名现阶段来自原版基线；接入字节码提取后会扩大到 mod 自己的字段名
+        java.util.Set<String> candidates = new java.util.TreeSet<>();
+        com.uniyaml.core.recipe.RecipeSchemas.all().forEach(type -> candidates.addAll(type.fieldNames()));
+        candidates.add("bogus_field");
+
+        long start = System.nanoTime();
+        com.uniyaml.core.contract.ProbedContract contract = probe.probe(typeId, candidates);
+        long millis = (System.nanoTime() - start) / 1_000_000;
+
+        context.getSource().sendSuccess(() -> Component.literal(
+                "探测 " + typeId + "（" + millis + "ms）：" + contract.fields().size() + " 个字段"), false);
+
+        for (com.uniyaml.core.contract.ProbedContract.Field field : contract.fields()) {
+            context.getSource().sendSuccess(() -> Component.literal(
+                    "  " + field.name() + "  " + field.shape().label()
+                            + (field.required() ? "  必填" : "  可选")), false);
+        }
+        for (String note : contract.notes()) {
+            context.getSource().sendFailure(Component.literal("  注意: " + note));
+        }
         return 1;
     }
 
