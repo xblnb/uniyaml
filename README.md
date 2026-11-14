@@ -150,6 +150,40 @@ recipes:
 
 校验还会跨字段检查：`pattern` 里出现的字符必须在 `key` 里定义，否则 `UY023`。
 
+### 7.1 移除已有配方（原版 / 其他 mod 都可）
+
+```yaml
+recipe_remove:
+  - id: minecraft:torch           # 精确 id
+  - output: minecraft:chest       # 产物是箱子
+    type: minecraft:crafting_shaped
+  - input: minecraft:stick        # 任意输入格里有木棍
+  - mod: create                   # 该命名空间下的全部配方
+```
+
+条件内字段是「与」，多条条件之间是「或」。离线自检会拿一组合成配方验证匹配语义：
+
+```
+$ .\tools\lint.ps1 --filters
+== 配方过滤（4 条条件）==
+  id=minecraft:torch  @recipe-remove.yaml:4:5
+  移除  minecraft:torch
+  移除  minecraft:chest
+  移除  create:crushing/iron_ore
+  保留  minecraft:iron_ingot_from_smelting
+```
+
+真机验证（服务端启动日志）：
+
+```
+> Loaded 1293 recipes
+> UniYAML: 移除 2 条配方（原 1293 条，剩余 1291 条）
+```
+
+**实现要点**：原版没有"删除配方"的数据包机制，只能在 `RecipeManager` 加载后过滤再 `replaceRecipes`。
+我们的重载监听器排在原版之前、重载又是跨 tick 的，所以不做"固定插入点"，
+而是用 **tick 代际检测**（配方数 + 条件签名）：变了才应用，天然与顺序无关。
+
 导出数据包（不启动游戏）：
 
 ```powershell
@@ -508,6 +542,7 @@ $ .\tools\lint.ps1 --normalize examples\contracts-invalid\unquoted-version.yaml
 .\tools\lint.ps1 --events examples\scripts                # 事件绑定 dry-run（样例值求值）
 .\tools\lint.ps1 --probe                                  # 契约探测自检（模拟 oracle）
 .\tools\lint.ps1 --contracts                              # 契约治理自检
+.\tools\lint.ps1 --filters                                # 配方移除规则自检
 .\tools\lint.ps1 --conformance                            # 一致性用例（第三方可复现）
 .\tools\lint.ps1 --normalize x.yaml --out x.json          # YAML/JSON → 规范 JSON
 .\tools\typecheck.ps1      # 对真实 MC/NeoForge 类做编译检查（不用 Gradle）

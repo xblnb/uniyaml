@@ -254,8 +254,24 @@ public final class ScriptManager {
         com.uniyaml.core.ScriptData.INSTANCE.clearGenerated();
         generated.forEach(com.uniyaml.core.ScriptData.INSTANCE::putGenerated);
 
+        // 配方移除条件：不进数据包，交给 RecipeRemover 在 RecipeManager 加载后执行
+        java.util.List<com.uniyaml.core.recipe.RecipeFilter> filters = new java.util.ArrayList<>();
+        for (com.uniyaml.core.Instruction instruction : allInstructions) {
+            if ("recipe_remove".equals(instruction.directive())
+                    && instruction.value() instanceof java.util.List<?> list) {
+                for (Object item : list) {
+                    if (item instanceof com.uniyaml.core.recipe.RecipeFilter filter) {
+                        filters.add(filter);
+                    }
+                }
+            }
+        }
+        String previousFilterSignature = com.uniyaml.core.recipe.RecipeFilters.INSTANCE.signature();
+        com.uniyaml.core.recipe.RecipeFilters.INSTANCE.set(filters);
+
         // 内容哈希：判断这次重载是否真的改了游戏数据（决定要不要再触发一次资源重载）
-        String hash = com.uniyaml.core.ContentHash.of(generated);
+        String hash = com.uniyaml.core.ContentHash.of(generated) + "|"
+                + com.uniyaml.core.recipe.RecipeFilters.INSTANCE.signature();
         boolean contentChanged = !hash.equals(contentHash);
         contentHash = hash;
         loaded = true;

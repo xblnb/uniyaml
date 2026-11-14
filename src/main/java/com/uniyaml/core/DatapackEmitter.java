@@ -19,7 +19,8 @@ import com.uniyaml.core.content.ItemDef;
 public final class DatapackEmitter {
 
     /** 这些指令产出数据包内容，不交给运行时 handler 执行。 */
-    public static final Set<String> DATA_DIRECTIVES = Set.of("recipes", "datapack", "items", "blocks");
+    public static final Set<String> DATA_DIRECTIVES =
+            Set.of("recipes", "datapack", "items", "blocks", "recipe_remove");
 
     private DatapackEmitter() {
     }

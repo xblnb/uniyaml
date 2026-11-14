@@ -44,6 +44,17 @@ public final class DirectiveRegistry {
                             result: {item: uniyaml:ruby_block}
                         """));
 
+        registry.register(Directive.scalar("recipe_remove", ValueKind.RECIPE_FILTERS,
+                "移除已有配方（原版或其他 mod 的）。每条条件内字段是「与」，条件之间是「或」。",
+                """
+                        recipe_remove:
+                          - id: minecraft:torch
+                          - output: minecraft:chest
+                            type: minecraft:crafting_shaped
+                          - input: minecraft:stick
+                          - mod: create
+                        """));
+
         registry.register(Directive.scalar("items", ValueKind.ITEMS,
                 "声明物品：生成物品模型、语言文件、物品标签。键是物品 id。",
                 """

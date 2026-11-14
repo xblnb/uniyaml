@@ -20,6 +20,8 @@ public enum ValueKind {
     BLOCKS("方块映射"),
     /** 事件绑定：event + when + do，由 {@link com.uniyaml.core.event.EventCompiler} 处理。 */
     EVENT("事件绑定"),
+    /** 配方移除过滤：列表形式，解析见 {@link com.uniyaml.core.recipe.RecipeFilterParser}。 */
+    RECIPE_FILTERS("配方过滤列表"),
     ANY("任意值");
 
     private final String label;

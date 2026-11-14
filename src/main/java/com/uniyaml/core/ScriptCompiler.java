@@ -186,6 +186,9 @@ public final class ScriptCompiler {
                 }
                 yield new Validated(true, com.uniyaml.core.event.EventCompiler.compileAll(node, diagnostics));
             }
+            case RECIPE_FILTERS -> node instanceof YamlSeq seq
+                    ? new Validated(true, com.uniyaml.core.recipe.RecipeFilterParser.parse(seq, diagnostics))
+                    : fail(typeMismatch(ValueKind.RECIPE_FILTERS, context, node, diagnostics));
             case ANY -> new Validated(true, toPlain(node));
         };
     }

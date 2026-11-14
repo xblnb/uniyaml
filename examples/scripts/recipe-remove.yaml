@@ -1,0 +1,8 @@
+# 移除已有配方：原版、其他 mod、以及本脚本自己生成的都适用。
+# 条件内字段是「与」，多条条件之间是「或」。
+recipe_remove:
+  - id: minecraft:torch           # 精确 id
+  - output: minecraft:chest       # 产物是箱子且类型是工作台合成
+    type: minecraft:crafting_shaped
+  - input: minecraft:stick        # 任意输入格里有木棍
+  - mod: create                   # 该命名空间下的全部配方

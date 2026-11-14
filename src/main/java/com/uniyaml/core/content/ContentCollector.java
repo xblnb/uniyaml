@@ -69,6 +69,14 @@ public final class ContentCollector {
             List<String> tags = fields.stringList("tags");
             fields.checkUnknown();
 
+            if (texture == null && model == null) {
+                diagnostics.add(Diagnostic.warning("UY030", entry.value().span(),
+                                "物品 `" + entry.key() + "` 未指定 `texture`，将引用 `"
+                                        + namespaceOf(entry.key()) + ":item/" + pathOf(entry.key()) + "`")
+                        .withHint("贴图由资源包提供：assets/" + namespaceOf(entry.key()) + "/textures/item/"
+                                + pathOf(entry.key()) + ".png；也可写 `texture: minecraft:item/xxx` 复用原版贴图"));
+            }
+
             if (!modelRequired(fields, entry.key(), model, texture)) {
                 continue;
             }
@@ -108,6 +116,14 @@ public final class ContentCollector {
             List<String> itemTags = fields.stringList("item_tags");
             fields.checkUnknown();
 
+            if (texture == null && model == null) {
+                diagnostics.add(Diagnostic.warning("UY030", entry.value().span(),
+                                "方块 `" + entry.key() + "` 未指定 `texture`，将引用 `"
+                                        + namespaceOf(entry.key()) + ":block/" + pathOf(entry.key()) + "`")
+                        .withHint("贴图由资源包提供：assets/" + namespaceOf(entry.key()) + "/textures/block/"
+                                + pathOf(entry.key()) + ".png；也可写 `texture: minecraft:block/xxx` 复用原版贴图"));
+            }
+
             if (!modelRequired(fields, entry.key(), model, texture)) {
                 continue;
             }
@@ -122,16 +138,26 @@ public final class ContentCollector {
         return blocks;
     }
 
+    /**
+     * 模型来源校验：{@code model} 与 {@code texture} 互斥。
+     *
+     * <p>{@code texture} 可以省略——此时默认引用 {@code ns:item|block/<path>}，
+     * 由资源包提供贴图；我们已经发了 UY030 警告说明该放哪。</p>
+     */
     private static boolean modelRequired(Fields fields, String id, String model, String texture) {
         if (model != null && texture != null) {
             fields.fail("model 和 texture 只能二选一");
             return false;
         }
-        if (model == null && texture == null) {
-            fields.fail("需要 `texture`（自动生成模型）或 `model`（直接指定父模型）");
-            return false;
-        }
         return true;
+    }
+
+    private static String namespaceOf(String id) {
+        return id.substring(0, id.indexOf(':'));
+    }
+
+    private static String pathOf(String id) {
+        return id.substring(id.indexOf(':') + 1);
     }
 
     // ---------------------------------------------------------------- 生成
@@ -198,7 +224,8 @@ public final class ContentCollector {
         }
         model.put("parent", "minecraft:item/generated");
         Map<String, Object> textures = new LinkedHashMap<>();
-        textures.put("layer0", item.texture());
+        textures.put("layer0", item.texture() != null ? item.texture()
+                : item.namespace() + ":item/" + item.path());
         model.put("textures", textures);
         return model;
     }
@@ -211,7 +238,8 @@ public final class ContentCollector {
         }
         model.put("parent", "minecraft:block/" + block.modelType());
         Map<String, Object> textures = new LinkedHashMap<>();
-        textures.put("all", block.texture());
+        textures.put("all", block.texture() != null ? block.texture()
+                : block.namespace() + ":block/" + block.path());
         model.put("textures", textures);
         return model;
     }

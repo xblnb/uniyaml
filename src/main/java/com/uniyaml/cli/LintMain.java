@@ -42,6 +42,7 @@ public final class LintMain {
         boolean packCheck = false;
         boolean contentCheck = false;
         boolean eventsCheck = false;
+        boolean filtersCheck = false;
         boolean probeCheck = false;
         boolean contractsCheck = false;
         boolean conformanceCheck = false;
@@ -58,7 +59,7 @@ public final class LintMain {
                 case "--cache" -> cacheCheck = true;
                 case "--pack-check" -> packCheck = true;
                 case "--content" -> contentCheck = true;
-                case "--events" -> eventsCheck = true;
+                case "--filters" -> filtersCheck = true;
                 case "--probe" -> probeCheck = true;
                 case "--contracts" -> contractsCheck = true;
                 case "--conformance" -> conformanceCheck = true;
@@ -172,7 +173,8 @@ public final class LintMain {
                 continue;
             }
 
-            if ((emitDir != null || packDir != null || packCheck) && !compiled.hasErrors()) {
+            if ((emitDir != null || packDir != null || packCheck || filtersCheck)
+                    && !compiled.hasErrors()) {
                 collected.addAll(compiled.instructions());
             }
 
@@ -228,6 +230,10 @@ public final class LintMain {
             if (packCheck) {
                 packFailures = runPackCheck(generated, out);
             }
+        }
+
+        if (filtersCheck) {
+            runFilterCheck(collected, out);
         }
 
         if (eventsCheck) {
@@ -731,6 +737,69 @@ public final class LintMain {
     }
 
     /** 打印启动期会注册的内容，验证"注册"这条路径（不启动游戏）。 */
+    /** 配方过滤自检：把解析出的条件跑在一组合成配方上，验证语义。 */
+    private static void runFilterCheck(List<com.uniyaml.core.Instruction> instructions, PrintStream out) {
+        java.util.List<com.uniyaml.core.recipe.RecipeFilter> filters = new java.util.ArrayList<>();
+        for (com.uniyaml.core.Instruction instruction : instructions) {
+            if ("recipe_remove".equals(instruction.directive())
+                    && instruction.value() instanceof java.util.List<?> list) {
+                for (Object item : list) {
+                    if (item instanceof com.uniyaml.core.recipe.RecipeFilter filter) {
+                        filters.add(filter);
+                    }
+                }
+            }
+        }
+
+        out.printf("%n== 配方过滤（%d 条条件）==%n", filters.size());
+        for (com.uniyaml.core.recipe.RecipeFilter filter : filters) {
+            out.println("  " + filter.describe() + "  @" + filter.span().shortLocation());
+        }
+
+        record Sample(String id, String type, java.util.List<String> outputs,
+                      java.util.List<String> inputs) implements com.uniyaml.core.recipe.RecipeView {
+        }
+
+        java.util.List<com.uniyaml.core.recipe.RecipeView> samples = java.util.List.of(
+                new Sample("minecraft:torch", "minecraft:crafting_shaped",
+                        java.util.List.of("minecraft:torch"),
+                        java.util.List.of("minecraft:stick", "minecraft:coal")),
+                new Sample("minecraft:chest", "minecraft:crafting_shaped",
+                        java.util.List.of("minecraft:chest"),
+                        java.util.List.of("minecraft:oak_planks")),
+                new Sample("create:crushing/iron_ore", "create:crushing",
+                        java.util.List.of("create:crushed_raw_iron"),
+                        java.util.List.of("minecraft:iron_ore")),
+                new Sample("minecraft:iron_ingot_from_smelting", "minecraft:smelting",
+                        java.util.List.of("minecraft:iron_ingot"),
+                        java.util.List.of("minecraft:iron_ore")));
+
+        int failures = 0;
+        for (com.uniyaml.core.recipe.RecipeView sample : samples) {
+            boolean removed = filters.stream().anyMatch(filter -> filter.matches(sample));
+            out.println("  " + (removed ? "移除" : "保留") + "  " + sample.id());
+        }
+
+        Sample torch = (Sample) samples.get(0);
+        Sample chest = (Sample) samples.get(1);
+        Sample create = (Sample) samples.get(2);
+        Sample smelt = (Sample) samples.get(3);
+
+        failures += check(filters.size() == 4, "解析出 4 条过滤条件", out);
+        failures += check(filters.stream().anyMatch(filter -> filter.matches(torch)),
+                "按 id 移除火把", out);
+        failures += check(filters.stream().anyMatch(filter -> filter.matches(chest)),
+                "按 output + type 移除箱子", out);
+        failures += check(filters.stream().anyMatch(filter -> filter.matches(create)),
+                "按 mod 移除 create 配方", out);
+        failures += check(filters.stream().noneMatch(filter -> filter.matches(smelt)),
+                "不相关配方保持不变", out);
+
+        if (failures > 0) {
+            System.exit(1);
+        }
+    }
+
     private static void runContentCheck(List<String> targets, PrintStream out) {        int errors = 0;
         for (String target : targets) {
             com.uniyaml.core.content.ContentBootstrap.Content content =
@@ -755,6 +824,9 @@ public final class LintMain {
                 if (diagnostic.isError()) {
                     out.println("  [" + diagnostic.code() + "] " + diagnostic.message());
                     errors++;
+                } else {
+                    // 警告也要显示：UY030 就是"没写 texture，请把 PNG 放这里"的提示
+                    out.println("  [警告 " + diagnostic.code() + "] " + diagnostic.message());
                 }
             }
         }

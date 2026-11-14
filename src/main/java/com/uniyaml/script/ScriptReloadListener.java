@@ -40,6 +40,9 @@ public final class ScriptReloadListener extends SimplePreparableReloadListener<V
         boolean skipHandlers = ScriptManager.consumeHandlerSuppression();
         ScriptManager.ReloadResult result = ScriptManager.INSTANCE.reload(server, null, !skipHandlers);
 
+        // 配方移除由 tick 代际检测驱动（RecipeRemover.onServerTick），
+        // 不在这里做——监听器顺序与跨 tick 重载都不可靠
+
         if (skipHandlers || !result.contentChanged() || !FOLLOW_UP.compareAndSet(false, true)) {
             return;
         }

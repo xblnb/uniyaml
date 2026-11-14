@@ -29,6 +29,12 @@ public final class NeoForgeEventHooks {
     private NeoForgeEventHooks() {
     }
 
+    /** 配方移除的代际检测：每 tick 一次极轻的检查，只有配方数或条件变化时才真正执行。 */
+    @SubscribeEvent
+    public static void onServerTick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
+        com.uniyaml.script.RecipeRemover.onServerTick(event.getServer());
+    }
+
     @SubscribeEvent
     public static void onLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
