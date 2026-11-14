@@ -12,8 +12,9 @@
 | 配方指令（YAML → 数据包 JSON） | ✅ **已实测，`--emit` 产出可校验的 JSON** |
 | 数据包直写（YAML ⊃ JSON，含锚点/合并键） | ✅ **回环语义相等 3/3** |
 | 物品/方块资产生成 + 跨文件标签聚合 | ✅ **已实测，生成物确定性** |
+| 虚拟资源包（`PackResources` + `AddPackFindersEvent`） | ✅ **真实编译通过，索引自检 7/7** |
 | 增量编译 / 单文件重载 / 耗时回显 | ✅ **已实测（CLI 自检）** |
-| MC 侧接入（ScriptManager / 命令 / 事件） | ✅ 代码完成，已用 API 桩做类型校验 |
+| MC 侧接入（ScriptManager / 命令 / 事件 / 资源包） | ✅ **真实编译通过**（javac + NFRT 缓存的合并 jar） |
 | `./gradlew build` 完整构建 | ⚠️ 仍缺 `neoform-runtime` jar，见「网络说明」 |
 
 ## 已实现的东西（这一轮）
@@ -209,6 +210,37 @@ assets/uniyaml/lang/en_us.json     ← 两个文件的词条合并
 
 重复定义同一 id 给 `UY028` 警告并保留第一个。实测：两份文件产出 16 个文件；连续两次 `--emit` 的 SHA256 完全一致（生成物确定性，diff 不会抖）。
 
+### 10. 虚拟资源包：内容直接进游戏
+
+`ScriptData` 里的内容通过 `ScriptPackResources` 暴露成 Minecraft 的 `PackResources`，在 `AddPackFindersEvent`（模组总线）里注册成一个**始终启用、置顶**的包；数据包和资源包各注册一次，读同一份内容，只是按 `data/` 与 `assets/` 分开暴露。
+
+关键 API 全部对照真实源码实现（不是猜的）：
+
+| 点 | 依据 |
+| --- | --- |
+| `Pack.ResourcesSupplier` 两个方法 | `Pack.java` 的 `openPrimary` / `openFull` |
+| `Pack.readMetaAndCreate(...)` 返回 null 表示元数据缺失 | 同文件 |
+| `PackSelectionConfig(required, position, fixedPosition)` | 同名 record |
+| `pack.mcmeta` 需要 `description` / `pack_format` / `supported_formats` | `PackMetadataSection.CODEC` |
+| 版本号 34（资源）/ 48（数据） | `version.json` 的 `pack_version` |
+
+因为一个包要同时服务两种类型，`supported_formats` 写成 `[34, 48]`，否则其中一边会被判"版本不兼容"。
+
+路径解析、命名空间划分、列表语义都在纯 Java 的 `PackIndex` 里，所以能离线自检（`--pack-check`）：
+
+```
+== 包索引自检 ==
+  [OK]   索引条目数 17 == 输入 17
+  [OK]   数据包命名空间: [uniyaml]
+  [OK]   资源包命名空间: [uniyaml]
+  [OK]   data 资源可逐个查到: 8/8
+  [OK]   list(recipe) 返回 3 个文件且都是 .json
+  [OK]   根目录包含 pack.mcmeta
+  [OK]   pack.mcmeta 的 pack_format 是 48
+```
+
+`--pack <dir>` 还会写出一份可直接拖进 `datapacks/` 或 `resourcepacks/` 的完整包（含 `pack.mcmeta`）。
+
 ## 环境
 
 | 项 | 版本 |
@@ -232,6 +264,9 @@ assets/uniyaml/lang/en_us.json     ← 两个文件的词条合并
 .\tools\lint.ps1 --cache   # 增量编译自检
 .\tools\lint.ps1 --schema  # 打印 JSON Schema
 .\tools\lint.ps1 --emit build\datapack examples\scripts   # 导出数据包
+.\tools\lint.ps1 --pack build\pack examples\scripts       # 导出完整资源包（含 pack.mcmeta）
+.\tools\lint.ps1 --pack-check examples\scripts            # 包索引自检
+.\tools\typecheck.ps1      # 对真实 MC/NeoForge 类做编译检查（不用 Gradle）
 ```
 
 ## 目录结构
@@ -252,7 +287,9 @@ src/main/java/com/uniyaml/
     DatapackValidator       任意 data/ assets/ JSON 直写
     DatapackEmitter         汇总所有指令 → 资源路径 → JSON（含跨文件聚合）
     content/                物品/方块定义、校验、模型与标签生成
+    pack/                   包索引（纯 Java）+ pack.mcmeta 生成
     JsonWriter              紧凑 JSON 序列化
+  pack/                     Minecraft 适配层：ScriptPackResources / ScriptPackFinder
   cli/LintMain              离线 lint / --emit / --cache 自检入口
   script/                   Minecraft 侧
     ScriptManager           扫描 / 编译 / 分发 / 错误汇总 / 生成 schema
@@ -290,7 +327,7 @@ debug:
 
 ## 下一步
 
-1. 网络恢复后跑通 `build` / `runClient`，验证 Mixin、命令、热重载；
-2. 虚拟 `PackResources`：把 `ScriptData` 挂成数据包/资源包，让配方和模型真正进游戏；
-3. 物品/方块的真实注册（`RegisterEvent`），把 `stack` / `rarity` 等属性接到游戏里；
+1. 网络恢复后跑通 `build` / `runClient`，验证 Mixin、命令、热重载、以及脚本包是否真的被游戏加载；
+2. 物品/方块的真实注册（`RegisterEvent`），把 `stack` / `rarity` 等属性接到游戏里；
+3. 事件层：`on:` / `when:` / `do:` 与动作库；
 4. 契约挖掘器（静态扫描 + 运行时采集），把 mod 的配方/数据契约并入 schema 与校验。

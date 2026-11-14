@@ -1,0 +1,98 @@
+package com.uniyaml.pack;
+
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Optional;
+import java.util.Set;
+
+import com.uniyaml.core.ScriptData;
+import com.uniyaml.core.pack.PackIndex;
+import com.uniyaml.core.pack.PackMeta;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.PackLocationInfo;
+import net.minecraft.server.packs.PackResources;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.metadata.MetadataSectionSerializer;
+import net.minecraft.server.packs.metadata.pack.PackMetadataSection;
+import net.minecraft.server.packs.resources.IoSupplier;
+import net.minecraft.util.InclusiveRange;
+
+/**
+ * 把 {@link ScriptData} 暴露成 Minecraft 的 {@link PackResources}。
+ *
+ * <p>这里只做一层薄壳：路径解析、命名空间划分、列表语义都在
+ * {@link PackIndex} 里，可以脱离游戏测试。</p>
+ */
+public final class ScriptPackResources implements PackResources {
+
+    private final PackLocationInfo location;
+    private final PackType type;
+    private final PackIndex index;
+
+    public ScriptPackResources(PackLocationInfo location, PackType type) {
+        this.location = location;
+        this.type = type;
+        this.index = PackIndex.of(ScriptData.INSTANCE.paths());
+    }
+
+    @Override
+    public IoSupplier<InputStream> getRootResource(String... path) {
+        if (path.length == 1 && PACK_META.equals(path[0])) {
+            byte[] meta = metaJson().getBytes(StandardCharsets.UTF_8);
+            return () -> new ByteArrayInputStream(meta);
+        }
+        return null;
+    }
+
+    @Override
+    public IoSupplier<InputStream> getResource(PackType packType, ResourceLocation resource) {
+        byte[] bytes = index.resource(kind(packType), resource.getNamespace(), resource.getPath());
+        return bytes == null ? null : () -> new ByteArrayInputStream(bytes);
+    }
+
+    @Override
+    public void listResources(PackType packType, String namespace, String directory, ResourceOutput output) {
+        index.list(kind(packType), namespace, directory).forEach((path, bytes) -> output.accept(
+                ResourceLocation.fromNamespaceAndPath(namespace, path),
+                () -> new ByteArrayInputStream(bytes)));
+    }
+
+    @Override
+    public Set<String> getNamespaces(PackType packType) {
+        return index.namespaces(kind(packType));
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public <T> T getMetadataSection(MetadataSectionSerializer<T> serializer) {
+        if (serializer == PackMetadataSection.TYPE) {
+            return (T) new PackMetadataSection(
+                    Component.literal("UniYAML scripts"),
+                    PackMeta.DATA_FORMAT,
+                    Optional.of(new InclusiveRange<>(PackMeta.MIN_FORMAT, PackMeta.MAX_FORMAT)));
+        }
+        return null;
+    }
+
+    @Override
+    public PackLocationInfo location() {
+        return location;
+    }
+
+    @Override
+    public void close() {
+        // 内容全在内存里，无需释放
+    }
+
+    private String metaJson() {
+        return type == PackType.CLIENT_RESOURCES
+                ? PackMeta.resourceJson("UniYAML scripts")
+                : PackMeta.json("UniYAML scripts");
+    }
+
+    private static PackIndex.Kind kind(PackType type) {
+        return type == PackType.CLIENT_RESOURCES ? PackIndex.Kind.RESOURCES : PackIndex.Kind.DATA;
+    }
+}

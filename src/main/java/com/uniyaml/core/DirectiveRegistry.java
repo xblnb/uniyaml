@@ -95,9 +95,9 @@ public final class DirectiveRegistry {
         return List.copyOf(directives.values());
     }
 
-    /** 保序的指令 id，用于建议与文档输出。 */
+    /** 保序的指令 id，用于建议与文档输出（顺序必须稳定，否则报错信息会抖）。 */
     public Set<String> ids() {
-        return Set.copyOf(directives.keySet());
+        return java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(directives.keySet()));
     }
 
     public int size() {

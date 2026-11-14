@@ -39,19 +39,29 @@ public final class LintMain {
         List<String> targets = new ArrayList<>();
         boolean schemaOnly = false;
         boolean cacheCheck = false;
+        boolean packCheck = false;
         Path emitDir = null;
+        Path packDir = null;
 
         for (int i = 0; i < args.length; i++) {
             String arg = args[i];
             switch (arg) {
                 case "--schema" -> schemaOnly = true;
                 case "--cache" -> cacheCheck = true;
+                case "--pack-check" -> packCheck = true;
                 case "--emit" -> {
                     if (i + 1 >= args.length) {
                         System.err.println("--emit 需要一个输出目录参数");
                         return;
                     }
                     emitDir = Path.of(args[++i]);
+                }
+                case "--pack" -> {
+                    if (i + 1 >= args.length) {
+                        System.err.println("--pack 需要一个输出目录参数");
+                        return;
+                    }
+                    packDir = Path.of(args[++i]);
                 }
                 default -> {
                     if (!arg.isBlank()) {
@@ -105,7 +115,7 @@ public final class LintMain {
                 continue;
             }
 
-            if (emitDir != null && !compiled.hasErrors()) {
+            if ((emitDir != null || packDir != null || packCheck) && !compiled.hasErrors()) {
                 collected.addAll(compiled.instructions());
             }
 
@@ -126,19 +136,91 @@ public final class LintMain {
         out.printf("%n共 %d 个文件，%d 个通过，%d 个有错误；错误 %d 条，警告 %d 条，用时 %d ms%n",
                 files.size(), files.size() - failedFiles, failedFiles, errors, warnings, elapsedMillis);
 
-        if (emitDir != null) {
+        int packFailures = 0;
+        if (emitDir != null || packDir != null || packCheck) {
             java.util.Map<String, String> generated =
                     com.uniyaml.core.DatapackEmitter.emit(collected, emitDiagnostics);
-            int written = writeFiles(emitDir, generated);
             for (com.uniyaml.core.Diagnostic diagnostic : emitDiagnostics) {
                 out.println("warning[" + diagnostic.code() + "]: " + diagnostic.message());
             }
-            out.printf("已写出 %d 个数据包文件到 %s%n", written, emitDir.toAbsolutePath());
+
+            if (emitDir != null) {
+                out.printf("已写出 %d 个数据包文件到 %s%n",
+                        writeFiles(emitDir, generated), emitDir.toAbsolutePath());
+            }
+
+            if (packDir != null) {
+                java.util.Map<String, String> complete = new java.util.LinkedHashMap<>(generated);
+                complete.put("pack.mcmeta", com.uniyaml.core.pack.PackMeta.json("UniYAML scripts"));
+                out.printf("已写出资源包（含 pack.mcmeta）%d 个文件到 %s%n",
+                        writeFiles(packDir, complete), packDir.toAbsolutePath());
+            }
+
+            if (packCheck) {
+                packFailures = runPackCheck(generated, out);
+            }
         }
 
-        if (errors > 0) {
+        if (errors > 0 || packFailures > 0) {
             System.exit(1);
         }
+    }
+
+    /** 离线校验包索引：命名空间、列表、单资源查询、根文件。 */
+    private static int runPackCheck(java.util.Map<String, String> generated, PrintStream out) {
+        java.util.Map<String, String> complete = new java.util.LinkedHashMap<>(generated);
+        complete.put("pack.mcmeta", com.uniyaml.core.pack.PackMeta.json("UniYAML scripts"));
+
+        com.uniyaml.core.pack.PackIndex index = com.uniyaml.core.pack.PackIndex.of(complete);
+        int failures = 0;
+        out.println("\n== 包索引自检 ==");
+
+        failures += check(index.size() == complete.size(),
+                "索引条目数 " + index.size() + " == 输入 " + complete.size(), out);
+
+        failures += check(!index.namespaces(com.uniyaml.core.pack.PackIndex.Kind.DATA).isEmpty(),
+                "数据包命名空间: " + index.namespaces(com.uniyaml.core.pack.PackIndex.Kind.DATA), out);
+
+        failures += check(!index.namespaces(com.uniyaml.core.pack.PackIndex.Kind.RESOURCES).isEmpty(),
+                "资源包命名空间: " + index.namespaces(com.uniyaml.core.pack.PackIndex.Kind.RESOURCES), out);
+
+        int dataFiles = 0;
+        int resolvable = 0;
+        for (String path : complete.keySet()) {
+            if (!path.startsWith("data/")) {
+                continue;
+            }
+            dataFiles++;
+            String rest = path.substring("data/".length());
+            int slash = rest.indexOf('/');
+            String namespace = rest.substring(0, slash);
+            String resource = rest.substring(slash + 1);
+            if (index.resource(com.uniyaml.core.pack.PackIndex.Kind.DATA, namespace, resource) != null) {
+                resolvable++;
+            }
+        }
+        failures += check(dataFiles > 0 && resolvable == dataFiles,
+                "data 资源可逐个查到: " + resolvable + "/" + dataFiles, out);
+
+        java.util.Map<String, byte[]> recipes =
+                index.list(com.uniyaml.core.pack.PackIndex.Kind.DATA, "uniyaml", "recipe");
+        failures += check(!recipes.isEmpty() && recipes.keySet().stream().allMatch(name -> name.endsWith(".json")),
+                "list(recipe) 返回 " + recipes.size() + " 个文件且都是 .json", out);
+
+        java.util.Map<String, byte[]> root = index.rootFiles();
+        failures += check(root.containsKey("pack.mcmeta"),
+                "根目录包含 pack.mcmeta", out);
+        failures += check(root.containsKey("pack.mcmeta")
+                        && new String(root.get("pack.mcmeta"), StandardCharsets.UTF_8).contains("\"pack_format\": 48"),
+                "pack.mcmeta 的 pack_format 是 48", out);
+
+        out.printf("自检结果: %s（%d 项失败）%n", failures == 0 ? "全部通过" : "有失败", failures);
+        return failures;
+    }
+
+    private static int check(boolean condition, String description, PrintStream out) {
+        out.println((condition ? "  [OK]   " : "  [FAIL] ") + description);
+        return condition ? 0 : 1;
     }
 
     private static int writeFiles(Path dir, java.util.Map<String, String> files) throws IOException {
