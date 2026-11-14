@@ -106,6 +106,11 @@ public final class NeoForgePlatform implements Platform {
     }
 
     @Override
+    public String loaderId() {
+        return "neoforge";
+    }
+
+    @Override
     public com.uniyaml.core.contract.Oracle recipeOracle(net.minecraft.core.RegistryAccess registries) {
         return new com.uniyaml.probe.RecipeCodecOracle(registries);
     }

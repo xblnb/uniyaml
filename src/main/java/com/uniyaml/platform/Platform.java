@@ -37,6 +37,11 @@ public interface Platform {
     /**
      * 配方探测用 oracle；加载器不提供时返回 null（命令会明确提示不支持）。
      */
+    /** 加载器标识，写进契约文件的 loader 字段。 */
+    default String loaderId() {
+        return "unknown";
+    }
+
     default com.uniyaml.core.contract.Oracle recipeOracle(net.minecraft.core.RegistryAccess registries) {
         return null;
     }

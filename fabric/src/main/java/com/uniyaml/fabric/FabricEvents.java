@@ -4,16 +4,20 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import com.uniyaml.runtime.EventRuntime;
-import net.fabricmc.fabric.api.event.player.UseBlockCallback;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.level.Level;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** Fabric 侧事件接线：把 Fabric API 回调翻译成 {@code on:} 事件。 */
@@ -41,6 +45,18 @@ final class FabricEvents {
             }
         });
 
+        ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, base, applied, blocked) -> {
+            Map<String, Object> values = new LinkedHashMap<>();
+            values.put("entity.type", BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
+            values.put("entity.health", (double) entity.getHealth());
+            ServerPlayer player = entity instanceof ServerPlayer serverPlayer ? serverPlayer : null;
+            EventRuntime.dispatch("entity.hurt", values, player, null);
+        });
+
+        ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) ->
+                EventRuntime.dispatch("player.respawn", UniYamlFabric.playerValues(newPlayer),
+                        newPlayer, null));
+
         PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, blockEntity) -> {
             if (player instanceof ServerPlayer serverPlayer) {
                 Map<String, Object> values = UniYamlFabric.playerValues(serverPlayer);
@@ -56,6 +72,17 @@ final class FabricEvents {
                 EventRuntime.dispatch("block.right_clicked", values, serverPlayer, null);
             }
             return InteractionResult.PASS;
+        });
+
+        UseItemCallback.EVENT.register((player, world, hand) -> {
+            if (player instanceof ServerPlayer serverPlayer && !world.isClientSide()) {
+                Map<String, Object> values = UniYamlFabric.playerValues(serverPlayer);
+                ItemStack stack = player.getItemInHand(hand == null ? InteractionHand.MAIN_HAND : hand);
+                values.put("item.id", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+                EventRuntime.dispatch("item.right_clicked", values, serverPlayer, null);
+            }
+            return InteractionResultHolder.pass(player.getItemInHand(hand == null
+                    ? InteractionHand.MAIN_HAND : hand));
         });
     }
 

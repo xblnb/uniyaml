@@ -26,11 +26,22 @@ public final class RecipeProbe {
 
     private final Oracle oracle;
     private final List<Object> genericCandidates;
+    private java.util.Map<String, List<Object>> observedValues = java.util.Map.of();
 
     public RecipeProbe(Oracle oracle) {
         this.oracle = oracle;
         this.genericCandidates = List.<Object>of("minecraft:stone", 1, true,
                 List.of("minecraft:stone"), Map.of("item", "minecraft:stone"));
+    }
+
+    /** 用真实数据里观察到的取值做候选：枚举/字符串字段只有这样才能猜中。 */
+    public ProbedContract probe(String typeId, java.util.Map<String, List<Object>> observed) {
+        this.observedValues = observed == null ? java.util.Map.of() : observed;
+        try {
+            return probe(typeId, observed.keySet());
+        } finally {
+            this.observedValues = java.util.Map.of();
+        }
     }
 
     public ProbedContract probe(String typeId, Collection<String> candidateNames) {
@@ -55,6 +66,12 @@ public final class RecipeProbe {
             }
 
             String name = missing.get();
+            if (doc.containsKey(name)) {
+                // 同名再次报缺失 = 我们的值不被接受（常见于嵌套 codec 的内部字段），
+                // 继续加只会刷出几十个重复字段
+                notes.add("字段 `" + name + "` 重复要求缺失，停止（可能是嵌套结构）");
+                break;
+            }
             Optional<Object> value = findValue(name, doc, typeId);
             if (value.isEmpty()) {
                 notes.add("字段 `" + name + "` 找不到合法取值");
@@ -71,7 +88,7 @@ public final class RecipeProbe {
 
         // 可选字段：候选名逐个试
         for (String name : candidateNames) {
-            if (name.equals("type") || doc.containsKey(name)) {
+            if (name.equals("type") || name.startsWith("neoforge:") || doc.containsKey(name)) {
                 continue;
             }
             Optional<Object> value = tryOptional(name, doc, typeId);
@@ -94,7 +111,14 @@ public final class RecipeProbe {
             if (result.accepted()) {
                 return Optional.of(candidate);
             }
-            if (OracleMessage.missingField(result.error()).isPresent()) {
+
+            Optional<String> stillMissing = OracleMessage.missingField(result.error());
+            if (stillMissing.isPresent() && stillMissing.get().equals(name)) {
+                // 加了同名顶层字段后仍在报它缺失：说明这是嵌套结构内部的字段，
+                // 不是这个类型的顶层字段。换下一个候选值；都不行就放弃。
+                continue;
+            }
+            if (stillMissing.isPresent()) {
                 return Optional.of(candidate);
             }
             if (!OracleMessage.isTypeError(result.error())) {
@@ -130,8 +154,14 @@ public final class RecipeProbe {
         return Optional.empty();
     }
 
-    /** 常见字段的直觉取值；真实运行时这些会来自字节码里的字符串常量。 */
+    /** 候选取值：先试真实数据里观察到的值，再用常见字段的直觉值兜底。 */
     private List<Object> candidatesFor(String name) {
+        List<Object> merged = new java.util.ArrayList<>(observedValues.getOrDefault(name, List.of()));
+        merged.addAll(builtinCandidatesFor(name));
+        return merged;
+    }
+
+    private List<Object> builtinCandidatesFor(String name) {
         return switch (name) {
             case "pattern" -> List.<Object>of(List.of("R"));
             case "key" -> List.<Object>of(Map.of("R", Map.of("item", "minecraft:stone")));

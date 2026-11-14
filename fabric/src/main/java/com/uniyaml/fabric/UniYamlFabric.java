@@ -13,6 +13,7 @@ import com.uniyaml.script.StartupContent;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.minecraft.server.packs.PackType;
 import org.slf4j.Logger;
@@ -62,6 +63,12 @@ public final class UniYamlFabric implements ModInitializer {
         });
         ServerLifecycleEvents.SERVER_STOPPING.register(server ->
                 com.uniyaml.runtime.VariableStore.save());
+
+        // 每 tick：配方移除的代际检测 + 变量落盘（与 NeoForge 侧同一套逻辑）
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            com.uniyaml.script.RecipeRemover.onServerTick(server);
+            com.uniyaml.runtime.VariableStore.flushIfDirty();
+        });
 
         // 4) 命令（Brigadier 通用）
         CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) ->

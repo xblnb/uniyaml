@@ -33,5 +33,6 @@ public final class UniYamlEvents {
     @SubscribeEvent
     public static void onServerStarted(ServerStartedEvent event) {
         CommonHooks.onServerStarted(event.getServer());
+        com.uniyaml.probe.ContractProbeRunner.runIfConfigured(event.getServer());
     }
 }
