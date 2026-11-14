@@ -44,6 +44,29 @@ public final class DirectiveRegistry {
                             result: {item: uniyaml:ruby_block}
                         """));
 
+        registry.register(Directive.scalar("items", ValueKind.ITEMS,
+                "声明物品：生成物品模型、语言文件、物品标签。键是物品 id。",
+                """
+                        items:
+                          uniyaml:ruby:
+                            texture: uniyaml:item/ruby
+                            stack: 64
+                            rarity: rare
+                            lang: { en_us: Ruby, zh_cn: 红宝石 }
+                            tags: [uniyaml:gems]
+                        """));
+
+        registry.register(Directive.scalar("blocks", ValueKind.BLOCKS,
+                "声明方块：生成 blockstate、方块模型、物品模型、语言文件、方块/物品标签。键是方块 id。",
+                """
+                        blocks:
+                          uniyaml:ruby_block:
+                            texture: uniyaml:block/ruby_block
+                            lang: { en_us: Ruby Block, zh_cn: 红宝石块 }
+                            tags: [uniyaml:ruby_blocks]
+                            item_tags: [uniyaml:gems]
+                        """));
+
         registry.register(Directive.scalar("datapack", ValueKind.DATAPACK,
                 "直接写数据包/资源包 JSON。键是 data/ 或 assets/ 下的路径，值是任意 JSON（可用 YAML 锚点与合并键）。",
                 """

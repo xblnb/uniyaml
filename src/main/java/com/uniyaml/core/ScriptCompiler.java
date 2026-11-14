@@ -174,6 +174,12 @@ public final class ScriptCompiler {
             case DATAPACK -> node instanceof YamlMap map
                     ? new Validated(true, DatapackValidator.validate(map, diagnostics))
                     : fail(typeMismatch(ValueKind.DATAPACK, context, node, diagnostics));
+            case ITEMS -> node instanceof YamlMap map
+                    ? new Validated(true, com.uniyaml.core.content.ContentCollector.collectItems(map, diagnostics))
+                    : fail(typeMismatch(ValueKind.ITEMS, context, node, diagnostics));
+            case BLOCKS -> node instanceof YamlMap map
+                    ? new Validated(true, com.uniyaml.core.content.ContentCollector.collectBlocks(map, diagnostics))
+                    : fail(typeMismatch(ValueKind.BLOCKS, context, node, diagnostics));
             case ANY -> new Validated(true, toPlain(node));
         };
     }

@@ -1,0 +1,411 @@
+package com.uniyaml.core.content;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+import com.uniyaml.core.Diagnostic;
+import com.uniyaml.core.JsonWriter;
+import com.uniyaml.core.Suggestions;
+import com.uniyaml.core.YamlEntry;
+import com.uniyaml.core.YamlMap;
+import com.uniyaml.core.YamlNode;
+import com.uniyaml.core.YamlScalar;
+import com.uniyaml.core.YamlSeq;
+
+/**
+ * 物品 / 方块的校验与资产生成。
+ *
+ * <p>与配方不同，这里必须<b>跨文件聚合</b>：同一个标签会被多个文件往里加东西，
+ * 所以生成放在所有脚本编译完之后统一做（见 {@link com.uniyaml.core.DatapackEmitter}）。</p>
+ *
+ * <p>1.21.1 的资源路径：物品模型 {@code assets/<ns>/models/item/<path>.json}，
+ * 方块 {@code blockstates/<path>.json} + {@code models/block/<path>.json}，
+ * 标签 {@code data/<ns>/tags/item|block/<path>.json}。</p>
+ */
+public final class ContentCollector {
+
+    private static final Pattern ID = Pattern.compile("^[a-z0-9_.-]+:[a-z0-9_./-]+$");
+    private static final List<String> RARITIES = List.of("common", "uncommon", "rare", "epic");
+
+    private static final Set<String> ITEM_FIELDS =
+            Set.of("model", "texture", "stack", "rarity", "lang", "tags");
+    private static final Set<String> BLOCK_FIELDS =
+            Set.of("model", "texture", "model_type", "lang", "tags", "item_tags");
+
+    private ContentCollector() {
+    }
+
+    // ---------------------------------------------------------------- 解析
+
+    public static Map<String, ItemDef> collectItems(YamlMap node, List<Diagnostic> diagnostics) {
+        Map<String, ItemDef> items = new LinkedHashMap<>();
+
+        for (YamlEntry entry : node.entries()) {
+            if (!ID.matcher(entry.key()).matches()) {
+                diagnostics.add(Diagnostic.error("UY021", entry.keySpan(),
+                                "物品 id `" + entry.key() + "` 不合法")
+                        .withHint("格式为 namespace:path，全小写，例如 uniyaml:ruby"));
+                continue;
+            }
+            if (!(entry.value() instanceof YamlMap body)) {
+                diagnostics.add(Diagnostic.error("UY004", entry.value().span(),
+                        "物品 `" + entry.key() + "` 期望映射，实际是" + kindOf(entry.value())));
+                continue;
+            }
+
+            Fields fields = new Fields(body, "物品 `" + entry.key() + "` ", ITEM_FIELDS, diagnostics);
+            String model = fields.string("model").orElse(null);
+            String texture = fields.string("texture").orElse(null);
+            Integer stack = fields.integer("stack", 1, 64).orElse(null);
+            String rarity = fields.enumValue("rarity", RARITIES).orElse(null);
+            Map<String, String> lang = fields.stringMap("lang");
+            List<String> tags = fields.stringList("tags");
+            fields.checkUnknown();
+
+            if (!modelRequired(fields, entry.key(), model, texture)) {
+                continue;
+            }
+            if (!fields.ok()) {
+                continue;
+            }
+
+            items.put(entry.key(), new ItemDef(entry.key(), model, texture, stack, rarity,
+                    lang, tags, entry.value().span()));
+        }
+
+        return items;
+    }
+
+    public static Map<String, BlockDef> collectBlocks(YamlMap node, List<Diagnostic> diagnostics) {
+        Map<String, BlockDef> blocks = new LinkedHashMap<>();
+
+        for (YamlEntry entry : node.entries()) {
+            if (!ID.matcher(entry.key()).matches()) {
+                diagnostics.add(Diagnostic.error("UY021", entry.keySpan(),
+                                "方块 id `" + entry.key() + "` 不合法")
+                        .withHint("格式为 namespace:path，全小写，例如 uniyaml:ruby_block"));
+                continue;
+            }
+            if (!(entry.value() instanceof YamlMap body)) {
+                diagnostics.add(Diagnostic.error("UY004", entry.value().span(),
+                        "方块 `" + entry.key() + "` 期望映射，实际是" + kindOf(entry.value())));
+                continue;
+            }
+
+            Fields fields = new Fields(body, "方块 `" + entry.key() + "` ", BLOCK_FIELDS, diagnostics);
+            String model = fields.string("model").orElse(null);
+            String texture = fields.string("texture").orElse(null);
+            String modelType = fields.string("model_type").orElse("cube_all");
+            Map<String, String> lang = fields.stringMap("lang");
+            List<String> tags = fields.stringList("tags");
+            List<String> itemTags = fields.stringList("item_tags");
+            fields.checkUnknown();
+
+            if (!modelRequired(fields, entry.key(), model, texture)) {
+                continue;
+            }
+            if (!fields.ok()) {
+                continue;
+            }
+
+            blocks.put(entry.key(), new BlockDef(entry.key(), model, texture, modelType,
+                    lang, tags, itemTags, entry.value().span()));
+        }
+
+        return blocks;
+    }
+
+    private static boolean modelRequired(Fields fields, String id, String model, String texture) {
+        if (model != null && texture != null) {
+            fields.fail("model 和 texture 只能二选一");
+            return false;
+        }
+        if (model == null && texture == null) {
+            fields.fail("需要 `texture`（自动生成模型）或 `model`（直接指定父模型）");
+            return false;
+        }
+        return true;
+    }
+
+    // ---------------------------------------------------------------- 生成
+
+    public static Map<String, String> emit(Collection<ItemDef> items, Collection<BlockDef> blocks) {
+        Map<String, String> files = new LinkedHashMap<>();
+        Map<String, Map<String, String>> langFiles = new LinkedHashMap<>();
+        Map<String, List<String>> itemTags = new LinkedHashMap<>();
+        Map<String, List<String>> blockTags = new LinkedHashMap<>();
+
+        for (ItemDef item : items) {
+            String namespace = item.namespace();
+            String path = item.path();
+
+            files.put("assets/" + namespace + "/models/item/" + path + ".json",
+                    JsonWriter.write(itemModel(item)));
+
+            item.lang().forEach((code, text) -> langFiles
+                    .computeIfAbsent("assets/" + namespace + "/lang/" + code + ".json", key -> new LinkedHashMap<>())
+                    .put("item." + namespace + "." + path, text));
+
+            for (String tag : item.tags()) {
+                itemTags.computeIfAbsent(tagFile("item", tag), key -> new ArrayList<>()).add(item.id());
+            }
+        }
+
+        for (BlockDef block : blocks) {
+            String namespace = block.namespace();
+            String path = block.path();
+            String modelRef = block.model() != null ? block.model() : namespace + ":block/" + path;
+
+            files.put("assets/" + namespace + "/blockstates/" + path + ".json",
+                    JsonWriter.write(blockState(modelRef)));
+            files.put("assets/" + namespace + "/models/block/" + path + ".json",
+                    JsonWriter.write(blockModel(block)));
+            files.put("assets/" + namespace + "/models/item/" + path + ".json",
+                    JsonWriter.write(Map.of("parent", modelRef)));
+
+            block.lang().forEach((code, text) -> langFiles
+                    .computeIfAbsent("assets/" + namespace + "/lang/" + code + ".json", key -> new LinkedHashMap<>())
+                    .put("block." + namespace + "." + path, text));
+
+            for (String tag : block.tags()) {
+                blockTags.computeIfAbsent(tagFile("block", tag), key -> new ArrayList<>()).add(block.id());
+            }
+            for (String tag : block.itemTags()) {
+                itemTags.computeIfAbsent(tagFile("item", tag), key -> new ArrayList<>()).add(block.id());
+            }
+        }
+
+        itemTags.forEach((path, values) -> files.put(path, JsonWriter.write(tagJson(values))));
+        blockTags.forEach((path, values) -> files.put(path, JsonWriter.write(tagJson(values))));
+        langFiles.forEach((path, entries) -> files.put(path, JsonWriter.write(entries)));
+
+        return files;
+    }
+
+    private static Map<String, Object> itemModel(ItemDef item) {
+        // 用 LinkedHashMap：Map.of 的迭代顺序未定义，会让生成物在不同 JVM 上抖动、git diff 变脏
+        Map<String, Object> model = new LinkedHashMap<>();
+        if (item.model() != null) {
+            model.put("parent", item.model());
+            return model;
+        }
+        model.put("parent", "minecraft:item/generated");
+        Map<String, Object> textures = new LinkedHashMap<>();
+        textures.put("layer0", item.texture());
+        model.put("textures", textures);
+        return model;
+    }
+
+    private static Map<String, Object> blockModel(BlockDef block) {
+        Map<String, Object> model = new LinkedHashMap<>();
+        if (block.model() != null) {
+            model.put("parent", block.model());
+            return model;
+        }
+        model.put("parent", "minecraft:block/" + block.modelType());
+        Map<String, Object> textures = new LinkedHashMap<>();
+        textures.put("all", block.texture());
+        model.put("textures", textures);
+        return model;
+    }
+
+    private static Map<String, Object> blockState(String modelRef) {
+        Map<String, Object> variant = new LinkedHashMap<>();
+        variant.put("model", modelRef);
+
+        Map<String, Object> variants = new LinkedHashMap<>();
+        variants.put("", variant);
+
+        Map<String, Object> state = new LinkedHashMap<>();
+        state.put("variants", variants);
+        return state;
+    }
+
+    private static Map<String, Object> tagJson(List<String> values) {
+        // 同一个物品可能被多个文件重复加进同一标签，这里去重并保序
+        Set<String> unique = new LinkedHashSet<>(values);
+        Map<String, Object> tag = new LinkedHashMap<>();
+        tag.put("values", List.copyOf(unique));
+        return tag;
+    }
+
+    private static String tagFile(String kind, String tagId) {
+        int colon = tagId.indexOf(':');
+        return "data/" + tagId.substring(0, colon) + "/tags/" + kind + "/"
+                + tagId.substring(colon + 1) + ".json";
+    }
+
+    private static String kindOf(YamlNode node) {
+        if (node instanceof YamlScalar) {
+            return "标量";
+        }
+        if (node instanceof YamlSeq) {
+            return "列表";
+        }
+        return "映射";
+    }
+
+    // ---------------------------------------------------------------- 字段读取
+
+    /** 小工具：统一处理"字段是否存在 / 类型对不对 / 未知字段"，错误带上下文。 */
+    private static final class Fields {
+
+        private final YamlMap body;
+        private final String context;
+        private final Set<String> allowed;
+        private final List<Diagnostic> diagnostics;
+        private boolean ok = true;
+
+        Fields(YamlMap body, String context, Set<String> allowed, List<Diagnostic> diagnostics) {
+            this.body = body;
+            this.context = context;
+            this.allowed = allowed;
+            this.diagnostics = diagnostics;
+        }
+
+        boolean ok() {
+            return ok;
+        }
+
+        void fail(String message) {
+            ok = false;
+            diagnostics.add(Diagnostic.error("UY024", body.span(), context + message));
+        }
+
+        void checkUnknown() {
+            for (YamlEntry entry : body.entries()) {
+                if (allowed.contains(entry.key())) {
+                    continue;
+                }
+                ok = false;
+                StringBuilder hint = new StringBuilder("可用字段: ")
+                        .append(String.join(", ", allowed.stream().sorted().toList()));
+                Optional<String> suggestion = Suggestions.closest(entry.key(), allowed);
+                if (suggestion.isPresent()) {
+                    hint.insert(0, "你是不是想写 `" + suggestion.get() + "`？\n");
+                }
+                diagnostics.add(Diagnostic.error("UY002", entry.keySpan(),
+                        context + "没有字段 `" + entry.key() + "`").withHint(hint.toString()));
+            }
+        }
+
+        Optional<String> string(String name) {
+            YamlEntry entry = body.entry(name).orElse(null);
+            if (entry == null) {
+                return Optional.empty();
+            }
+            if (entry.value() instanceof YamlScalar scalar && scalar.value() instanceof String text) {
+                return Optional.of(text);
+            }
+            ok = false;
+            diagnostics.add(Diagnostic.error("UY004", entry.value().span(),
+                    context + "的 `" + name + "` 期望字符串，实际是" + kindOf(entry.value())));
+            return Optional.empty();
+        }
+
+        Optional<Integer> integer(String name, int min, int max) {
+            YamlEntry entry = body.entry(name).orElse(null);
+            if (entry == null) {
+                return Optional.empty();
+            }
+            if (entry.value() instanceof YamlScalar scalar
+                    && (scalar.value() instanceof Integer || scalar.value() instanceof Long)) {
+                int value = ((Number) scalar.value()).intValue();
+                if (value < min || value > max) {
+                    ok = false;
+                    diagnostics.add(Diagnostic.error("UY024", entry.value().span(),
+                            context + "的 `" + name + "` 应在 " + min + "~" + max + " 之间，实际 " + value));
+                    return Optional.empty();
+                }
+                return Optional.of(value);
+            }
+            ok = false;
+            diagnostics.add(Diagnostic.error("UY004", entry.value().span(),
+                    context + "的 `" + name + "` 期望整数，实际是" + kindOf(entry.value())));
+            return Optional.empty();
+        }
+
+        Optional<String> enumValue(String name, List<String> values) {
+            YamlEntry entry = body.entry(name).orElse(null);
+            if (entry == null) {
+                return Optional.empty();
+            }
+            if (entry.value() instanceof YamlScalar scalar && scalar.value() instanceof String text) {
+                if (values.contains(text)) {
+                    return Optional.of(text);
+                }
+                ok = false;
+                diagnostics.add(Diagnostic.error("UY006", entry.value().span(),
+                                context + "的 `" + name + "` 取值 `" + text + "` 不合法")
+                        .withHint("可选: " + String.join(", ", values)));
+                return Optional.empty();
+            }
+            ok = false;
+            diagnostics.add(Diagnostic.error("UY004", entry.value().span(),
+                    context + "的 `" + name + "` 期望字符串，实际是" + kindOf(entry.value())));
+            return Optional.empty();
+        }
+
+        Map<String, String> stringMap(String name) {
+            YamlEntry entry = body.entry(name).orElse(null);
+            if (entry == null) {
+                return Map.of();
+            }
+            if (!(entry.value() instanceof YamlMap map)) {
+                ok = false;
+                diagnostics.add(Diagnostic.error("UY004", entry.value().span(),
+                        context + "的 `" + name + "` 期望映射（语言代码 -> 文本），实际是" + kindOf(entry.value())));
+                return Map.of();
+            }
+            Map<String, String> result = new LinkedHashMap<>();
+            for (YamlEntry item : map.entries()) {
+                if (item.value() instanceof YamlScalar scalar && scalar.value() instanceof String text) {
+                    result.put(item.key(), text);
+                } else {
+                    ok = false;
+                    diagnostics.add(Diagnostic.error("UY004", item.value().span(),
+                            context + "的 `" + name + "." + item.key() + "` 期望字符串"));
+                }
+            }
+            return result;
+        }
+
+        List<String> stringList(String name) {
+            YamlEntry entry = body.entry(name).orElse(null);
+            if (entry == null) {
+                return List.of();
+            }
+            if (!(entry.value() instanceof YamlSeq seq)) {
+                ok = false;
+                diagnostics.add(Diagnostic.error("UY004", entry.value().span(),
+                        context + "的 `" + name + "` 期望列表，实际是" + kindOf(entry.value())));
+                return List.of();
+            }
+            List<String> result = new ArrayList<>();
+            for (YamlNode item : seq.items()) {
+                if (item instanceof YamlScalar scalar && scalar.value() instanceof String text) {
+                    if (!ID.matcher(text).matches()) {
+                        ok = false;
+                        diagnostics.add(Diagnostic.error("UY024", item.span(),
+                                context + "的 `" + name + "` 里 `" + text + "` 不是合法 id")
+                                .withHint("格式为 namespace:path"));
+                        continue;
+                    }
+                    result.add(text);
+                } else {
+                    ok = false;
+                    diagnostics.add(Diagnostic.error("UY004", item.span(),
+                            context + "的 `" + name + "` 里每一项都应是字符串"));
+                }
+            }
+            return List.copyOf(result);
+        }
+    }
+}

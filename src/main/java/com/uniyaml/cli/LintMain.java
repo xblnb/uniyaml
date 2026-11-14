@@ -89,8 +89,10 @@ public final class LintMain {
         int errors = 0;
         int warnings = 0;
         int failedFiles = 0;
-        int emitted = 0;
         long started = System.nanoTime();
+
+        List<com.uniyaml.core.Instruction> collected = new ArrayList<>();
+        List<com.uniyaml.core.Diagnostic> emitDiagnostics = new ArrayList<>();
 
         for (Path file : files) {
             CompiledScript compiled;
@@ -104,7 +106,7 @@ public final class LintMain {
             }
 
             if (emitDir != null && !compiled.hasErrors()) {
-                emitted += emit(emitDir, compiled);
+                collected.addAll(compiled.instructions());
             }
 
             if (compiled.diagnostics().isEmpty()) {
@@ -125,7 +127,13 @@ public final class LintMain {
                 files.size(), files.size() - failedFiles, failedFiles, errors, warnings, elapsedMillis);
 
         if (emitDir != null) {
-            out.printf("已写出 %d 个数据包文件到 %s%n", emitted, emitDir.toAbsolutePath());
+            java.util.Map<String, String> generated =
+                    com.uniyaml.core.DatapackEmitter.emit(collected, emitDiagnostics);
+            int written = writeFiles(emitDir, generated);
+            for (com.uniyaml.core.Diagnostic diagnostic : emitDiagnostics) {
+                out.println("warning[" + diagnostic.code() + "]: " + diagnostic.message());
+            }
+            out.printf("已写出 %d 个数据包文件到 %s%n", written, emitDir.toAbsolutePath());
         }
 
         if (errors > 0) {
@@ -133,23 +141,13 @@ public final class LintMain {
         }
     }
 
-    /** 产生数据包文件的指令。只有这些指令的 Map 值才是「路径 -> JSON」。 */
-    private static final java.util.Set<String> DATA_DIRECTIVES = java.util.Set.of("recipes", "datapack");
-
-    /** 把编译产物里的数据包内容写成文件，目录结构与 {@code data/<ns>/...} 一致。 */
-    private static int emit(Path dir, CompiledScript compiled) throws IOException {
+    private static int writeFiles(Path dir, java.util.Map<String, String> files) throws IOException {
         int written = 0;
-        for (com.uniyaml.core.Instruction instruction : compiled.instructions()) {
-            if (!DATA_DIRECTIVES.contains(instruction.directive())
-                    || !(instruction.value() instanceof java.util.Map<?, ?> files)) {
-                continue;
-            }
-            for (java.util.Map.Entry<?, ?> entry : files.entrySet()) {
-                Path target = dir.resolve(String.valueOf(entry.getKey()));
-                Files.createDirectories(target.getParent());
-                Files.writeString(target, String.valueOf(entry.getValue()), StandardCharsets.UTF_8);
-                written++;
-            }
+        for (java.util.Map.Entry<String, String> entry : files.entrySet()) {
+            Path target = dir.resolve(entry.getKey());
+            Files.createDirectories(target.getParent());
+            Files.writeString(target, entry.getValue(), StandardCharsets.UTF_8);
+            written++;
         }
         return written;
     }

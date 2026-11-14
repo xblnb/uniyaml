@@ -14,6 +14,10 @@ public enum ValueKind {
     RECIPES("配方映射"),
     /** 数据包路径映射：键是 data/ 或 assets/ 下的路径，值是任意 JSON（YAML 写法）。 */
     DATAPACK("数据包路径映射"),
+    /** 物品定义：键是物品 id，值是 model/texture/lang/tags 等。 */
+    ITEMS("物品映射"),
+    /** 方块定义：键是方块 id，值是 model/texture/lang/tags 等。 */
+    BLOCKS("方块映射"),
     ANY("任意值");
 
     private final String label;

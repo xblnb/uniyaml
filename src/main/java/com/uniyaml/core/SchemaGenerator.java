@@ -132,6 +132,14 @@ public final class SchemaGenerator {
                 schema.put("additionalProperties", Map.of("type", "object"));
                 schema.put("propertyNames", Map.of("pattern", "^(data|assets)/[a-z0-9_.-]+/.+\\.json$"));
             }
+            case ITEMS, BLOCKS -> {
+                schema.put("type", "object");
+                schema.put("description", kind == ValueKind.ITEMS
+                        ? "键是物品 id，值是 model/texture/stack/rarity/lang/tags"
+                        : "键是方块 id，值是 model/texture/model_type/lang/tags/item_tags");
+                schema.put("additionalProperties", Map.of("type", "object"));
+                schema.put("propertyNames", Map.of("pattern", "^[a-z0-9_.-]+:[a-z0-9_./-]+$"));
+            }
             case ANY -> {
                 // 空 schema：任意值
             }

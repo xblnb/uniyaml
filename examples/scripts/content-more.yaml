@@ -1,0 +1,7 @@
+# 第二个文件：往同一个标签里继续加东西，验证跨文件聚合
+items:
+  uniyaml:sapphire:
+    texture: uniyaml:item/sapphire
+    lang:
+      en_us: Sapphire
+    tags: [uniyaml:gems]

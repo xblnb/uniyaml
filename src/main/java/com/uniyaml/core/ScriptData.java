@@ -8,7 +8,11 @@ import java.util.Map;
 /**
  * 脚本生成的数据包内容（内存中），供后续的虚拟 {@code PackResources} 读取。
  *
- * <p>按来源文件分组，重载时只清掉该文件的产物，不会误伤别的脚本。</p>
+ * <p>两类条目：</p>
+ * <ul>
+ *   <li><b>来源文件</b>：该文件被重载时按来源清理；</li>
+ *   <li><b>聚合产物</b>（source 为 null）：标签、lang 等跨文件合并的结果，每次重载整体重建。</li>
+ * </ul>
  */
 public final class ScriptData {
 
@@ -26,9 +30,19 @@ public final class ScriptData {
         files.put(path, new Entry(source, json));
     }
 
+    /** 跨文件聚合出来的产物：不归属任何单个文件。 */
+    public void putGenerated(String path, String json) {
+        files.put(path, new Entry(null, json));
+    }
+
     /** 清掉某个脚本文件之前生成的所有产物（该文件被重载或被删掉时调用）。 */
     public void clearSource(Path source) {
-        files.entrySet().removeIf(entry -> entry.getValue().source().equals(source));
+        files.entrySet().removeIf(entry -> source.equals(entry.getValue().source()));
+    }
+
+    /** 清掉跨文件聚合产物，重算前调用。 */
+    public void clearGenerated() {
+        files.entrySet().removeIf(entry -> entry.getValue().source() == null);
     }
 
     public void clear() {

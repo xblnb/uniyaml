@@ -1,0 +1,26 @@
+# 物品与方块：模型、语言、标签都会自动生成
+items:
+  uniyaml:ruby:
+    texture: uniyaml:item/ruby
+    stack: 64
+    rarity: rare
+    lang:
+      en_us: Ruby
+      zh_cn: 红宝石
+    tags: [uniyaml:gems]
+
+  uniyaml:ruby_nugget:
+    texture: uniyaml:item/ruby_nugget
+    lang:
+      en_us: Ruby Nugget
+      zh_cn: 红宝石碎片
+    tags: [uniyaml:gems]
+
+blocks:
+  uniyaml:ruby_block:
+    texture: uniyaml:block/ruby_block
+    lang:
+      en_us: Ruby Block
+      zh_cn: 红宝石块
+    tags: [uniyaml:ruby_blocks]
+    item_tags: [uniyaml:gems]

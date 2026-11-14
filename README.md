@@ -11,6 +11,7 @@
 | 离线 lint CLI | ✅ **已实测，见下方输出** |
 | 配方指令（YAML → 数据包 JSON） | ✅ **已实测，`--emit` 产出可校验的 JSON** |
 | 数据包直写（YAML ⊃ JSON，含锚点/合并键） | ✅ **回环语义相等 3/3** |
+| 物品/方块资产生成 + 跨文件标签聚合 | ✅ **已实测，生成物确定性** |
 | 增量编译 / 单文件重载 / 耗时回显 | ✅ **已实测（CLI 自检）** |
 | MC 侧接入（ScriptManager / 命令 / 事件） | ✅ 代码完成，已用 API 桩做类型校验 |
 | `./gradlew build` 完整构建 | ⚠️ 仍缺 `neoform-runtime` jar，见「网络说明」 |
@@ -175,6 +176,39 @@ datapack:
 
 **回环验证**：把原版 `oak_log` 战利品表，以及三种真实配方（crafting_shaped / crafting_shapeless / smelting）原样塞进 YAML 再导出，与原始 JSON 做键序无关的语义比较——**3/3 完全相等**。
 
+### 9. 物品与方块：模型 / 语言 / 标签自动生成
+
+```yaml
+items:
+  uniyaml:ruby:
+    texture: uniyaml:item/ruby   # 自动生成 item/generated 模型；也可用 model: 直接指定父模型
+    stack: 64
+    rarity: rare
+    lang: { en_us: Ruby, zh_cn: 红宝石 }
+    tags: [uniyaml:gems]
+
+blocks:
+  uniyaml:ruby_block:
+    texture: uniyaml:block/ruby_block
+    model_type: cube_all         # 默认 cube_all
+    lang: { en_us: Ruby Block, zh_cn: 红宝石块 }
+    tags: [uniyaml:ruby_blocks]  # 方块标签
+    item_tags: [uniyaml:gems]    # 它的物品形态加入物品标签
+```
+
+一个物品生成物品模型、lang、物品标签；一个方块生成 blockstate、方块模型、物品模型、lang、方块/物品标签。
+
+**跨文件聚合**是这一层的核心：多个文件会往同一个标签、同一个语言文件里加东西，所以 `ScriptData` 分成两类条目——"来源文件"和"聚合产物"，每次重载整体重建聚合产物：
+
+```
+data/uniyaml/tags/item/gems.json   ← content.yaml 的 ruby/ruby_nugget
+                                     + content-more.yaml 的 sapphire
+                                     + 方块的 item_tags
+assets/uniyaml/lang/en_us.json     ← 两个文件的词条合并
+```
+
+重复定义同一 id 给 `UY028` 警告并保留第一个。实测：两份文件产出 16 个文件；连续两次 `--emit` 的 SHA256 完全一致（生成物确定性，diff 不会抖）。
+
 ## 环境
 
 | 项 | 版本 |
@@ -216,6 +250,8 @@ src/main/java/com/uniyaml/
     SchemaGenerator         指令表 → JSON Schema
     recipe/                 配方契约 + 校验 + JSON 生成（原版 23 个类型）
     DatapackValidator       任意 data/ assets/ JSON 直写
+    DatapackEmitter         汇总所有指令 → 资源路径 → JSON（含跨文件聚合）
+    content/                物品/方块定义、校验、模型与标签生成
     JsonWriter              紧凑 JSON 序列化
   cli/LintMain              离线 lint / --emit / --cache 自检入口
   script/                   Minecraft 侧
@@ -255,6 +291,6 @@ debug:
 ## 下一步
 
 1. 网络恢复后跑通 `build` / `runClient`，验证 Mixin、命令、热重载；
-2. 虚拟 `PackResources`：把 `ScriptData` 挂成数据包，让配方真正进游戏，并联动 `/reload`；
-3. 文件监听（保存即生效）+ 物品/方块指令（含模型、贴图、lang 生成）；
+2. 虚拟 `PackResources`：把 `ScriptData` 挂成数据包/资源包，让配方和模型真正进游戏；
+3. 物品/方块的真实注册（`RegisterEvent`），把 `stack` / `rarity` 等属性接到游戏里；
 4. 契约挖掘器（静态扫描 + 运行时采集），把 mod 的配方/数据契约并入 schema 与校验。

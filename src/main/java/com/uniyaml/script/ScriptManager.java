@@ -56,8 +56,6 @@ public final class ScriptManager {
     private ScriptManager() {
         register(new com.uniyaml.script.handlers.LogHandler());
         register(new com.uniyaml.script.handlers.DebugHandler());
-        register(new com.uniyaml.script.handlers.RecipesHandler());
-        register(new com.uniyaml.script.handlers.DatapackHandler());
     }
 
     public void register(ScriptHandler handler) {
@@ -141,6 +139,8 @@ public final class ScriptManager {
         long compileNanos = 0;
         long execNanos = 0;
 
+        // 阶段 1：编译本次目标文件
+        List<Path> compiledFiles = new ArrayList<>();
         for (Path file : targets) {
             CompiledScript compiled;
 
@@ -163,11 +163,26 @@ public final class ScriptManager {
             }
 
             scripts.put(file, compiled);
+            compiledFiles.add(file);
+        }
 
-            // 该文件的指令如果被删掉了，之前生成的资源也要一并清掉
-            com.uniyaml.core.ScriptData.INSTANCE.clearSource(file);
+        if (only == null) {
+            // 磁盘上已删除的文件不再保留
+            scripts.keySet().retainAll(targets);
+        }
+
+        // 阶段 2：执行运行时指令（只执行本次重载的文件；数据类指令在阶段 3 统一处理）
+        for (Path file : compiledFiles) {
+            CompiledScript compiled = scripts.get(file);
+            if (compiled == null) {
+                continue;
+            }
 
             for (Instruction instruction : compiled.instructions()) {
+                if (com.uniyaml.core.DatapackEmitter.DATA_DIRECTIVES.contains(instruction.directive())) {
+                    continue;
+                }
+
                 ScriptHandler handler = handlers.get(instruction.directive());
                 if (handler == null) {
                     diagnostics.add(Diagnostic.error("UY001", instruction.span(),
@@ -186,6 +201,15 @@ public final class ScriptManager {
                 execNanos += System.nanoTime() - execStart;
             }
         }
+
+        // 阶段 3：统一生成数据包内容（标签/label 需要跨文件聚合，所以每次都整体重建）
+        List<Instruction> allInstructions = new ArrayList<>();
+        for (CompiledScript compiled : scripts.values()) {
+            allInstructions.addAll(compiled.instructions());
+        }
+        Map<String, String> generated = com.uniyaml.core.DatapackEmitter.emit(allInstructions, diagnostics);
+        com.uniyaml.core.ScriptData.INSTANCE.clearGenerated();
+        generated.forEach(com.uniyaml.core.ScriptData.INSTANCE::putGenerated);
 
         lastDiagnostics = List.copyOf(diagnostics);
         lastDiagnostics.forEach(this::logDiagnostic);
