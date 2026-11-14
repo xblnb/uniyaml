@@ -40,6 +40,9 @@ public final class ActionRegistry {
                 FieldSpec.required("text", ValueKind.STRING, "主标题"),
                 FieldSpec.optional("subtitle", ValueKind.STRING, "副标题")));
 
+        register(ActionSpec.of("log", "写一条日志（调试事件是否触发）",
+                FieldSpec.required("text", ValueKind.STRING, "日志文本")));
+
         register(ActionSpec.of("cancel", "取消事件（仅可取消的事件）"));
     }
 

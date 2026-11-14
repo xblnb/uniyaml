@@ -156,7 +156,11 @@ public final class ScriptManager {
             cache.retainOnly(targets);
             // 全量重载：旧产物全部作废，失败的脚本不该留下上次生成的资源
             com.uniyaml.core.ScriptData.INSTANCE.clear();
-            com.uniyaml.core.event.EventBindings.INSTANCE.clear();
+            // 只有真正执行指令的那次重载才重建事件绑定；
+            // 被抑制的重载（runHandlers=false）不清空，否则事件会在资源重载后静默失效
+            if (runHandlers) {
+                com.uniyaml.core.event.EventBindings.INSTANCE.clear();
+            }
         } else {
             Path resolved = dir.resolve(only).toAbsolutePath().normalize();
             if (!Files.isRegularFile(resolved)) {

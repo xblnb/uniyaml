@@ -25,6 +25,8 @@
 | MC 侧接入（ScriptManager / 命令 / 事件 / 资源包） | ✅ **真实编译通过**（javac + NFRT 缓存的合并 jar） |
 | `./gradlew build` 完整构建 | ✅ **成功**（本地离线仓库 + NeoGradle 7.0.145） |
 | 真实服务端运行 | ✅ **1293 条配方（原版 1290 + 生成 3），零异常** |
+| 真实客户端运行 | ✅ **模型/方块状态首次加载即命中；仅缺贴图（预期）** |
+| 事件运行时 | ✅ **`server.started` 派发与动作执行已验证** |
 
 ## 已实现的东西（这一轮）
 
@@ -593,6 +595,21 @@ debug:
 2. **`listResources` 的路径语义**：原版 `FilePackResources` 返回的是**相对命名空间根、含目录**的路径（`tags/item/gems.json`），我们返回了相对目录的 `gems.json`，导致 `TagLoader` 的 `fileToId` 越界。
 
 这两条都不是类型检查能发现的——所以"编译通过"和"跑起来"之间确实隔着一道必须跨过的坎。
+
+### 客户端验证（2026-11-14）
+
+```
+> Reloading ResourceManager: vanilla, mod_resources, mod/uniyaml, mod/neoforge, uniyaml_scripts
+> UniYAML: 生效 3 个脚本文件（重编译 3）· 0 条诊断
+> (无 “Unable to load model” / blockstate 错误)
+> Missing textures in model uniyaml:ruby#inventory: uniyaml:item/ruby
+```
+
+客户端侧要点：
+
+1. 客户端没有服务端实例，脚本原先是**从不加载**的，所以模型/语言根本不生成 → 新增 `ClientScriptReloadListener`（`RegisterClientReloadListenersEvent`），用 `reload(null, ...)` 生成资源；
+2. 生成时机必须在**第一次资源重载开始之前**：放在注册监听器时执行，模型第一次就能读到；放在 `FMLClientSetupEvent` 就晚了一轮（实测无效）；
+3. 剩下的 **Missing textures 告警是预期行为**：我们只生成模型 JSON，不生成 PNG，贴图需要用户提供。后续可加 `color:` 自动生成占位贴图（需要在 `ScriptData` 里支持二进制资源）。
 
 ## 下一步
 

@@ -67,6 +67,7 @@ public final class Actions {
                 }
                 player.connection.send(new ClientboundSetTitleTextPacket(TextParser.parse(text(call, "text"))));
             }
+            case "log" -> LOGGER.info("[UniYAML] {}", text(call, "text"));
             case "cancel" -> context.cancel();
             default -> LOGGER.warn("UniYAML: 未知动作 `{}`（编译期应已拦截）", call.id());
         }
