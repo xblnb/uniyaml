@@ -360,6 +360,17 @@ public final class LspFeatures {
                     required.add(field.name());
                 }
             }
+        } else {
+            ContractLibrary.Entry contract = ContractLibrary.INSTANCE
+                    .get(template.type()).orElse(null);
+            if (contract != null) {
+                for (ContractLibrary.Field field : contract.fields()) {
+                    names.add(field.name());
+                    if (field.required()) {
+                        required.add(field.name());
+                    }
+                }
+            }
         }
         text.append("| 字段 | ").append(String.join(", ", names)).append(" |\n");
         text.append("| 必填 | ").append(required.isEmpty() ? "无"
