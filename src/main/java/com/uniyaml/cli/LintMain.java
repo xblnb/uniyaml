@@ -61,6 +61,7 @@ public final class LintMain {
         boolean blocksCheck = false;
         boolean lootCheck = false;
         boolean worldgenCheck = false;
+        boolean diagCheck = false;
         boolean apiCheck = false;
         boolean itemsCheck = false;
         boolean phaseCheck = false;
@@ -97,6 +98,7 @@ public final class LintMain {
                 case "--blocks-check" -> blocksCheck = true;
                 case "--loot-check" -> lootCheck = true;
                 case "--worldgen-check" -> worldgenCheck = true;
+                case "--diag-check" -> diagCheck = true;
                 case "--api-check" -> apiCheck = true;
                 case "--items-check" -> itemsCheck = true;
                 case "--phase-check" -> phaseCheck = true;
@@ -185,6 +187,30 @@ public final class LintMain {
 
         DirectiveRegistry registry = DirectiveRegistry.builtin();
 
+        // 自动带上玩家实例里的快照：这样离线 lint 与游戏内重载用同一份输入，
+        // 不需要记三个 --xxx 参数。
+        Path autoDir = autoConfigDir(targets);
+        if (autoDir != null) {
+            if (registryFile == null) {
+                Path candidate = autoDir.resolve("registry.json");
+                if (Files.isRegularFile(candidate)) {
+                    registryFile = candidate;
+                }
+            }
+            if (recipesFile == null) {
+                Path candidate = autoDir.resolve("recipes.json");
+                if (Files.isRegularFile(candidate)) {
+                    recipesFile = candidate;
+                }
+            }
+            if (contractsDir == null) {
+                Path candidate = autoDir.resolve("contracts");
+                if (Files.isDirectory(candidate)) {
+                    contractsDir = candidate;
+                }
+            }
+        }
+
         if (schemaOnly) {
             out.println(SchemaGenerator.toJson(registry));
             return;
@@ -267,6 +293,11 @@ public final class LintMain {
             return;
         }
 
+        if (diagCheck) {
+            runDiagCheck(out);
+            return;
+        }
+
         if (tagsCheck) {
             runTagsCheck(out);
             return;
@@ -334,12 +365,16 @@ public final class LintMain {
         List<Path> filesForTemplates = collect(targets);
         var templateStore = new com.uniyaml.core.template.TemplateStore();
         var templateDiagnostics = new ArrayList<com.uniyaml.core.Diagnostic>();
+        com.uniyaml.core.registry.DeclaredIds.INSTANCE.clear();
         for (Path file : filesForTemplates) {
             try {
                 var templateRead = com.uniyaml.core.YamlReader.read(
                         com.uniyaml.core.SourceFile.read(file));
                 if (templateRead.root() != null) {
                     templateStore.collect(templateRead.root(), templateDiagnostics);
+                    if (templateRead.root() instanceof com.uniyaml.core.YamlMap map) {
+                        com.uniyaml.core.registry.DeclaredIds.INSTANCE.addFrom(map);
+                    }
                 }
             } catch (IOException e) {
                 // 读失败在编译阶段报
@@ -347,6 +382,7 @@ public final class LintMain {
         }
 
         ScriptCompiler compiler = new ScriptCompiler(registry).withTemplates(templateStore);
+        com.uniyaml.core.recipe.RecipeSpans.INSTANCE.clear();
         int errors = 0;
         int warnings = 0;
         int failedFiles = 0;
@@ -1318,6 +1354,157 @@ public final class LintMain {
         out.println("离线检查：.\\tools\\lint.ps1 " + dir);
     }
 
+    /**
+     * 诊断正确性自检：BOM、声明 id 不误报、定位精度、拓扑"只报新增环"、删除影响有替代时不报。
+     * 这些是"像拼写检查一样可信"的底线，回归时最先跑它。
+     */
+    private static void runDiagCheck(PrintStream out) {
+        int failures = 0;
+        out.println("\n== 诊断正确性自检 ==");
+
+        var bom = compileYaml("bom.yaml", "\uFEFFlog: \"ok\"\n");
+        failures += check(!hasCode(bom.diagnostics(), "UY001"), "UTF-8 BOM 不产生未知指令", out);
+
+        com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.restore(
+                java.util.Set.of("minecraft:stone", "minecraft:stick"),
+                java.util.Set.of(), java.util.Set.of("c:ingots"), java.util.Set.of());
+        com.uniyaml.core.registry.DeclaredIds.INSTANCE.clear();
+        com.uniyaml.core.recipe.RecipeSpans.INSTANCE.clear();
+
+        String declared = String.join("\n",
+                "items:",
+                "  uniyaml:brand_new:",
+                "    texture: minecraft:item/stick",
+                "tags:",
+                "  item:",
+                "    uniyaml:new_tag:",
+                "      add: [minecraft:stone]",
+                "recipes:",
+                "  uniyaml:declared_use:",
+                "    type: minecraft:crafting_shapeless",
+                "    ingredients: [uniyaml:brand_new, \"#uniyaml:new_tag\"]",
+                "    result: {id: minecraft:stone}",
+                "") + "\n";
+        var declaredRead = com.uniyaml.core.YamlReader.read(
+                new com.uniyaml.core.SourceFile(java.nio.file.Path.of("declared.yaml"), declared));
+        if (declaredRead.root() instanceof com.uniyaml.core.YamlMap map) {
+            com.uniyaml.core.registry.DeclaredIds.INSTANCE.addFrom(map);
+        }
+        var declaredCompiled = compileYaml("declared.yaml", declared);
+        var declaredEmit = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        com.uniyaml.core.DatapackEmitter.emit(declaredCompiled.instructions(), declaredEmit);
+        var declaredAll = new java.util.ArrayList<>(declaredCompiled.diagnostics());
+        declaredAll.addAll(declaredEmit);
+        failures += check(declaredAll.stream().noneMatch(d ->
+                        d.code().equals("UY040") || d.code().equals("UY041")),
+                "同一文件声明的物品/标签不误报", out);
+
+        String typo = String.join("\n",
+                "recipes:",
+                "  uniyaml:typo:",
+                "    type: minecraft:crafting_shapeless",
+                "    ingredients: [minecraft:ston]",
+                "    result: {id: minecraft:stick}",
+                "") + "\n";
+        var typoDiag = compileYaml("typo.yaml", typo).diagnostics().stream()
+                .filter(d -> d.code().equals("UY040")).findFirst().orElse(null);
+        failures += check(typoDiag != null && typoDiag.span().startLine() == 4,
+                "UY040 定位到值所在行（不是配方标题）", out);
+
+        var baseline = java.util.List.of(entry("minecraft:stone_from_smelting", "minecraft:smelting",
+                java.util.List.of("minecraft:cobblestone"), java.util.List.of("minecraft:stone")));
+        String cycle = String.join("\n",
+                "recipes:",
+                "  uniyaml:parity_cycle:",
+                "    type: minecraft:crafting_shapeless",
+                "    ingredients: [minecraft:stone]",
+                "    result: {id: minecraft:cobblestone}",
+                "") + "\n";
+        var cycleCompiled = compileYaml("cycle.yaml", cycle);
+        var cycleEmit = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        var cycleGenerated = com.uniyaml.core.DatapackEmitter.emit(
+                cycleCompiled.instructions(), cycleEmit);
+        var cycleDiag = com.uniyaml.core.topology.TopologyAnalyzer.analyze(baseline,
+                        com.uniyaml.core.topology.RecipeGraphEntries.fromPack(cycleGenerated),
+                        java.util.List.of(), anchor("cycle.yaml"),
+                        com.uniyaml.core.topology.TopologyConfig.empty())
+                .stream().filter(d -> d.code().equals("UY043")).findFirst().orElse(null);
+        failures += check(cycleDiag != null && cycleDiag.span().startLine() == 2,
+                "新增环报 UY043 且挂在配方行", out);
+
+        var baselineCycle = java.util.List.of(
+                entry("minecraft:stone_from_smelting", "minecraft:smelting",
+                        java.util.List.of("minecraft:cobblestone"), java.util.List.of("minecraft:stone")),
+                entry("minecraft:cobble_from_stone", "minecraft:crafting",
+                        java.util.List.of("minecraft:stone"), java.util.List.of("minecraft:cobblestone")));
+        String unrelated = String.join("\n",
+                "recipes:",
+                "  uniyaml:unrelated:",
+                "    type: minecraft:crafting_shapeless",
+                "    ingredients: [minecraft:dirt]",
+                "    result: {id: minecraft:stick}",
+                "") + "\n";
+        var unrelatedCompiled = compileYaml("unrelated.yaml", unrelated);
+        var unrelatedEmit = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        var unrelatedGenerated = com.uniyaml.core.DatapackEmitter.emit(
+                unrelatedCompiled.instructions(), unrelatedEmit);
+        var unrelatedTopo = com.uniyaml.core.topology.TopologyAnalyzer.analyze(baselineCycle,
+                com.uniyaml.core.topology.RecipeGraphEntries.fromPack(unrelatedGenerated),
+                java.util.List.of(), anchor("unrelated.yaml"),
+                com.uniyaml.core.topology.TopologyConfig.empty());
+        failures += check(noCode(unrelatedTopo, "UY043"), "基线已有的环不重复报", out);
+
+        var torchBaseline = java.util.List.of(entry("minecraft:torch", "minecraft:crafting",
+                java.util.List.of("minecraft:coal", "minecraft:stick"),
+                java.util.List.of("minecraft:torch")));
+        var removeCompiled = compileYaml("remove.yaml", "recipe_remove:\n  - id: minecraft:torch\n");
+        var removeTopo = com.uniyaml.core.topology.TopologyAnalyzer.analyze(torchBaseline,
+                java.util.List.of(), filtersFrom(removeCompiled.instructions()),
+                anchor("remove.yaml"), com.uniyaml.core.topology.TopologyConfig.empty());
+        failures += check(!noCode(removeTopo, "UY042"), "删除唯一来源报 UY042", out);
+
+        String readd = String.join("\n",
+                "recipe_remove:",
+                "  - id: minecraft:torch",
+                "recipes:",
+                "  uniyaml:torch_again:",
+                "    type: minecraft:crafting_shapeless",
+                "    ingredients: [minecraft:coal, minecraft:stick]",
+                "    result: {id: minecraft:torch}",
+                "") + "\n";
+        var readdCompiled = compileYaml("readd.yaml", readd);
+        var readdEmit = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        var readdGenerated = com.uniyaml.core.DatapackEmitter.emit(
+                readdCompiled.instructions(), readdEmit);
+        var readdTopo = com.uniyaml.core.topology.TopologyAnalyzer.analyze(torchBaseline,
+                com.uniyaml.core.topology.RecipeGraphEntries.fromPack(readdGenerated),
+                filtersFrom(readdCompiled.instructions()), anchor("readd.yaml"),
+                com.uniyaml.core.topology.TopologyConfig.empty());
+        failures += check(noCode(readdTopo, "UY042"), "有替代来源时不报 UY042", out);
+
+        com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.clear();
+        com.uniyaml.core.registry.DeclaredIds.INSTANCE.clear();
+        com.uniyaml.core.recipe.RecipeSpans.INSTANCE.clear();
+
+        if (failures > 0) {
+            System.exit(1);
+        }
+    }
+
+    private static com.uniyaml.core.recipe.RecipeGraph.Entry entry(String id, String type,
+                                                                  java.util.List<String> inputs,
+                                                                  java.util.List<String> outputs) {
+        return new com.uniyaml.core.recipe.RecipeGraph.Entry(id, type, inputs, outputs, false);
+    }
+
+    private static com.uniyaml.core.SourceSpan anchor(String name) {
+        return new com.uniyaml.core.SourceSpan(java.nio.file.Path.of(name), 1, 1, 1, 1);
+    }
+
+    private static boolean noCode(java.util.List<com.uniyaml.core.Diagnostic> diagnostics, String code) {
+        return diagnostics.stream().noneMatch(diagnostic -> diagnostic.code().equals(code));
+    }
+
     /** 战利品表自检：路径推断、drops 编译、table 透传、错误码与确定性。 */
     private static void runLootCheck(PrintStream out) {
         int failures = 0;
@@ -2265,6 +2452,31 @@ public final class LintMain {
                 label, cache.hits(), cache.misses(), totalMillis, diagnostics);
         out.printf("%-42s %d 个文件，平均 %.2f ms/文件%n", "", files.size(),
                 files.isEmpty() ? 0.0 : parseNanos / 1_000_000.0 / files.size());
+    }
+
+    /** 从目标路径向上找 {@code config/uniyaml}；没有目标时看当前目录。 */
+    private static Path autoConfigDir(List<String> targets) {
+        if (targets.isEmpty()) {
+            Path def = Path.of("config", "uniyaml");
+            return Files.isDirectory(def) ? def.toAbsolutePath().normalize() : null;
+        }
+        for (String target : targets) {
+            Path path = Path.of(target).toAbsolutePath().normalize();
+            Path current = Files.isDirectory(path) ? path : path.getParent();
+            while (current != null) {
+                Path parent = current.getParent();
+                if ("uniyaml".equals(fileName(current)) && parent != null
+                        && "config".equals(fileName(parent))) {
+                    return current;
+                }
+                current = parent;
+            }
+        }
+        return null;
+    }
+
+    private static String fileName(Path path) {
+        return path.getFileName() == null ? "" : path.getFileName().toString();
     }
 
     private static List<Path> collect(List<String> targets) {

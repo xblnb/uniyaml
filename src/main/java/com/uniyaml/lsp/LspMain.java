@@ -42,6 +42,13 @@ public final class LspMain {
     private static final Map<String, String> DOCUMENTS = com.uniyaml.lsp.LspDocuments.ALL;
     private static final DirectiveRegistry REGISTRY = DirectiveRegistry.builtin();
 
+    /** 脚本目录里已声明的 id（启动时扫一次，保存时刷新）。 */
+    private static volatile com.uniyaml.core.registry.DeclaredIds.Snapshot workspaceIds =
+            new com.uniyaml.core.registry.DeclaredIds.Snapshot();
+    private static long registryMtime = -1;
+    private static long recipesMtime = -1;
+    private static long contractsMtime = -1;
+
     private LspMain() {
     }
 
@@ -68,10 +75,14 @@ public final class LspMain {
         }
         if (contracts != null && Files.isDirectory(contracts)) {
             ContractLibrary.INSTANCE.load(contracts);
+            contractsMtime = mtime(contracts);
         }
         if (recipesFile != null && Files.isRegularFile(recipesFile)) {
             TopologyBaseline.INSTANCE.load(recipesFile);
+            recipesMtime = mtime(recipesFile);
         }
+        refreshWorkspaceIds();
+        loadSnapshotIfChanged();
 
         java.io.InputStream in = System.in;
         OutputStream out = System.out;
@@ -141,8 +152,11 @@ public final class LspMain {
             }
             case "shutdown" -> respond(out, id, null);
             case "exit" -> System.exit(0);
-            case "textDocument/didOpen", "textDocument/didChange", "textDocument/didSave" ->
-                    publish(out, params);
+            case "textDocument/didOpen", "textDocument/didChange" -> publish(out, params);
+            case "textDocument/didSave" -> {
+                refreshWorkspaceIds();
+                publish(out, params);
+            }
             case "textDocument/completion" -> complete(out, id, params);
             case "textDocument/hover" -> hoverRequest(out, id, params);
             case "textDocument/definition" -> definitionRequest(out, id, params);
@@ -171,6 +185,9 @@ public final class LspMain {
         }
 
         DOCUMENTS.put(document.uri, document.text);
+        loadSnapshotIfChanged();
+        prepareDeclaredIds(document);
+        com.uniyaml.core.recipe.RecipeSpans.INSTANCE.clear();
         // 单文档内也可能定义 _templates，先收集再编译，否则 template: 会被当成未知字段
         var templateStore = new com.uniyaml.core.template.TemplateStore();
         var templateDiagnostics = new ArrayList<Diagnostic>();
@@ -190,6 +207,12 @@ public final class LspMain {
         diagnostics.addAll(templateDiagnostics);
 
         List<Instruction> instructions = compiled.instructions();
+
+        // 与游戏内同一套"生成期"检查：重复定义等（UY028）也在编辑器里出现
+        List<Diagnostic> emitDiagnostics = new ArrayList<>();
+        com.uniyaml.core.DatapackEmitter.emit(instructions, emitDiagnostics);
+        diagnostics.addAll(emitDiagnostics);
+
         if (TopologyBaseline.INSTANCE.loaded()) {
             Map<String, String> generated = new LinkedHashMap<>();
             for (Instruction instruction : instructions) {
@@ -222,6 +245,59 @@ public final class LspMain {
         payload.put("uri", document.uri);
         payload.put("diagnostics", items);
         notify(out, "textDocument/publishDiagnostics", payload);
+    }
+
+    // ---------------------------------------------------------------- 上下文刷新
+
+    private static void refreshWorkspaceIds() {
+        Path scripts = ROOT == null ? null : ROOT.resolve("config/uniyaml/scripts");
+        workspaceIds = com.uniyaml.core.registry.DeclaredIds.scan(scripts);
+    }
+
+    /** 脚本目录的声明 + 当前文档（可能未保存）的声明，一起喂给引用检查。 */
+    private static void prepareDeclaredIds(Document document) {
+        var base = workspaceIds;
+        java.util.Set<String> items = new java.util.LinkedHashSet<>(base.items());
+        java.util.Set<String> blocks = new java.util.LinkedHashSet<>(base.blocks());
+        java.util.Set<String> tags = new java.util.LinkedHashSet<>(base.tags());
+        com.uniyaml.core.registry.DeclaredIds ids = com.uniyaml.core.registry.DeclaredIds.INSTANCE;
+        ids.replace(items, blocks, tags);
+        ids.addFromText(document.path, document.text);
+    }
+
+    /** registry.json / recipes.json / contracts 变了才重读（大文件，不能每次按键都读）。 */
+    private static void loadSnapshotIfChanged() {
+        if (ROOT == null) {
+            return;
+        }
+        Path registry = ROOT.resolve("config/uniyaml/registry.json");
+        long registryTime = mtime(registry);
+        if (registryTime >= 0 && registryTime != registryMtime) {
+            com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.load(registry);
+            registryMtime = registryTime;
+        }
+
+        Path recipes = recipesFile != null ? recipesFile : ROOT.resolve("config/uniyaml/recipes.json");
+        long recipesTime = mtime(recipes);
+        if (recipesTime >= 0 && recipesTime != recipesMtime) {
+            TopologyBaseline.INSTANCE.load(recipes);
+            recipesMtime = recipesTime;
+        }
+
+        Path contractsDir = ROOT.resolve("config/uniyaml/contracts");
+        long contractsTime = mtime(contractsDir);
+        if (contractsTime >= 0 && contractsTime != contractsMtime) {
+            ContractLibrary.INSTANCE.load(contractsDir);
+            contractsMtime = contractsTime;
+        }
+    }
+
+    private static long mtime(Path path) {
+        try {
+            return Files.getLastModifiedTime(path).toMillis();
+        } catch (Exception e) {
+            return -1;
+        }
     }
 
     private record Document(String uri, Path path, String text) {

@@ -58,6 +58,9 @@
 | 跨加载器一致性（含 loot/worldgen） | ✅ **同一脚本集：0 文件差异、同一清单哈希；顺带修了模板共享与模型键顺序** |
 | 首次运行脚手架（改一行 → reload） | ✅ **真机：`Loaded 1290 → 1291`；脚手架自带三步注释** |
 | 编辑器零配置（jar 自发现 LSP） | ✅ **单 jar：补全/诊断 4/4；扩展不用填 classpath** |
+| 默认检查（引用 / 死路 / 循环） | ✅ **编辑器与游戏内同源；声明 id 不误报；UY040 精确到值** |
+| 诊断延迟（p95 < 100 ms） | ✅ **10 条配方 12 ms / 200 条 29 ms** |
+| 编译器与游戏内一致 | ✅ **`examples/parity` 语料逐条相同（码 + 文件:行:列）** |
 
 ## 已实现的东西（这一轮）
 
@@ -92,6 +95,21 @@ error[UY004]: 字段 `name` 期望字符串，实际是整数 123
 错误码：`UY001` 未知指令、`UY002` 未知字段、`UY003` 缺必填、`UY004` 类型不符、`UY005` 语法错误、`UY006` 枚举非法、`UY007` 根节点非映射、`UY008` 重复键、`UY009` IO、`UY010` 执行失败、`UY020` 未收录的配方类型、`UY021` 配方 id 非法、`UY023` pattern 不合法、`UY024` 原料/物品堆不合法、`UY025` 数据包路径非法、`UY026` 不支持的值类型、`UY027` 合并键非法。战利品表：`UY070`–`UY074`（id、形状、item/tag、count、选项）；世界生成：`UY064`（改了要重启）、`UY080`–`UY084`（id、结构、ore 字段、height、biomes/step）。
 
 **文件级隔离**：一个文件有错，整份不生效；其余文件照常执行。
+
+### 1.1 默认检查：引用完整性 / 死路物品 / 循环依赖
+
+启动过一次服务端后，`registry.json` 与 `recipes.json` 就是检查的输入；命令行和编辑器
+按路径自动发现它们，不需要记参数。
+
+- `UY040` / `UY041`：引用的物品/标签不存在——**位置精确到那个值**，不是整条配方；
+- `UY042`：删配方后，物品失去唯一配方来源（还有别的来源就不报）；
+- `UY043`：新增配方形成了**新的**环（基线里本来就有的环不重复报）。
+
+防误报是硬约束：脚本里声明的 `items` / `blocks` / `tags` 视为已知（含未保存内容）、
+`#tag` 按标签查、BOM 会被剥掉、快照缺失时宁可不报。
+延迟预算 p95 < 100 ms（实测 10 条配方 12 ms、200 条 29 ms）。
+同一份语料（[examples/parity](examples/parity/README.md)）在真机和 `lint.ps1` 下
+诊断逐条相同（码 + 文件:行:列）。细节与回归命令见 [docs/diagnostics.md](docs/diagnostics.md)。
 
 ### 2. 单一事实来源的指令定义
 
@@ -705,6 +723,8 @@ $ .\tools\lint.ps1 --normalize examples\contracts-invalid\unquoted-version.yaml
 
 .\tools\lint.ps1           # 离线校验脚本（不依赖以上任何一步）
 .\tools\lint.ps1 --scaffold config\uniyaml\scripts   # 写出首次运行示例
+.\tools\lint.ps1 --diag-check   # 诊断正确性自检（BOM/声明 id/定位/新旧环/UY042）
+.\tools\lint.ps1 --refs         # 引用完整性单元自检
 .\tools\lint.ps1 --cache   # 增量编译自检
 .\tools\lint.ps1 --schema  # 打印 JSON Schema
 .\tools\lint.ps1 --emit build\datapack examples\scripts   # 导出数据包
@@ -718,6 +738,8 @@ $ .\tools\lint.ps1 --normalize examples\contracts-invalid\unquoted-version.yaml
 .\tools\lint.ps1 --vars                                   # 持久变量自检
 .\tools\lint.ps1 --conformance                            # 一致性用例（第三方可复现）
 .\tools\lint.ps1 --normalize x.yaml --out x.json          # YAML/JSON → 规范 JSON
+.\tools\latency.ps1                                      # LSP 延迟预算（p95 < 100ms）
+.\tools\lsp-ref-check.ps1                                # 编辑器引用检查（声明不误报/位置在值上）
 .\tools\typecheck.ps1      # 对真实 MC/NeoForge 类做编译检查（不用 Gradle）
 ```
 

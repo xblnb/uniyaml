@@ -71,16 +71,43 @@ public final class TopologyAnalyzer {
         merged.addAll(added);
 
         RecipeGraph mergedGraph = RecipeGraph.of(merged);
+        Set<Set<String>> baselineCycles = new java.util.HashSet<>();
+        for (List<String> cycle : baseGraph.cycles()) {
+            baselineCycles.add(new LinkedHashSet<>(cycle));
+        }
         for (List<String> cycle : mergedGraph.cycles()) {
             if (config.cycleAllowed(cycle) || !touches(cycle, added)) {
                 continue;
             }
-            diagnostics.add(Diagnostic.warning("UY043", addedSpan,
+            // 基线里本来就有的环，不是这次新增造成的——报出来就是误报
+            if (baselineCycles.contains(new LinkedHashSet<>(cycle))) {
+                continue;
+            }
+            SourceSpan span = cycleSpan(cycle, added, addedSpan);
+            diagnostics.add(Diagnostic.warning("UY043", span,
                             "新增配方形成了循环依赖: " + String.join(" ⇄ ", cycle))
                     .withHint("如为设计上的闭环：在 `topology.allowed_cycles` 里列出这组物品"));
         }
 
         return diagnostics;
+    }
+
+    /** 环上有新增配方时，把诊断挂到那条配方的 YAML 行；找不到就退回调用方给的锚点。 */
+    private static SourceSpan cycleSpan(List<String> cycle, List<RecipeGraph.Entry> added,
+                                        SourceSpan fallback) {
+        Set<String> items = new LinkedHashSet<>(cycle);
+        for (RecipeGraph.Entry entry : added) {
+            boolean related = entry.inputs().stream().anyMatch(items::contains)
+                    || entry.outputs().stream().anyMatch(items::contains);
+            if (!related) {
+                continue;
+            }
+            SourceSpan span = com.uniyaml.core.recipe.RecipeSpans.INSTANCE.get(entry.id());
+            if (span != null) {
+                return span;
+            }
+        }
+        return fallback;
     }
 
     private static boolean touches(List<String> cycle, List<RecipeGraph.Entry> added) {

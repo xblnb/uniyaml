@@ -100,7 +100,9 @@ public final class ContentBootstrap {
                 continue;
             }
 
-            diagnostics.addAll(compiled.diagnostics());
+            // 启动期只报"注册内容"的错误：配方/标签的错误在服务端重载时统一报，
+            // 否则玩家会看到一条不属于启动期的 "启动期脚本错误"。
+            addStartupDiagnostics(compiled, diagnostics);
             if (compiled.hasErrors()) {
                 continue;
             }
@@ -115,6 +117,31 @@ public final class ContentBootstrap {
         publishWorldgen(worldgen);
 
         return new Content(items, blocks, worldgen, diagnostics);
+    }
+
+    /** 只保留落在 items / blocks / worldgen 指令块内的诊断。 */
+    private static void addStartupDiagnostics(CompiledScript compiled, List<Diagnostic> diagnostics) {
+        List<com.uniyaml.core.SourceSpan> startupSpans = new java.util.ArrayList<>();
+        for (Instruction instruction : compiled.instructions()) {
+            if (instruction.directive().equals("items")
+                    || instruction.directive().equals("blocks")
+                    || instruction.directive().equals("worldgen")) {
+                startupSpans.add(instruction.span());
+            }
+        }
+        if (startupSpans.isEmpty()) {
+            return;
+        }
+        for (Diagnostic diagnostic : compiled.diagnostics()) {
+            com.uniyaml.core.SourceSpan span = diagnostic.span();
+            boolean inside = startupSpans.stream().anyMatch(startup ->
+                    startup.file().equals(span.file())
+                            && span.startLine() >= startup.startLine()
+                            && span.endLine() <= startup.endLine());
+            if (inside) {
+                diagnostics.add(diagnostic);
+            }
+        }
     }
 
     /** 把启动期世界生成文件放进 {@link com.uniyaml.core.ScriptData}，供数据包读取。 */

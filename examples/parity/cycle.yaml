@@ -1,0 +1,7 @@
+﻿recipes:
+  uniyaml:parity_cycle:
+    type: minecraft:crafting_shapeless
+    ingredients: [minecraft:stone]
+    result: {id: minecraft:cobblestone}
+recipe_remove:
+  - id: minecraft:torch

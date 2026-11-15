@@ -8,8 +8,17 @@ import java.util.Optional;
 
 /**
  * 一份脚本文件的内容。报错渲染需要回读具体行，所以文本要留着。
+ *
+ * <p>构造函数会去掉 UTF-8 BOM：Windows 记事本默认写 BOM，不去掉的话第一个键会变成
+ * {@code \uFEFFitems}，报"未知指令"——那是编辑器的问题，不该让作者背。</p>
  */
 public record SourceFile(Path path, String text) {
+
+    public SourceFile {
+        if (text != null && !text.isEmpty() && text.charAt(0) == '\uFEFF') {
+            text = text.substring(1);
+        }
+    }
 
     public static SourceFile read(Path path) throws IOException {
         return new SourceFile(path, Files.readString(path, StandardCharsets.UTF_8));

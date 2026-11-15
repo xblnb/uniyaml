@@ -1,0 +1,9 @@
+﻿recipes:
+  uniyaml:parity_typo:
+    type: minecraft:crafting_shapeless
+    ingredients: [minecraft:ston]
+    result: {id: minecraft:stick}
+  uniyaml:parity_missing:
+    type: minecraft:crafting_shaped
+    pattern: ["XX"]
+    key: {X: minecraft:stone}

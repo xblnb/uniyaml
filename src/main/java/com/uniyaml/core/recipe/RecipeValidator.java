@@ -45,6 +45,9 @@ public final class RecipeValidator {
                 continue;
             }
 
+            // 拓扑诊断要能指回这条配方所在的 YAML 行
+            RecipeSpans.INSTANCE.put(id, entry.keySpan());
+
             if (!(entry.value() instanceof YamlMap body)) {
                 diagnostics.add(Diagnostic.error("UY004", entry.value().span(),
                         "配方 `" + id + "` 期望映射（type + 字段），实际是" + describe(entry.value())));
@@ -188,8 +191,8 @@ public final class RecipeValidator {
         }
 
         if (ok) {
-            // 引用完整性：物品/标签是否存在（有注册表快照时生效）
-            ReferenceChecker.check(json, body.span(), diagnostics);
+            // 引用完整性：物品/标签是否存在（有注册表快照时生效）；位置精确到具体值
+            ReferenceChecker.check(body, diagnostics);
             ok = crossCheckShaped(id, json,
                     patternEntry == null ? body.span() : patternEntry.value().span(), diagnostics);
         }

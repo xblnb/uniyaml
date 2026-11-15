@@ -1,0 +1,12 @@
+﻿items:
+  uniyaml:parity_thing:
+    texture: minecraft:item/stick
+tags:
+  item:
+    uniyaml:parity_tag:
+      add: [uniyaml:parity_thing]
+recipes:
+  uniyaml:parity_ok:
+    type: minecraft:crafting_shapeless
+    ingredients: [uniyaml:parity_thing, "#uniyaml:parity_tag", minecraft:stick]
+    result: {id: minecraft:stick}

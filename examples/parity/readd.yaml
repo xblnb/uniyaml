@@ -1,0 +1,5 @@
+﻿recipes:
+  uniyaml:parity_torch:
+    type: minecraft:crafting_shapeless
+    ingredients: [minecraft:coal, minecraft:stick]
+    result: {id: minecraft:torch}

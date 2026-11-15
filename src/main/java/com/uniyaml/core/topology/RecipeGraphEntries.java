@@ -87,13 +87,14 @@ public final class RecipeGraphEntries {
         return false;
     }
 
-    /** {@code data/<ns>/recipe/<path>.json} → {@code ns:path}。 */
+    /** {@code data/<ns>/recipe/<path>.json} → {@code ns:path}（recipe/ 下可再分子目录）。 */
     private static String recipeId(String path) {
         if (!path.startsWith("data/") || !path.endsWith(".json")) {
             return null;
         }
         String[] parts = path.split("/");
-        if (parts.length < 5 || !"recipe".equals(parts[2])) {
+        // data / <ns> / recipe / <name>.json —— 顶层配方只有 4 段
+        if (parts.length < 4 || !"recipe".equals(parts[2])) {
             return null;
         }
         String namespace = parts[1];

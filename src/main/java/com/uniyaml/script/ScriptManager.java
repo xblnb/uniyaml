@@ -181,12 +181,20 @@ public final class ScriptManager {
         // 先收集所有目标文件的 _templates：模板可以跨文件引用
         com.uniyaml.core.template.TemplateStore templates =
                 new com.uniyaml.core.template.TemplateStore();
+        if (only == null) {
+            // 声明 id 要跟着全量重载重建；单文件重载保留其余文件的声明
+            com.uniyaml.core.registry.DeclaredIds.INSTANCE.clear();
+            com.uniyaml.core.recipe.RecipeSpans.INSTANCE.clear();
+        }
         for (Path file : targets) {
             try {
                 var templateRead = com.uniyaml.core.YamlReader.read(
                         com.uniyaml.core.SourceFile.read(file));
                 if (templateRead.root() != null) {
                     templates.collect(templateRead.root(), diagnostics);
+                    if (templateRead.root() instanceof com.uniyaml.core.YamlMap map) {
+                        com.uniyaml.core.registry.DeclaredIds.INSTANCE.addFrom(map);
+                    }
                 }
             } catch (IOException e) {
                 // 读失败留给阶段 1 报 UY009
