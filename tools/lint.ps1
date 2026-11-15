@@ -18,7 +18,8 @@ $out = Join-Path $root 'x-lint\classes'
 New-Item -ItemType Directory $out -Force | Out-Null
 
 $sources = Get-ChildItem (Join-Path $root 'src\main\java\com\uniyaml\core'),
-                          (Join-Path $root 'src\main\java\com\uniyaml\cli') `
+                          (Join-Path $root 'src\main\java\com\uniyaml\cli'),
+                          (Join-Path $root 'src\main\java\com\uniyaml\api') `
                       -Recurse -Filter *.java | ForEach-Object { $_.FullName }
 
 $javac = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin\javac.exe' } else { 'javac' }

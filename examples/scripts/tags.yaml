@@ -1,0 +1,8 @@
+# 标签编辑（数据面）：只能追加或整表替换；删除单个条目数据包做不到。
+tags:
+  item:
+    c:gems:
+      add: [uniyaml:ruby]
+    c:storage_blocks:
+      replace: true
+      add: ["#c:gems"]

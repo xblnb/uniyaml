@@ -36,12 +36,16 @@ public final class ContentCollector {
 
     private static final Set<String> ITEM_FIELDS = Set.of("model", "texture", "stack", "rarity",
             "durability", "food", "tool", "tier", "lang", "tags");
-    private static final Set<String> BLOCK_FIELDS = Set.of("model", "texture", "model_type",
+    private static final Set<String> BLOCK_FIELDS = Set.of("model", "texture", "model_type", "block_type",
             "hardness", "resistance", "light", "sound", "requires_tool", "lang", "tags", "item_tags");
 
     private static final List<String> TOOLS = List.of("sword", "pickaxe", "axe", "shovel", "hoe");
     private static final List<String> TIERS =
             List.of("wooden", "stone", "iron", "gold", "diamond", "netherite");
+    /** 已支持的复合类型；其余在解析阶段明确拒绝（UY060），而不是悄悄退化成方块。 */
+    private static final List<String> BLOCK_TYPES = List.of("slab", "falling", "pressure_plate");
+    private static final List<String> BLOCK_TYPES_ROADMAP = List.of("stairs", "fence", "wall", "button");
+
     private static final List<String> SOUNDS = List.of("stone", "wood", "gravel", "grass", "sand",
             "wool", "glass", "metal", "plant", "snow", "ladder", "bamboo", "deepslate",
             "netherite_block", "mud");
@@ -129,6 +133,20 @@ public final class ContentCollector {
             String model = fields.string("model").orElse(null);
             String texture = fields.string("texture").orElse(null);
             String modelType = fields.string("model_type").orElse("cube_all");
+            String blockType = fields.string("block_type").orElse(null);
+            if (blockType != null && BLOCK_TYPES_ROADMAP.contains(blockType)) {
+                diagnostics.add(Diagnostic.error("UY060", entry.keySpan(),
+                                "`block_type: " + blockType + "` 还没有实现")
+                        .withHint("当前支持: " + String.join(", ", BLOCK_TYPES)
+                                + "；" + blockType + " 需要完整变体表，列入下一版"));
+                continue;
+            }
+            if (blockType != null && !BLOCK_TYPES.contains(blockType)) {
+                diagnostics.add(Diagnostic.error("UY002", entry.keySpan(),
+                                "`block_type` 不支持 `" + blockType + "`")
+                        .withHint("可用: " + String.join(", ", BLOCK_TYPES)));
+                continue;
+            }
             Float hardness = fields.decimal("hardness", 0f, 100f).orElse(null);
             Float resistance = fields.decimal("resistance", 0f, 1000f).orElse(null);
             Integer light = fields.integer("light", 0, 15).orElse(null);
@@ -154,7 +172,7 @@ public final class ContentCollector {
                 continue;
             }
 
-            blocks.put(entry.key(), new BlockDef(entry.key(), model, texture, modelType,
+            blocks.put(entry.key(), new BlockDef(entry.key(), model, texture, modelType, blockType,
                     hardness, resistance, light, sound, requiresTool,
                     lang, tags, itemTags, entry.value().span()));
         }
@@ -213,12 +231,7 @@ public final class ContentCollector {
             String path = block.path();
             String modelRef = block.model() != null ? block.model() : namespace + ":block/" + path;
 
-            files.put("assets/" + namespace + "/blockstates/" + path + ".json",
-                    JsonWriter.write(blockState(modelRef)));
-            files.put("assets/" + namespace + "/models/block/" + path + ".json",
-                    JsonWriter.write(blockModel(block)));
-            files.put("assets/" + namespace + "/models/item/" + path + ".json",
-                    JsonWriter.write(Map.of("parent", modelRef)));
+            emitBlock(files, block, namespace, path, modelRef);
 
             block.lang().forEach((code, text) -> langFiles
                     .computeIfAbsent("assets/" + namespace + "/lang/" + code + ".json", key -> new LinkedHashMap<>())
@@ -268,6 +281,55 @@ public final class ContentCollector {
         return model;
     }
 
+    /** 按 block_type 生成方块状态与模型：slab / pressure_plate / falling。 */
+    private static void emitBlock(Map<String, String> files, BlockDef block, String namespace,
+                                  String path, String modelRef) {
+        String type = block.blockType() == null ? "basic" : block.blockType();
+        String texture = block.texture() != null ? block.texture() : modelRef;
+        String states = "assets/" + namespace + "/blockstates/" + path + ".json";
+        String models = "assets/" + namespace + "/models/block/" + path;
+        String itemModel = "assets/" + namespace + "/models/item/" + path + ".json";
+
+        switch (type) {
+            case "slab" -> {
+                files.put(models + ".json", JsonWriter.write(model("minecraft:block/slab",
+                        Map.of("bottom", texture, "top", texture, "side", texture))));
+                files.put(models + "_top.json", JsonWriter.write(model("minecraft:block/slab_top",
+                        Map.of("bottom", texture, "top", texture, "side", texture))));
+                files.put(models + "_double.json", JsonWriter.write(model("minecraft:block/cube_all",
+                        Map.of("all", texture))));
+                Map<String, Object> variants = new LinkedHashMap<>();
+                variants.put("type=bottom", Map.of("model", namespace + ":block/" + path));
+                variants.put("type=top", Map.of("model", namespace + ":block/" + path + "_top"));
+                variants.put("type=double", Map.of("model", namespace + ":block/" + path + "_double"));
+                files.put(states, JsonWriter.write(Map.of("variants", variants)));
+                files.put(itemModel, JsonWriter.write(Map.of("parent", namespace + ":block/" + path)));
+            }
+            case "pressure_plate" -> {
+                files.put(models + ".json", JsonWriter.write(model("minecraft:block/pressure_plate_up",
+                        Map.of("texture", texture))));
+                files.put(models + "_down.json", JsonWriter.write(model("minecraft:block/pressure_plate_down",
+                        Map.of("texture", texture))));
+                Map<String, Object> variants = new LinkedHashMap<>();
+                variants.put("powered=false", Map.of("model", namespace + ":block/" + path + "_down"));
+                variants.put("powered=true", Map.of("model", namespace + ":block/" + path));
+                files.put(states, JsonWriter.write(Map.of("variants", variants)));
+                files.put(itemModel, JsonWriter.write(Map.of("parent", namespace + ":block/" + path)));
+            }
+            default -> {
+                files.put(states, JsonWriter.write(blockState(modelRef)));
+                files.put(models + ".json", JsonWriter.write(blockModel(block)));
+                files.put(itemModel, JsonWriter.write(Map.of("parent", modelRef)));
+            }
+        }
+    }
+
+    private static Map<String, Object> model(String parent, Map<String, String> textures) {
+        Map<String, Object> model = new LinkedHashMap<>();
+        model.put("parent", parent);
+        model.put("textures", textures);
+        return model;
+    }
     private static Map<String, Object> blockState(String modelRef) {
         Map<String, Object> variant = new LinkedHashMap<>();
         variant.put("model", modelRef);

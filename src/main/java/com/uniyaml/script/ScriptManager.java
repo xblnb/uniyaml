@@ -272,6 +272,24 @@ public final class ScriptManager {
         warnOnContentDrift(allInstructions, dir, diagnostics);
 
         Map<String, String> generated = com.uniyaml.core.DatapackEmitter.emit(allInstructions, diagnostics);
+        // 配方批量改写：把基线配方的完整 JSON 按替换规则重写，产出覆盖文件
+        java.util.List<com.uniyaml.core.patch.RecipePatch> recipePatches = new java.util.ArrayList<>();
+        for (com.uniyaml.core.Instruction instruction : allInstructions) {
+            if ("recipes_patch".equals(instruction.directive())
+                    && instruction.value() instanceof java.util.List<?> list) {
+                for (Object item : list) {
+                    if (item instanceof com.uniyaml.core.patch.RecipePatch patch) {
+                        recipePatches.add(patch);
+                    }
+                }
+            }
+        }
+        com.uniyaml.core.patch.RecipePatches.INSTANCE.set(recipePatches);
+        if (!recipePatches.isEmpty() && server != null) {
+            // 服务端：直接扫 resource manager 的原始 JSON，最准确
+            generated.putAll(com.uniyaml.platform.RecipePatchRunner.apply(
+                    server, recipePatches, diagnostics));
+        }
         com.uniyaml.core.ScriptData.INSTANCE.clearGenerated();
         generated.forEach(com.uniyaml.core.ScriptData.INSTANCE::putGenerated);
 

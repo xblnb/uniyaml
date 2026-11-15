@@ -1,0 +1,11 @@
+# 复合方块：数据面只声明 block_type，注册时自动选择正确的 Block 子类。
+blocks:
+  uniyaml:marble_slab:
+    texture: minecraft:block/stone
+    block_type: slab
+  uniyaml:marble_plate:
+    texture: minecraft:block/stone
+    block_type: pressure_plate
+  uniyaml:marble_gravel:
+    texture: minecraft:block/stone
+    block_type: falling

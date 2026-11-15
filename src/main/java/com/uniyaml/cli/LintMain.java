@@ -56,6 +56,10 @@ public final class LintMain {
         boolean templatesCheck = false;
         boolean assertCheck = false;
         boolean generateCheck = false;
+        boolean patchCheck = false;
+        boolean tagsCheck = false;
+        boolean blocksCheck = false;
+        boolean apiCheck = false;
         boolean probeCheck = false;
         boolean contractsCheck = false;
         boolean conformanceCheck = false;
@@ -82,6 +86,10 @@ public final class LintMain {
                 case "--templates-check" -> templatesCheck = true;
                 case "--assert-check" -> assertCheck = true;
                 case "--generate-check" -> generateCheck = true;
+                case "--patch-check" -> patchCheck = true;
+                case "--tags-check" -> tagsCheck = true;
+                case "--blocks-check" -> blocksCheck = true;
+                case "--api-check" -> apiCheck = true;
                 case "--recipes" -> {
                     if (i + 1 >= args.length) {
                         System.err.println("--recipes 需要一个 recipes.json");
@@ -199,6 +207,26 @@ public final class LintMain {
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.typeCount(),
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.fileCount(),
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.skippedFiles());
+        }
+
+        if (apiCheck) {
+            runApiCheck(out);
+            return;
+        }
+
+        if (blocksCheck) {
+            runBlocksCheck(out);
+            return;
+        }
+
+        if (tagsCheck) {
+            runTagsCheck(out);
+            return;
+        }
+
+        if (patchCheck) {
+            runPatchCheck(out);
+            return;
         }
 
         if (generateCheck) {
@@ -362,6 +390,11 @@ public final class LintMain {
         if (emitDir != null || packDir != null || packCheck || manifestCheck) {
             java.util.Map<String, String> generated =
                     com.uniyaml.core.DatapackEmitter.emit(collected, emitDiagnostics);
+            if (recipesFile != null) {
+                generated.putAll(com.uniyaml.core.patch.RecipePatcher.apply(
+                        recipesFile, patchesFrom(collected), emitDiagnostics));
+            }
+
             for (com.uniyaml.core.Diagnostic diagnostic : emitDiagnostics) {
                 out.println("warning[" + diagnostic.code() + "]: " + diagnostic.message());
             }
@@ -972,6 +1005,206 @@ public final class LintMain {
                 .sum();
         failures += check(tagRecipes == 1, "标签数据源展开", out);
         com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.clear();
+
+        if (failures > 0) {
+            System.exit(1);
+        }
+    }
+    /** 对外 API 自检：KubeJS 侧能查到的数据面。 */
+    private static void runApiCheck(PrintStream out) {
+        int failures = 0;
+        out.println("\n== 对外 API 自检 ==");
+
+        com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.restore(
+                java.util.Set.of("minecraft:iron_ingot", "minecraft:torch"),
+                java.util.Set.of("minecraft:furnace"),
+                java.util.Set.of("c:ingots"), java.util.Set.of());
+        com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.restoreTagContents(
+                java.util.Map.of("c:ingots", java.util.List.of("minecraft:iron_ingot")),
+                java.util.Map.of());
+        com.uniyaml.core.topology.TopologyBaseline.INSTANCE.restore(java.util.List.of(
+                new com.uniyaml.core.recipe.RecipeGraph.Entry("r1", "minecraft:smelting",
+                        java.util.List.of("minecraft:iron_ore"), java.util.List.of("minecraft:iron_ingot"))));
+
+        failures += check(com.uniyaml.api.UniYaml.hasItem("minecraft:iron_ingot"), "hasItem", out);
+        failures += check(!com.uniyaml.api.UniYaml.hasItem("minecraft:nope"), "hasItem 不存在", out);
+        failures += check(com.uniyaml.api.UniYaml.tagItems("c:ingots")
+                        .contains("minecraft:iron_ingot"), "tagItems", out);
+        failures += check(com.uniyaml.api.UniYaml.recipesProducing("minecraft:iron_ingot")
+                        .contains("r1"), "recipesProducing", out);
+        failures += check(com.uniyaml.api.UniYaml.summary().contains("items=2"), "summary", out);
+
+        com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.clear();
+        com.uniyaml.core.topology.TopologyBaseline.INSTANCE.restore(java.util.List.of());
+
+        if (failures > 0) {
+            System.exit(1);
+        }
+    }
+    /** 复合方块自检：slab/pressure_plate 的变体表、以及未实现类型的明确拒绝。 */
+    private static void runBlocksCheck(PrintStream out) {
+        int failures = 0;
+        out.println("\n== 复合方块自检 ==");
+
+        String text = "blocks:\n"
+                + "  uniyaml:marble_slab:\n"
+                + "    texture: minecraft:block/stone\n"
+                + "    block_type: slab\n"
+                + "  uniyaml:marble_plate:\n"
+                + "    texture: minecraft:block/stone\n"
+                + "    block_type: pressure_plate\n";
+        var compiled = new com.uniyaml.core.ScriptCompiler(
+                com.uniyaml.core.DirectiveRegistry.builtin())
+                .compile(new com.uniyaml.core.SourceFile(java.nio.file.Path.of("b.yaml"), text));
+        var diagnostics = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        var generated = com.uniyaml.core.DatapackEmitter.emit(compiled.instructions(), diagnostics);
+
+        String slabStates = generated.getOrDefault("assets/uniyaml/blockstates/marble_slab.json", "");
+        failures += check(slabStates.contains("type=bottom") && slabStates.contains("type=top")
+                && slabStates.contains("type=double"), "slab 生成三种变体", out);
+        failures += check(generated.containsKey("assets/uniyaml/models/block/marble_slab_top.json")
+                && generated.containsKey("assets/uniyaml/models/block/marble_slab_double.json"),
+                "slab 顶部/双层模型", out);
+
+        String plateStates = generated.getOrDefault(
+                "assets/uniyaml/blockstates/marble_plate.json", "");
+        failures += check(plateStates.contains("powered=false") && plateStates.contains("powered=true"),
+                "pressure_plate 两种状态", out);
+
+        String bad = "blocks:\n  uniyaml:marble_stairs:\n    texture: minecraft:block/stone\n"
+                + "    block_type: stairs\n";
+        var badCompiled = new com.uniyaml.core.ScriptCompiler(
+                com.uniyaml.core.DirectiveRegistry.builtin())
+                .compile(new com.uniyaml.core.SourceFile(java.nio.file.Path.of("s.yaml"), bad));
+        failures += check(badCompiled.diagnostics().stream()
+                        .anyMatch(d -> d.code().equals("UY060")),
+                "未实现的 stairs 明确拒绝", out);
+
+        if (failures > 0) {
+            System.exit(1);
+        }
+    }
+    /** 标签自检：追加聚合、整表替换、以及"删除单个条目"的明确拒绝。 */
+    private static void runTagsCheck(PrintStream out) {
+        int failures = 0;
+        out.println("\n== 标签自检 ==");
+
+        String add = "tags:\n  item:\n    c:gems:\n      add: [minecraft:diamond, minecraft:emerald]\n";
+        var addCompiled = new com.uniyaml.core.ScriptCompiler(
+                com.uniyaml.core.DirectiveRegistry.builtin())
+                .compile(new com.uniyaml.core.SourceFile(java.nio.file.Path.of("a.yaml"), add));
+        var addDefs = new java.util.ArrayList<com.uniyaml.core.tags.TagCollector.TagDef>();
+        for (var instruction : addCompiled.instructions()) {
+            if ("tags".equals(instruction.directive())
+                    && instruction.value() instanceof java.util.List<?> list) {
+                for (Object item : list) {
+                    if (item instanceof com.uniyaml.core.tags.TagCollector.TagDef def) {
+                        addDefs.add(def);
+                    }
+                }
+            }
+        }
+        var emitted = com.uniyaml.core.tags.TagCollector.emit(addDefs,
+                new java.util.ArrayList<>());
+        String json = emitted.values().stream().findFirst().orElse("");
+        failures += check(emitted.containsKey("data/c/tags/item/gems.json")
+                && json.contains("minecraft:diamond") && json.contains("minecraft:emerald")
+                && json.contains("\"replace\": false"), "标签追加生成正确", out);
+
+        String replace = "tags:\n  item:\n    c:gems:\n      replace: true\n      add: [\"#c:ingots\"]\n";
+        var replaceCompiled = new com.uniyaml.core.ScriptCompiler(
+                com.uniyaml.core.DirectiveRegistry.builtin())
+                .compile(new com.uniyaml.core.SourceFile(java.nio.file.Path.of("r.yaml"), replace));
+        var replaceDefs = new java.util.ArrayList<com.uniyaml.core.tags.TagCollector.TagDef>();
+        for (var instruction : replaceCompiled.instructions()) {
+            if ("tags".equals(instruction.directive())
+                    && instruction.value() instanceof java.util.List<?> list) {
+                for (Object item : list) {
+                    if (item instanceof com.uniyaml.core.tags.TagCollector.TagDef def) {
+                        replaceDefs.add(def);
+                    }
+                }
+            }
+        }
+        var replaceJson = com.uniyaml.core.tags.TagCollector.emit(replaceDefs,
+                new java.util.ArrayList<>()).values().stream().findFirst().orElse("");
+        failures += check(replaceJson.contains("\"replace\": true")
+                && replaceJson.contains("#c:ingots"), "replace: true 与标签嵌套", out);
+
+        String remove = "tags:\n  item:\n    c:gems:\n      remove: [minecraft:diamond]\n";
+        var removeCompiled = new com.uniyaml.core.ScriptCompiler(
+                com.uniyaml.core.DirectiveRegistry.builtin())
+                .compile(new com.uniyaml.core.SourceFile(java.nio.file.Path.of("d.yaml"), remove));
+        failures += check(removeCompiled.diagnostics().stream()
+                        .anyMatch(d -> d.code().equals("UY058")),
+                "删除单个条目被明确拒绝", out);
+
+        if (failures > 0) {
+            System.exit(1);
+        }
+    }
+    private static java.util.List<com.uniyaml.core.patch.RecipePatch> patchesFrom(
+            java.util.List<com.uniyaml.core.Instruction> instructions) {
+        java.util.List<com.uniyaml.core.patch.RecipePatch> patches = new java.util.ArrayList<>();
+        for (com.uniyaml.core.Instruction instruction : instructions) {
+            if ("recipes_patch".equals(instruction.directive())
+                    && instruction.value() instanceof java.util.List<?> list) {
+                for (Object item : list) {
+                    if (item instanceof com.uniyaml.core.patch.RecipePatch patch) {
+                        patches.add(patch);
+                    }
+                }
+            }
+        }
+        return patches;
+    }
+
+    /** 配方补丁自检：筛选、输入/输出替换、未命中告警。 */
+    private static void runPatchCheck(PrintStream out) {
+        int failures = 0;
+        out.println("\n== 配方补丁自检 ==");
+
+        String text = "recipes_patch:\n"
+                + "  - match: {type: minecraft:smelting}\n"
+                + "    replace_input: {from: minecraft:iron_ore, to: minecraft:copper_ore}\n"
+                + "    replace_output: {from: minecraft:iron_ingot, to: minecraft:copper_ingot}\n";
+        var compiled = new com.uniyaml.core.ScriptCompiler(
+                com.uniyaml.core.DirectiveRegistry.builtin())
+                .compile(new com.uniyaml.core.SourceFile(java.nio.file.Path.of("p.yaml"), text));
+        var patches = patchesFrom(compiled.instructions());
+        failures += check(patches.size() == 1, "解析出 1 条补丁", out);
+
+        var json = new java.util.LinkedHashMap<String, Object>();
+        json.put("type", "minecraft:smelting");
+        json.put("ingredient", java.util.Map.of("item", "minecraft:iron_ore"));
+        json.put("result", java.util.Map.of("id", "minecraft:iron_ingot"));
+        var patched = patches.isEmpty() ? json : patches.get(0).apply(json);
+        String serialized = com.uniyaml.core.JsonCanonical.write(patched);
+        failures += check(serialized.contains("copper_ore") && serialized.contains("copper_ingot")
+                && !serialized.contains("iron_ore") && !serialized.contains("iron_ingot"),
+                "输入与产物都被替换", out);
+
+        try {
+            var baseline = java.nio.file.Files.createTempFile("uniyaml-baseline", ".json");
+            String baselineJson = "{\"recipes\":[{\"id\":\"minecraft:iron_ingot_from_smelting\","
+                    + "\"type\":\"minecraft:smelting\",\"inputs\":[\"minecraft:iron_ore\"],"
+                    + "\"outputs\":[\"minecraft:iron_ingot\"],\"jsonText\":\""
+                    + "{\\\"type\\\":\\\"minecraft:smelting\\\",\\\"ingredient\\\":{\\\"item\\\":\\\"minecraft:iron_ore\\\"},"
+                    + "\\\"result\\\":{\\\"id\\\":\\\"minecraft:iron_ingot\\\"}}\"}]}";
+            java.nio.file.Files.writeString(baseline, baselineJson);
+            var diagnostics = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+            var emitted = com.uniyaml.core.patch.RecipePatcher.apply(
+                    baseline, patches, diagnostics);
+            failures += check(emitted.size() == 1
+                    && emitted.keySet().iterator().next()
+                            .equals("data/minecraft/recipe/iron_ingot_from_smelting.json"),
+                    "按原 id 产出覆盖文件", out);
+            failures += check(emitted.values().iterator().next().contains("copper_ore"),
+                    "覆盖文件内容已替换", out);
+            java.nio.file.Files.deleteIfExists(baseline);
+        } catch (Exception e) {
+            failures += check(false, "补丁自检异常: " + e.getMessage(), out);
+        }
 
         if (failures > 0) {
             System.exit(1);

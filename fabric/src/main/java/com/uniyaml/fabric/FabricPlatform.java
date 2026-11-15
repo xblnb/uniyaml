@@ -66,7 +66,8 @@ public final class FabricPlatform implements Platform {
             if (!id.getNamespace().equals(UniYamlFabric.MOD_ID)) {
                 continue;
             }
-            Block block = Registry.register(BuiltInRegistries.BLOCK, id, new Block(blockProperties(def)));
+            Block block = Registry.register(BuiltInRegistries.BLOCK, id,
+                    com.uniyaml.platform.BlockFactory.create(def, blockProperties(def)));
             Registry.register(BuiltInRegistries.ITEM, id, new BlockItem(block, new Item.Properties()));
             UniYamlFabric.LOGGER.info("UniYAML: 注册方块 {}（{}）", def.id(), def.summary());
             blockCount++;

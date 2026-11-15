@@ -29,6 +29,10 @@
 | 嵌套形状契约（`x-element-keys`） | ✅ **抓住 `item` vs `id`（UY048）** |
 | 断言（`assert:` 固定谓词） | ✅ **真实快照：产物检查/语言检查生效，自检 5/5** |
 | 生成器（`generate:` 只做替换） | ✅ **真机 2831（含 7 条标签驱动），自检 4/4** |
+| 配方批量改写（`recipes_patch`） | ✅ **真机把 `create:crushing/iron_ore` 输入改成铜矿** |
+| 标签编辑（`tags:` add/replace） | ✅ **真机生成 `data/c/tags/item/gems.json`** |
+| 复合方块（slab/pressure_plate/falling） | ✅ **真机注册 3 个，变体表自检 4/4** |
+| KubeJS 共存 API（只读查询） | ✅ **自检 5/5，示例 `examples/kubejs/coexist.js`** |
 | DSL 边界（三条线 + 复杂度预算） | ✅ 已文档化 |
 | 拓扑工作流（删配方影响 / 循环例外） | ✅ **自检 6/6；UY042 挂到删除行** |
 | Fabric 客户端资源 | ✅ **真机：预生成命中缓存，无模型缺失告警** |
@@ -792,6 +796,19 @@ on:
 1. 客户端没有服务端实例，脚本原先是**从不加载**的，所以模型/语言根本不生成 → 新增 `ClientScriptReloadListener`（`RegisterClientReloadListenersEvent`），用 `reload(null, ...)` 生成资源；
 2. 生成时机必须在**第一次资源重载开始之前**：放在注册监听器时执行，模型第一次就能读到；放在 `FMLClientSetupEvent` 就晚了一轮（实测无效）；
 3. 剩下的 **Missing textures 告警是预期行为**：我们只生成模型 JSON，不生成 PNG，贴图需要用户提供。后续可加 `color:` 自动生成占位贴图（需要在 `ScriptData` 里支持二进制资源）。
+
+### 与 KubeJS 共存：它管行为，我们管数据
+
+不抢行为面，把数据面做成 KubeJS 能调用的能力：
+
+```js
+const Uni = Java.loadClass('com.uniyaml.api.UniYaml')
+Uni.tagItems('c:ingots')                 // 标签内容（离线快照）
+Uni.recipesProducing('minecraft:torch')  // 产出它的配方 id
+Uni.contractFields('create:crushing')    // 契约字段
+```
+
+全部只读查询，不注册、不改数据。KubeJS 的运行时配方对我们不可见，我们的数据包配方对 KubeJS 可见（可被它删改）。详见 [docs/kubejs-coexistence.md](docs/kubejs-coexistence.md)。
 
 ### DSL 边界：三条不可越过的线
 

@@ -1,0 +1,5 @@
+# 配方批量改写（数据面）：按筛选器匹配已有配方，替换输入或产物。
+# 与 KubeJS 的 event.replaceInput 语义一致，但完全不执行代码。
+recipes_patch:
+  - match: {mod: create, type: create:crushing}
+    replace_input: {from: minecraft:iron_ore, to: minecraft:copper_ore}

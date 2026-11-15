@@ -93,7 +93,8 @@ public final class NeoForgePlatform implements Platform {
                 UniYamlCommon.LOGGER.warn("UniYAML: 跳过非本模组命名空间的方块 {}", def.id());
                 continue;
             }
-            DeferredBlock<Block> block = blockRegistry.registerSimpleBlock(path, blockProperties(def));
+            DeferredBlock<Block> block = blockRegistry.register(path,
+                    () -> com.uniyaml.platform.BlockFactory.create(def, blockProperties(def)));
             itemRegistry.registerSimpleBlockItem(block);
             UniYamlCommon.LOGGER.info("UniYAML: 注册方块 {}（{}）", def.id(), def.summary());
             blockCount++;

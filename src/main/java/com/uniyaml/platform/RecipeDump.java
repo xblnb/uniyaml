@@ -75,6 +75,21 @@ public final class RecipeDump {
                 // 同上
             }
 
+            try {
+                var ops = net.minecraft.resources.RegistryOps.create(
+                        com.mojang.serialization.JsonOps.INSTANCE, registries);
+                @SuppressWarnings("unchecked")
+                var serializer = (net.minecraft.world.item.crafting.RecipeSerializer<Recipe<?>>)
+                        (net.minecraft.world.item.crafting.RecipeSerializer<?>) recipe.getSerializer();
+                var encoded = serializer.codec().codec().encodeStart(ops, recipe);
+                var result = encoded.result();
+                if (result.isPresent()) {
+                    entry.put("jsonText", result.get().toString());
+                }
+            } catch (Exception ignored) {
+                // 个别配方无法编码就只保留输入/输出
+            }
+
             entry.put("inputs", inputs);
             entry.put("tagged", tagged);
             entry.put("outputs", outputs);

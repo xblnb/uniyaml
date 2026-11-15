@@ -20,7 +20,7 @@ public final class DatapackEmitter {
 
     /** 这些指令产出数据包内容，不交给运行时 handler 执行。 */
     public static final Set<String> DATA_DIRECTIVES =
-            Set.of("recipes", "datapack", "items", "blocks", "recipe_remove");
+            Set.of("recipes", "datapack", "items", "blocks", "recipe_remove", "tags", "recipes_patch");
 
     private DatapackEmitter() {
     }
@@ -68,6 +68,20 @@ public final class DatapackEmitter {
         }
 
         files.putAll(ContentCollector.emit(items.values(), blocks.values()));
+
+        // 标签编辑（跨文件聚合）
+        java.util.List<com.uniyaml.core.tags.TagCollector.TagDef> tagDefs = new java.util.ArrayList<>();
+        for (Instruction instruction : instructions) {
+            if ("tags".equals(instruction.directive())
+                    && instruction.value() instanceof java.util.List<?> list) {
+                for (Object item : list) {
+                    if (item instanceof com.uniyaml.core.tags.TagCollector.TagDef def) {
+                        tagDefs.add(def);
+                    }
+                }
+            }
+        }
+        files.putAll(com.uniyaml.core.tags.TagCollector.emit(tagDefs, diagnostics));
         return files;
     }
 

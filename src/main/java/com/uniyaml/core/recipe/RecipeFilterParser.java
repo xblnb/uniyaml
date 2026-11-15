@@ -24,6 +24,13 @@ public final class RecipeFilterParser {
     private RecipeFilterParser() {
     }
 
+    /** 解析单个过滤映射（供 recipes_patch 的 match 复用）。 */
+    public static List<RecipeFilter> parseOne(YamlMap map, int index, List<Diagnostic> diagnostics) {
+        List<RecipeFilter> single = parse(new com.uniyaml.core.YamlSeq(List.of(map), map.span()),
+                diagnostics);
+        return single;
+    }
+
     public static List<RecipeFilter> parse(YamlSeq seq, List<Diagnostic> diagnostics) {
         List<RecipeFilter> filters = new ArrayList<>();
         int index = 0;

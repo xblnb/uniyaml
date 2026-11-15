@@ -207,6 +207,10 @@ public final class ScriptCompiler {
             case ASSERT -> new Validated(true, com.uniyaml.core.assertion.Assertion.parse(node, diagnostics));
             case GENERATE -> fail(Diagnostic.error("UY055", node.span(),
                     "`generate` 应在展开阶段处理（内部错误）"));
+            case PATCHES -> new Validated(true, com.uniyaml.core.patch.RecipePatch.parse(node, diagnostics));
+            case TAGS -> node instanceof YamlMap map
+                    ? new Validated(true, com.uniyaml.core.tags.TagCollector.parse(map, diagnostics))
+                    : fail(typeMismatch(ValueKind.TAGS, context, node, diagnostics));
             case TOPOLOGY -> node instanceof YamlMap map
                     ? new Validated(true, com.uniyaml.core.topology.TopologyParser.parse(map, diagnostics))
                     : fail(typeMismatch(ValueKind.TOPOLOGY, context, node, diagnostics));

@@ -55,6 +55,27 @@ public final class DirectiveRegistry {
                           - mod: create
                         """));
 
+        registry.register(Directive.scalar("tags", ValueKind.TAGS,
+                "编辑标签（item/block/...）：只支持 add 与 replace；删除单个条目数据包做不到。",
+                """
+                        tags:
+                          item:
+                            c:ingots:
+                              add: [minecraft:iron_ingot]
+                            c:gems:
+                              replace: true
+                              add: ["#c:ingots"]
+                        """));
+
+        registry.register(Directive.scalar("recipes_patch", ValueKind.PATCHES,
+                "批量改写已有配方：按筛选器匹配，替换输入或产物（数据面实现，不执行代码）。",
+                """
+                        recipes_patch:
+                          - match: {mod: create, type: create:crushing}
+                            replace_input: {from: minecraft:iron_ore, to: minecraft:copper_ore}
+                            replace_output: {from: create:crushed_raw_iron, to: create:crushed_raw_copper}
+                        """));
+
         registry.register(Directive.scalar("generate", ValueKind.GENERATE,
                 "按数据源批量生成指令：只做 ${变量} / ${变量.path} / ${变量.namespace} 替换，不支持表达式。",
                 """
