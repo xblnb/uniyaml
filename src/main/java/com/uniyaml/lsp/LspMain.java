@@ -410,14 +410,15 @@ public final class LspMain {
                 continue;
             }
             String code = diagnostic.get("code") instanceof String text ? text : "";
-            int line = startLine(diagnostic);
+            String message = diagnostic.get("message") instanceof String text ? text : "";
+            int[] range = rangeOf(diagnostic);
+            int line = range[0];
             if ("UY042".equals(code)) {
                 String indent = indentOf(lines, line);
                 int column = line < lines.size() ? lines.get(line).length() : 0;
                 actions.add(action("标记为有意：allow_orphans: true", uri, line, column,
                         "\n" + indent + "  allow_orphans: true", diagnostic));
             } else if ("UY043".equals(code)) {
-                String message = diagnostic.get("message") instanceof String text ? text : "";
                 String items = cycleItems(message);
                 boolean hasTopology = document.contains("\ntopology:") || document.startsWith("topology:");
                 if (!items.isEmpty() && !hasTopology) {
@@ -427,6 +428,11 @@ public final class LspMain {
                     actions.add(action("允许这个循环（写入 topology.allowed_cycles）", uri,
                             lastLine, column, block, diagnostic));
                 }
+            }
+            // 其余诊断走通用修复规则（数据包路径/形状、缺字段、引用、枚举、引号…）
+            for (com.uniyaml.core.QuickFixer.Fix fix : com.uniyaml.core.QuickFixer.fixes(
+                    document, code, range[0], range[1], range[2], range[3], message)) {
+                actions.add(actionRange(fix.title(), uri, fix, diagnostic));
             }
         }
 
@@ -461,6 +467,41 @@ public final class LspMain {
             return "";
         }
         return message.substring(index + marker.length()).replace(" ⇄ ", ", ").trim();
+    }
+
+    private static int[] rangeOf(Map<?, ?> diagnostic) {
+        int[] range = {0, 0, 0, 0};
+        if (diagnostic.get("range") instanceof Map<?, ?> node) {
+            if (node.get("start") instanceof Map<?, ?> start) {
+                range[0] = intOf(start, "line");
+                range[1] = intOf(start, "character");
+            }
+            if (node.get("end") instanceof Map<?, ?> end) {
+                range[2] = intOf(end, "line");
+                range[3] = intOf(end, "character");
+            }
+        }
+        return range;
+    }
+
+    private static int intOf(Map<?, ?> map, String key) {
+        return map.get(key) instanceof Number number ? number.intValue() : 0;
+    }
+
+    private static Map<String, Object> actionRange(String title, String uri,
+                                                   com.uniyaml.core.QuickFixer.Fix fix,
+                                                   Map<?, ?> diagnostic) {
+        Map<String, Object> start = Map.of("line", fix.startLine(), "character", fix.startColumn());
+        Map<String, Object> end = Map.of("line", fix.endLine(), "character", fix.endColumn());
+        Map<String, Object> edit = Map.of("range", Map.of("start", start, "end", end),
+                "newText", fix.newText());
+        Map<String, Object> changes = Map.of(uri, List.of(edit));
+        Map<String, Object> action = new LinkedHashMap<>();
+        action.put("title", title);
+        action.put("kind", "quickfix");
+        action.put("edit", Map.of("changes", changes));
+        action.put("diagnostics", List.of(diagnostic));
+        return action;
     }
 
     private static Map<String, Object> action(String title, String uri, int line, int character,

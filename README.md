@@ -428,6 +428,24 @@ datapack:
 
 详见 [docs/datapack.md](docs/datapack.md)。
 
+### 8.2 快速修复（Ctrl+.）
+
+诊断都能直接修，覆盖数据包与配方：
+
+| 诊断 | 修复 |
+| --- | --- |
+| `UY025` 数据包路径不合法 | 补成 `data/<ns>/<目录>/<name>.json` |
+| `UY090` 数据包形状不对 | 补 `criteria` / `pools` / `values` / `function` / `type` 骨架 |
+| `UY092` / `UY040` 引用不存在 | 改成注册表里最接近的 id |
+| `UY003` 缺少必填字段 | 按字段补 `ingredients` / `results` / `key` / `pattern` 骨架 |
+| `UY024` 原料映射缺 item/tag | 包成 `{item: ...}` / `{tag: ...}` |
+| `UY006` 枚举非法 | 改成第一个合法值 |
+| `UY026` 值类型不支持 | 加引号 |
+| `UY038` 未知字段 | 删除该行 |
+| `UY042` / `UY043` 拓扑 | 标记有意 / 写入 `allowed_cycles` |
+
+规则见 [docs/quickfix.md](docs/quickfix.md)。
+
 这是"包容"的兜底：战利品表、进度、世界生成、模型、blockstate 等还没有专用指令的内容，都能先写进来，等专用指令成熟再替换。
 
 **回环验证**：把原版 `oak_log` 战利品表，以及三种真实配方（crafting_shaped / crafting_shapeless / smelting）原样塞进 YAML 再导出，与原始 JSON 做键序无关的语义比较——**3/3 完全相等**。
