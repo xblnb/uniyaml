@@ -318,15 +318,19 @@ const completionProvider = {
         const rawItems = Array.isArray(result)
             ? result
             : (result && Array.isArray(result.items) ? result.items : []);
+        const replaceLineFlags = rawItems.map((item) => !!(item && item.yamlReplaceLine));
         const items = rawItems.map(toCompletionItem);
         log('completion ' + position.line + ':' + position.character + ' items=' + items.length);
         if (statusItem) {
             statusItem.text = '$(symbol-method) UniYAML ' + items.length;
         }
         const range = tokenRange(document, position);
-        for (const item of items) {
-            item.range = range;
-        }
+        const lineLength = document.lineAt(position.line).text.length;
+        items.forEach((item, index) => {
+            item.range = replaceLineFlags[index]
+                ? new vscode.Range(position.line, 0, position.line, lineLength)
+                : range;
+        });
         // 必须告诉 VS Code "列表不完整"，否则它只在本地过滤第一次返回的列表，
         // 后续输入（ashj、玻璃…）不会再向语言服务器要新结果
         const incomplete = result && typeof result.isIncomplete === 'boolean'

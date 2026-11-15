@@ -186,18 +186,18 @@ public final class LspFeatures {
         for (RecipeTemplate template : TEMPLATES) {
             String body = templateBody(template, 2);
             String text = "recipes:\n" + body;
-            items.add(documented(filtered(snippet(template.type(),
+            items.add(replaceLine(documented(filtered(snippet(template.type(),
                             "配方模板 · 含 recipes:", text, "0" + order++),
-                    template.type() + " " + template.display()), templateDocumentation(template)));
+                    template.type() + " " + template.display()), templateDocumentation(template))));
         }
         for (String type : generatedTypes()) {
             String body = generatedBody(type, 2);
             if (body == null) {
                 continue;
             }
-            items.add(documented(filtered(snippet(type,
+            items.add(replaceLine(documented(filtered(snippet(type,
                             "配方模板 · 契约", "recipes:\n" + body, "1" + order++), type),
-                    generatedDocumentation(type)));
+                    generatedDocumentation(type))));
         }
         return items;
     }
@@ -206,19 +206,19 @@ public final class LspFeatures {
         List<Object> items = new ArrayList<>();
         int order = 0;
         for (RecipeTemplate template : TEMPLATES) {
-            items.add(documented(filtered(snippet(template.type(),
+            items.add(replaceLine(documented(filtered(snippet(template.type(),
                             "配方模板 · " + template.display(), templateBodyWithId(template, indent, fullId),
                     "0" + order++), template.type() + " " + template.display()),
-                    templateDocumentation(template)));
+                    templateDocumentation(template))));
         }
         for (String type : generatedTypes()) {
             String body = generatedBodyWithId(type, indent, fullId, 2);
             if (body == null) {
                 continue;
             }
-            items.add(documented(filtered(snippet(type,
+            items.add(replaceLine(documented(filtered(snippet(type,
                             "配方模板 · 契约", body, "1" + order++), type),
-                    generatedDocumentation(type)));
+                    generatedDocumentation(type))));
         }
         return items;
     }
@@ -349,6 +349,15 @@ public final class LspFeatures {
     private static Object filtered(Object item, String filter) {
         if (item instanceof Map<?, ?> map) {
             ((Map<String, Object>) map).put("filterText", filter == null ? "" : filter);
+        }
+        return item;
+    }
+
+    /** 整行替换：由客户端把行首缩进一起替换掉，避免插入时多一层缩进。 */
+    @SuppressWarnings("unchecked")
+    private static Object replaceLine(Object item) {
+        if (item instanceof Map<?, ?> map) {
+            ((Map<String, Object>) map).put("yamlReplaceLine", true);
         }
         return item;
     }
@@ -1153,10 +1162,10 @@ public final class LspFeatures {
     /** 配方条件（NeoForge）：在配方体里单独一项，避免和模板选择混在一起。 */
     private static Object conditionsItem(int indent) {
         String pad = " ".repeat(Math.max(0, indent));
-        String text = "\n" + pad + "neoforge:conditions:\n"
+        String text = pad + "neoforge:conditions:\n"
                 + pad + "  - type: neoforge:mod_loaded\n"
                 + pad + "    modid: ${1:create}";
-        return snippet("conditions", "配方条件（NeoForge）", text, "1conditions");
+        return replaceLine(snippet("conditions", "配方条件（NeoForge）", text, "1conditions"));
     }
 
     /** 空行处：给与第一次写配方相同的模板列表（唯一 id、缩进到 recipes 子级）。 */
@@ -1165,18 +1174,18 @@ public final class LspFeatures {
         List<Object> items = new ArrayList<>();
         int order = 0;
         for (RecipeTemplate template : TEMPLATES) {
-            String text = "\n" + templateBodyWithId(template, idIndent, fullId);
-            items.add(documented(filtered(snippet(template.type(),
+            String text = templateBodyWithId(template, idIndent, fullId);
+            items.add(replaceLine(documented(filtered(snippet(template.type(),
                             "配方模板 · " + template.display(), text, "0" + order++),
-                    template.type() + " " + template.display()), templateDocumentation(template)));
+                    template.type() + " " + template.display()), templateDocumentation(template))));
         }
         for (String type : generatedTypes()) {
             String body = generatedBodyWithId(type, idIndent, fullId, 2);
             if (body == null) {
                 continue;
             }
-            items.add(documented(filtered(snippet(type, "配方模板 · 契约",
-                            "\n" + body, "1" + order++), type), generatedDocumentation(type)));
+            items.add(replaceLine(documented(filtered(snippet(type, "配方模板 · 契约",
+                            body, "1" + order++), type), generatedDocumentation(type))));
         }
         return items;
     }
