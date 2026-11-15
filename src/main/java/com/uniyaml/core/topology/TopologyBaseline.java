@@ -16,6 +16,8 @@ public final class TopologyBaseline {
     public static final TopologyBaseline INSTANCE = new TopologyBaseline();
 
     private volatile List<RecipeGraph.Entry> entries = List.of();
+    private volatile Map<String, String> jsonById = Map.of();
+    private volatile Map<String, String> typeById = Map.of();
     private volatile boolean loaded;
 
     private TopologyBaseline() {
@@ -39,26 +41,47 @@ public final class TopologyBaseline {
                 return;
             }
             List<RecipeGraph.Entry> parsed = new ArrayList<>();
+            Map<String, String> json = new java.util.LinkedHashMap<>();
+            Map<String, String> types = new java.util.LinkedHashMap<>();
             for (Object item : list) {
                 if (!(item instanceof Map<?, ?> recipe)) {
                     continue;
                 }
+                String recipeId = String.valueOf(recipe.get("id"));
+                if (recipe.get("jsonText") instanceof String text) {
+                    json.put(recipeId, text);
+                }
+                types.put(recipeId, String.valueOf(recipe.get("type")));
                 parsed.add(new RecipeGraph.Entry(
-                        String.valueOf(recipe.get("id")),
+                        recipeId,
                         String.valueOf(recipe.get("type")),
                         strings(recipe.get("inputs")),
                         strings(recipe.get("outputs")),
                         Boolean.TRUE.equals(recipe.get("tagged"))));
             }
             this.entries = List.copyOf(parsed);
+            this.jsonById = Map.copyOf(json);
+            this.typeById = Map.copyOf(types);
             this.loaded = true;
         } catch (Exception ignored) {
             // 基线读失败就当没有，分析功能自动降级
         }
     }
 
+    /** 该配方的原始 JSON（服务端导出的 jsonText）。 */
+    public String json(String id) {
+        return jsonById.get(id);
+    }
+
+    /** 该配方的类型（jsonText 里不含 type，需要从条目上取）。 */
+    public String type(String id) {
+        return typeById.get(id);
+    }
+
     public void restore(List<RecipeGraph.Entry> entries) {
         this.entries = List.copyOf(entries);
+        this.jsonById = Map.of();
+        this.typeById = Map.of();
         this.loaded = true;
     }
 

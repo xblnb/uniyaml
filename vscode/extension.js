@@ -239,6 +239,12 @@ function completionKind(kind) {
     }
 }
 
+function trustedMarkdown(value) {
+    const markdown = new vscode.MarkdownString(String(value));
+    markdown.isTrusted = { enabledCommands: ['uniyaml.showRecipeJson', 'uniyaml.replaceWithExample'] };
+    return markdown;
+}
+
 function toCompletionItem(item) {
     const completion = new vscode.CompletionItem(String(item.label || ''), completionKind(item.kind));
     if (item.detail) {
@@ -249,7 +255,7 @@ function toCompletionItem(item) {
             ? item.documentation
             : (item.documentation.value || '');
         if (value) {
-            completion.documentation = new vscode.MarkdownString(value);
+            completion.documentation = trustedMarkdown(value);
         }
     }
     if (item.insertText) {
@@ -456,6 +462,111 @@ const codeActionProvider = {
     }
 };
 
+function indentOfLine(text) {
+    const match = text.match(/^\s*/);
+    return match ? match[0].length : 0;
+}
+
+/** 该行是否是 `recipes:` 的直接子项（避免把 results: 当成配方 id）。 */
+function isDirectChildOfRecipes(lines, index) {
+    const indent = indentOfLine(lines[index]);
+    for (let i = index - 1; i >= 0; i--) {
+        const raw = lines[i];
+        if (!raw.trim() || raw.trim().startsWith('#')) {
+            continue;
+        }
+        if (indentOfLine(raw) < indent) {
+            return raw.trim() === 'recipes:';
+        }
+    }
+    return false;
+}
+
+/** 打开真实示例的原始 JSON（虚拟文档，不改磁盘）。 */
+async function showRecipeJson(recipeId) {
+    const result = await request('uniyaml/recipeJson', { id: recipeId });
+    if (!result || !result.json) {
+        vscode.window.showWarningMessage('UniYAML: 没有找到示例 ' + recipeId);
+        return;
+    }
+    let content = result.json;
+    try {
+        content = JSON.stringify(JSON.parse(content), null, 2);
+    } catch (error) {
+        // 保持原文
+    }
+    const document = await vscode.workspace.openTextDocument({ language: 'json', content });
+    await vscode.window.showTextDocument(document, { preview: true });
+}
+
+/** 把真实示例的 JSON 转成 YAML，替换当前配方（或插入一条新配方）。 */
+async function replaceWithExample(recipeId) {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor) {
+        return;
+    }
+    const template = await request('uniyaml/recipeTemplate', { id: recipeId });
+    if (!template || !template.type || !Array.isArray(template.fields)) {
+        vscode.window.showWarningMessage('UniYAML: 无法解析示例 ' + recipeId);
+        return;
+    }
+    const document = editor.document;
+    const lines = document.getText().split(/\r?\n/);
+    const cursorLine = editor.selection.active.line;
+
+    let recipeLine = -1;
+    for (let i = Math.min(cursorLine, lines.length - 1); i >= 0; i--) {
+        const raw = lines[i];
+        if (!raw.trim() || raw.trim().startsWith('#')) {
+            continue;
+        }
+        const trimmed = raw.trim();
+        if (trimmed === 'recipes:') {
+            break;
+        }
+        if (/^[^\s#].*:\s*$/.test(trimmed) && isDirectChildOfRecipes(lines, i)) {
+            recipeLine = i;
+            break;
+        }
+    }
+
+    if (recipeLine >= 0) {
+        const idIndent = indentOfLine(lines[recipeLine]);
+        let end = recipeLine;
+        for (let i = recipeLine + 1; i < lines.length; i++) {
+            const raw = lines[i];
+            if (!raw.trim() || raw.trim().startsWith('#')) {
+                end = i;
+                continue;
+            }
+            if (indentOfLine(raw) <= idIndent) {
+                break;
+            }
+            end = i;
+        }
+        const key = lines[recipeLine].trim().replace(/:\s*$/, '');
+        const block = [' '.repeat(idIndent) + key + ':',
+            ' '.repeat(idIndent + 2) + 'type: ' + template.type];
+        for (const line of template.fields) {
+            block.push(' '.repeat(idIndent + 2) + line);
+        }
+        const range = new vscode.Range(recipeLine, 0, end, lines[end].length);
+        const applied = await editor.edit(builder => builder.replace(range, block.join('\n')));
+        if (!applied) {
+            vscode.window.showWarningMessage('UniYAML: 替换失败（文档只读？）');
+        }
+        return;
+    }
+
+    const base = ' '.repeat(indentOfLine(lines[cursorLine] || ''));
+    const block = ['recipes:', base + '  ' + recipeId + ':',
+        base + '    type: ' + template.type];
+    for (const line of template.fields) {
+        block.push(base + '    ' + line);
+    }
+    await editor.edit(builder => builder.insert(editor.selection.active, block.join('\n')));
+}
+
 function activate(context) {
     diagnostics = vscode.languages.createDiagnosticCollection('uniyaml');
     context.subscriptions.push(diagnostics);
@@ -470,6 +581,9 @@ function activate(context) {
     context.subscriptions.push(statusItem);
     context.subscriptions.push(vscode.commands.registerCommand('uniyaml.triggerSuggest',
         () => vscode.commands.executeCommand('editor.action.triggerSuggest')));
+    context.subscriptions.push(
+        vscode.commands.registerCommand('uniyaml.showRecipeJson', showRecipeJson),
+        vscode.commands.registerCommand('uniyaml.replaceWithExample', replaceWithExample));
 
     // 只在本工作区确实有 UniYAML 文件时才启动（打开无关 YAML 时不打扰）
     const initial = vscode.workspace.textDocuments.find(isUniYamlDocument);

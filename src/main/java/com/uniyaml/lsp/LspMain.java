@@ -158,6 +158,8 @@ public final class LspMain {
                 publish(out, params);
             }
             case "textDocument/completion" -> complete(out, id, params);
+            case "uniyaml/recipeJson" -> recipeJson(out, id, params);
+            case "uniyaml/recipeTemplate" -> recipeTemplate(out, id, params);
             case "textDocument/hover" -> hoverRequest(out, id, params);
             case "textDocument/definition" -> definitionRequest(out, id, params);
             case "textDocument/codeAction" -> {
@@ -543,6 +545,47 @@ public final class LspMain {
             return new int[]{line, character};
         }
         return new int[]{0, 0};
+    }
+
+    /** 真实示例的原始 JSON（来自本地 recipes.json；补上条目上的 type）。 */
+    private static void recipeJson(OutputStream out, Object id, Map<?, ?> params) throws IOException {
+        String recipeId = String.valueOf(params.get("id"));
+        var baseline = com.uniyaml.core.topology.TopologyBaseline.INSTANCE;
+        String type = baseline.type(recipeId);
+        String json = baseline.json(recipeId);
+        if (json == null) {
+            respond(out, id, Map.of("json", ""));
+            return;
+        }
+        Object parsed = com.uniyaml.core.contract.ContractValidator.read(json);
+        if (parsed instanceof Map<?, ?> map) {
+            Map<String, Object> full = new java.util.LinkedHashMap<>();
+            full.put("type", type == null ? "" : type);
+            map.forEach((key, value) -> full.put(String.valueOf(key), value));
+            respond(out, id, Map.of("json", com.uniyaml.core.JsonCanonical.write(full)));
+        } else {
+            respond(out, id, Map.of("json", json));
+        }
+    }
+
+    /** 真实示例转成 YAML 的配方体（不含 type 行）。 */
+    private static void recipeTemplate(OutputStream out, Object id, Map<?, ?> params) throws IOException {
+        String recipeId = String.valueOf(params.get("id"));
+        var baseline = com.uniyaml.core.topology.TopologyBaseline.INSTANCE;
+        String json = baseline.json(recipeId);
+        String type = baseline.type(recipeId);
+        if (json == null || json.isBlank()) {
+            respond(out, id, Map.of("type", "", "fields", java.util.List.of()));
+            return;
+        }
+        Object parsed = com.uniyaml.core.contract.ContractValidator.read(json);
+        if (!(parsed instanceof Map<?, ?> map)) {
+            respond(out, id, Map.of("type", "", "fields", java.util.List.of()));
+            return;
+        }
+        respond(out, id, Map.of(
+                "type", type == null ? String.valueOf(map.get("type")) : type,
+                "fields", com.uniyaml.core.JsonToYaml.recipeBody(map)));
     }
 
     private static void respond(OutputStream out, Object id, Object result) throws IOException {

@@ -171,7 +171,7 @@ public final class LspFeatures {
             }
             items.add(documented(filtered(snippet("recipes · " + type + "（自动模板）",
                             "按契约生成，选中后改值", "recipes:\n" + body, "1" + order++), type),
-                    com.uniyaml.core.recipe.RecipeTemplateGenerator.documentation(type)));
+                    generatedDocumentation(type)));
         }
         return items;
     }
@@ -192,7 +192,7 @@ public final class LspFeatures {
             }
             items.add(documented(filtered(snippet("recipes · " + type + "（自动模板）",
                             "按契约生成，选中后改值", body, "1" + order++), type),
-                    com.uniyaml.core.recipe.RecipeTemplateGenerator.documentation(type)));
+                    generatedDocumentation(type)));
         }
         return items;
     }
@@ -351,7 +351,28 @@ public final class LspFeatures {
                         .append('\n');
             }
         }
-        return text.toString();
+        return withSampleLinks(template.type(), text.toString());
+    }
+
+    private static String generatedDocumentation(String type) {
+        return withSampleLinks(type,
+                com.uniyaml.core.recipe.RecipeTemplateGenerator.documentation(type));
+    }
+
+    /** 文档末尾追加"查看原始 JSON / 替换为当前示例"的命令链接。 */
+    private static String withSampleLinks(String type, String text) {
+        String sample = com.uniyaml.core.recipe.RecipeTemplateGenerator.sampleId(type);
+        if (sample == null) {
+            return text;
+        }
+        String args = encodeArgs(sample);
+        return text + "\n\n[查看实例](command:uniyaml.showRecipeJson?" + args
+                + ") · [替换为当前示例](command:uniyaml.replaceWithExample?" + args + ")";
+    }
+
+    private static String encodeArgs(String recipeId) {
+        String json = "[\"" + recipeId.replace("\\", "\\\\").replace("\"", "\\\"") + "\"]";
+        return java.net.URLEncoder.encode(json, java.nio.charset.StandardCharsets.UTF_8);
     }
 
     private static String stripPlaceholders(String text) {

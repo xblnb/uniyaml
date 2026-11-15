@@ -154,6 +154,16 @@ public final class RecipeTemplateGenerator {
         return text.toString();
     }
 
+    /** 本地 recipes.json 里该类型的第一条真实配方 id；没有则 null。 */
+    public static String sampleId(String type) {
+        for (RecipeGraph.Entry entry : com.uniyaml.core.topology.TopologyBaseline.INSTANCE.entries()) {
+            if (type.equals(entry.type())) {
+                return entry.id();
+            }
+        }
+        return null;
+    }
+
     /** 补全项/模板文件的文档：说明 + 字段 + 可复制的 YAML 预览。 */
     public static String documentation(String type) {
         StringBuilder text = new StringBuilder();

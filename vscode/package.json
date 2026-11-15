@@ -17,6 +17,14 @@
       {
         "command": "uniyaml.triggerSuggest",
         "title": "UniYAML: 触发补全"
+      },
+      {
+        "command": "uniyaml.showRecipeJson",
+        "title": "UniYAML: 查看实例"
+      },
+      {
+        "command": "uniyaml.replaceWithExample",
+        "title": "UniYAML: 替换为当前示例"
       }
     ],
     "configuration": {
