@@ -442,6 +442,7 @@ datapack:
 | `UY006` 枚举非法 | 改成第一个合法值 |
 | `UY026` 值类型不支持 | 加引号 |
 | `UY038` 未知字段 | 删除该行 |
+| `UY008` 重复的顶层指令 | 删除重复行，子项并入上一处 |
 | `UY042` / `UY043` 拓扑 | 标记有意 / 写入 `allowed_cycles` |
 
 规则见 [docs/quickfix.md](docs/quickfix.md)。

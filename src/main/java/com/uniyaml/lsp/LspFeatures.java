@@ -97,6 +97,12 @@ public final class LspFeatures {
             if (skeleton != null) {
                 fields.add(0, skeleton);
             }
+            if (prefix.trim().isEmpty()) {
+                Object next = newRecipeItem(lines, typeIndex);
+                if (next != null) {
+                    fields.add(Math.min(1, fields.size()), next);
+                }
+            }
             if (!fields.isEmpty()) {
                 return fields;
             }
@@ -109,7 +115,7 @@ public final class LspFeatures {
         }
 
         // 顶层（空文件或指令处）：先给指令，再给带 recipes: 头的完整模板
-        List<Object> items = new ArrayList<>(directiveItems());
+        List<Object> items = new ArrayList<>(directiveItems(lines));
         items.addAll(fullRecipeTemplates());
         return items;
     }
@@ -1043,9 +1049,30 @@ public final class LspFeatures {
         return false;
     }
 
-    private static List<Object> directiveItems() {
+    /** 在配方体里空行处给"同级新建配方"：把光标退到配方 id 的缩进。 */
+    private static Object newRecipeItem(List<String> lines, int typeIndex) {
+        int indent = indentOf(typeIndex < lines.size() ? lines.get(typeIndex) : "").length();
+        if (indent < 2) {
+            return null;
+        }
+        String idIndent = " ".repeat(indent - 2);
+        return filtered(snippet("新建配方", "recipes · 同级",
+                "\n" + idIndent + "uniyaml:${1:new_recipe}:", "0new"), "");
+    }
+
+    /** 顶层的指令：已经写过的指令不再重复建议（避免 recipes: 反复出现）。 */
+    private static List<Object> directiveItems(List<String> lines) {
+        java.util.Set<String> existing = new java.util.HashSet<>();
+        for (String text : lines) {
+            if (indentOf(text).isEmpty() && text.trim().endsWith(":")) {
+                existing.add(text.trim().substring(0, text.trim().length() - 1));
+            }
+        }
         List<Object> items = new ArrayList<>();
         for (Directive directive : DirectiveRegistry.builtin().all()) {
+            if (existing.contains(directive.id())) {
+                continue;
+            }
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("label", directive.id() + ":");
             item.put("filterText", directive.id());

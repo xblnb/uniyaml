@@ -39,6 +39,7 @@ public final class QuickFixer {
             case "UY006" -> enumFix(fixes, lines, sl, sc, el, ec, spanText, message);
             case "UY026" -> quoteFix(fixes, sl, sc, el, ec, spanText);
             case "UY038" -> deleteLineFix(fixes, lines, sl);
+            case "UY008" -> duplicateKeyFix(fixes, lines, sl, spanText);
             default -> {
             }
         }
@@ -151,6 +152,17 @@ public final class QuickFixer {
             return;
         }
         fixes.add(new Fix("加引号，按字符串处理", sl, sc, el, ec, "\"" + spanText + "\""));
+    }
+
+    private static void duplicateKeyFix(List<Fix> fixes, List<String> lines, int sl,
+                                        String spanText) {
+        if (sl < 0 || sl >= lines.size()) {
+            return;
+        }
+        String key = (spanText.isBlank() ? keyOnLine(lines.get(sl)) : spanText.trim())
+                .replaceFirst(":$", "").trim();
+        String title = "删除重复的 `" + key + ":` 行（子项并入上一处）";
+        fixes.add(new Fix(title, sl, 0, sl + 1, 0, ""));
     }
 
     private static void deleteLineFix(List<Fix> fixes, List<String> lines, int sl) {
