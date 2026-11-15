@@ -25,6 +25,8 @@ public final class UniYamlClientEvents {
         com.uniyaml.platform.NameDump.write(
                 com.uniyaml.platform.Platforms.get().configDir().resolve("uniyaml"),
                 net.minecraft.client.Minecraft.getInstance().getLanguageManager().getSelected());
+        com.uniyaml.platform.ClientAssetsDump.write(
+                com.uniyaml.platform.Platforms.get().configDir().resolve("uniyaml"));
         event.registerReloadListener(new ClientScriptReloadListener());
     }
 }

@@ -34,6 +34,7 @@ public final class UniverseDump {
         meta.put("minecraft", server.getServerVersion());
         meta.put("loader", Platforms.get().loaderId());
         meta.put("exported_at", System.currentTimeMillis());
+        meta.put("mods", Platforms.get().modSignature());
         root.put("meta", meta);
 
         Map<String, Object> registries = new TreeMap<>();
@@ -63,6 +64,12 @@ public final class UniverseDump {
         root.put("loot_tables", lootTables);
 
         Path file = Platforms.get().configDir().resolve("uniyaml/universe.json");
+        String previous = readMods(file);
+        String current = String.valueOf(meta.get("mods"));
+        if (!previous.isBlank() && !current.isBlank() && !previous.equals(current)) {
+            com.uniyaml.UniYamlCommon.LOGGER.warn(
+                    "UniYAML: 检测到模组列表变化，已刷新 universe.json（编辑器请重新读快照）");
+        }
         try {
             Files.createDirectories(file.getParent());
             Files.writeString(file, com.uniyaml.core.JsonCanonical.write(root) + "\n",
@@ -73,6 +80,23 @@ public final class UniverseDump {
         } catch (Exception e) {
             com.uniyaml.UniYamlCommon.LOGGER.warn("UniYAML: 写出 universe.json 失败", e);
         }
+    }
+
+    private static String readMods(Path file) {
+        try {
+            if (!Files.isRegularFile(file)) {
+                return "";
+            }
+            Object parsed = com.uniyaml.core.contract.ContractValidator.read(
+                    Files.readString(file, StandardCharsets.UTF_8));
+            if (parsed instanceof Map<?, ?> root && root.get("meta") instanceof Map<?, ?> meta
+                    && meta.get("mods") instanceof String value) {
+                return value;
+            }
+        } catch (Exception ignored) {
+            // 旧文件损坏就当没有
+        }
+        return "";
     }
 
     private static void collect(MinecraftServer server, String directory, String suffix,

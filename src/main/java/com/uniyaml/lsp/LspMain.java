@@ -298,6 +298,8 @@ public final class LspMain {
         com.uniyaml.core.registry.ItemNames.INSTANCE.loadIfChanged(ROOT.resolve("config/uniyaml"));
         com.uniyaml.core.registry.UniverseSnapshot.INSTANCE
                 .load(ROOT.resolve("config/uniyaml/universe.json"));
+        com.uniyaml.core.registry.ClientAssetsSnapshot.INSTANCE
+                .load(ROOT.resolve("config/uniyaml/client.json"));
     }
 
     private static long mtime(Path path) {

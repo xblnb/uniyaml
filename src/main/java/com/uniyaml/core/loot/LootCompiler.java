@@ -98,6 +98,26 @@ public final class LootCompiler {
                         "`loot.modify` 的每一项期望映射（drops: [...]）"));
                 continue;
             }
+            boolean structural = false;
+            boolean fieldsOk = true;
+            for (YamlEntry field : body.entries()) {
+                if (!Set.of("drops", "remove", "replace", "rolls").contains(field.key())) {
+                    fieldsOk = false;
+                    diagnostics.add(Diagnostic.error("UY002", field.keySpan(),
+                                    "`loot.modify` 没有字段 `" + field.key() + "`")
+                            .withHint("可用: drops, remove, replace, rolls"));
+                }
+                if (!field.key().equals("drops")) {
+                    structural = true;
+                }
+            }
+            if (!fieldsOk) {
+                continue;
+            }
+            if (structural) {
+                structuralModify(target, body, tables, diagnostics);
+                continue;
+            }
             YamlEntry dropsEntry = body.entry("drops").orElse(null);
             if (dropsEntry == null || !(dropsEntry.value() instanceof YamlSeq seq)
                     || seq.items().isEmpty()) {
@@ -140,6 +160,193 @@ public final class LootCompiler {
                     "data/uniyaml/loot_modifiers/" + slug + ".json",
                     JsonWriter.write(glm), "uniyaml:" + slug));
         }
+    }
+
+    /** 在原始表上删/换/改 rolls，再整表替换。 */
+    private static void structuralModify(YamlEntry target, YamlMap body,
+                                         List<LootTable> tables,
+                                         List<Diagnostic> diagnostics) {
+        String original = com.uniyaml.core.registry.UniverseSnapshot.INSTANCE
+                .lootTable(target.key());
+        if (original == null) {
+            diagnostics.add(Diagnostic.error("UY094", target.keySpan(),
+                            "universe.json 里没有战利品表 `" + target.key() + "`，无法修改原表")
+                    .withHint("先启动一次服务端导出 universe.json；没有原表时只能用 drops 追加"));
+            return;
+        }
+        Object parsed = com.uniyaml.core.contract.ContractValidator.read(original);
+        if (!(parsed instanceof Map<?, ?> rawTable)) {
+            diagnostics.add(Diagnostic.error("UY094", target.keySpan(),
+                    "universe.json 里的战利品表 `" + target.key() + "` 不是合法 JSON"));
+            return;
+        }
+        Map<String, Object> table = new LinkedHashMap<>();
+        rawTable.forEach((key, value) -> table.put(String.valueOf(key), value));
+        List<Object> pools = new ArrayList<>();
+        if (table.get("pools") instanceof List<?> list) {
+            pools.addAll(list);
+        }
+        table.put("pools", pools);
+
+        Set<String> remove = parseRemove(body, diagnostics);
+        if (remove == null) {
+            return;
+        }
+        Map<String, String> replace = parseReplace(body, diagnostics);
+        if (replace == null) {
+            return;
+        }
+        boolean rollsSet = body.entry("rolls").isPresent();
+        Object rolls = rollsSet ? parseRolls(body.entry("rolls").get().value(), diagnostics) : null;
+        if (rollsSet && rolls == null) {
+            return;
+        }
+
+        int[] changed = {0};
+        for (Object poolNode : pools) {
+            if (!(poolNode instanceof Map<?, ?> rawPool)) {
+                continue;
+            }
+            @SuppressWarnings("unchecked")
+            Map<String, Object> pool = (Map<String, Object>) rawPool;
+            if (rollsSet) {
+                pool.put("rolls", rolls);
+            }
+            if (pool.get("entries") instanceof List<?> entries) {
+                List<Object> mutable = new ArrayList<>(entries);
+                mutable.removeIf(entry -> mutateEntry(entry, remove, replace, changed));
+                pool.put("entries", mutable);
+            }
+        }
+
+        YamlEntry drops = body.entry("drops").orElse(null);
+        if (drops != null) {
+            if (!(drops.value() instanceof YamlSeq seq)) {
+                diagnostics.add(Diagnostic.error("UY071", drops.value().span(),
+                        "`drops` 必须是列表"));
+                return;
+            }
+            for (YamlNode item : seq.items()) {
+                Map<String, Object> pool = pool(item, "minecraft:generic", diagnostics);
+                if (pool == null) {
+                    return;
+                }
+                pools.add(pool);
+            }
+        }
+
+        if ((!remove.isEmpty() || !replace.isEmpty()) && changed[0] == 0) {
+            diagnostics.add(Diagnostic.warning("UY095", target.value().span(),
+                    "`loot.modify` 没有匹配到任何条目（`" + target.key() + "`）"));
+        }
+        tables.add(new LootTable(target.key(), dataPath(target.key()),
+                JsonWriter.write(table), target.keySpan()));
+    }
+
+    private static boolean mutateEntry(Object node, Set<String> remove,
+                                       Map<String, String> replace, int[] changed) {
+        if (!(node instanceof Map<?, ?> rawEntry)) {
+            return false;
+        }
+        @SuppressWarnings("unchecked")
+        Map<String, Object> entry = (Map<String, Object>) rawEntry;
+        String type = String.valueOf(entry.get("type"));
+        if (entry.get("name") instanceof String name
+                && (type.equals("minecraft:item") || type.equals("minecraft:tag"))) {
+            String key = type.equals("minecraft:tag") ? "#" + name : name;
+            if (remove.contains(key) || remove.contains(name)) {
+                changed[0]++;
+                return true;
+            }
+            String replacement = replace.get(key);
+            if (replacement == null) {
+                replacement = replace.get(name);
+            }
+            if (replacement != null) {
+                if (replacement.startsWith("#")) {
+                    entry.put("type", "minecraft:tag");
+                    entry.put("name", replacement.substring(1));
+                } else {
+                    entry.put("type", "minecraft:item");
+                    entry.put("name", replacement);
+                }
+                changed[0]++;
+            }
+        }
+        if (entry.get("children") instanceof List<?> children) {
+            List<Object> mutable = new ArrayList<>(children);
+            mutable.removeIf(child -> mutateEntry(child, remove, replace, changed));
+            entry.put("children", mutable);
+        }
+        return false;
+    }
+
+    private static Set<String> parseRemove(YamlMap body, List<Diagnostic> diagnostics) {
+        YamlEntry entry = body.entry("remove").orElse(null);
+        if (entry == null) {
+            return Set.of();
+        }
+        if (!(entry.value() instanceof YamlSeq seq)) {
+            diagnostics.add(Diagnostic.error("UY071", entry.value().span(),
+                    "`remove` 必须是列表"));
+            return null;
+        }
+        Set<String> result = new java.util.LinkedHashSet<>();
+        for (YamlNode item : seq.items()) {
+            if (item instanceof YamlScalar scalar && scalar.value() instanceof String text) {
+                result.add(text);
+            } else {
+                diagnostics.add(Diagnostic.error("UY071", item.span(),
+                        "`remove` 的每一项都应是 id 或 #tag"));
+                return null;
+            }
+        }
+        return result;
+    }
+
+    private static Map<String, String> parseReplace(YamlMap body, List<Diagnostic> diagnostics) {
+        YamlEntry entry = body.entry("replace").orElse(null);
+        if (entry == null) {
+            return Map.of();
+        }
+        if (!(entry.value() instanceof YamlMap map)) {
+            diagnostics.add(Diagnostic.error("UY071", entry.value().span(),
+                    "`replace` 必须是映射（旧 id -> 新 id）"));
+            return null;
+        }
+        Map<String, String> result = new LinkedHashMap<>();
+        for (YamlEntry pair : map.entries()) {
+            if (pair.value() instanceof YamlScalar scalar
+                    && scalar.value() instanceof String value) {
+                result.put(pair.key(), value);
+            } else {
+                diagnostics.add(Diagnostic.error("UY071", pair.value().span(),
+                        "`replace` 的值必须是 id 或 #tag"));
+                return null;
+            }
+        }
+        return result;
+    }
+
+    private static Object parseRolls(YamlNode node, List<Diagnostic> diagnostics) {
+        if (node instanceof YamlScalar scalar && scalar.value() instanceof Number number) {
+            return number;
+        }
+        if (node instanceof YamlMap map) {
+            YamlEntry min = map.entry("min").orElse(null);
+            YamlEntry max = map.entry("max").orElse(null);
+            if (min != null && max != null
+                    && min.value() instanceof YamlScalar minValue
+                    && minValue.value() instanceof Number minNumber
+                    && max.value() instanceof YamlScalar maxValue
+                    && maxValue.value() instanceof Number maxNumber) {
+                return object("type", "minecraft:uniform",
+                        "min", minNumber, "max", maxNumber);
+            }
+        }
+        diagnostics.add(Diagnostic.error("UY071", node.span(),
+                "`rolls` 必须是数字或 {min, max}"));
+        return null;
     }
 
     /** 键不带 `/` 时按方块掉落处理，带 `/` 时视为完整战利品表路径。 */

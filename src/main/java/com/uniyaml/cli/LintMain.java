@@ -263,6 +263,11 @@ public final class LintMain {
             if (universe != null && Files.isRegularFile(universe)) {
                 com.uniyaml.core.registry.UniverseSnapshot.INSTANCE.load(universe);
             }
+            Path clientAssets = registryFile.getParent() == null ? null
+                    : registryFile.getParent().resolve("client.json");
+            if (clientAssets != null && Files.isRegularFile(clientAssets)) {
+                com.uniyaml.core.registry.ClientAssetsSnapshot.INSTANCE.load(clientAssets);
+            }
         }
 
         if (contractsDir != null) {

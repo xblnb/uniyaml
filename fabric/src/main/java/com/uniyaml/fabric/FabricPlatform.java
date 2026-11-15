@@ -52,6 +52,19 @@ public final class FabricPlatform implements Platform {
     }
 
     @Override
+    public String modSignature() {
+        try {
+            return net.fabricmc.loader.api.FabricLoader.getInstance().getAllMods().stream()
+                    .map(mod -> mod.getMetadata().getId() + "@"
+                            + mod.getMetadata().getVersion().getFriendlyString())
+                    .sorted()
+                    .reduce("", (a, b) -> a + "|" + b);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    @Override
     public void registerContent(List<ItemDef> items, List<BlockDef> blocks) {
         int itemCount = 0;
         int blockCount = 0;

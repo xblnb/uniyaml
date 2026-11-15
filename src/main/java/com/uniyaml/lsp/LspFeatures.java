@@ -78,6 +78,10 @@ public final class LspFeatures {
         if (universe != null) {
             return universe;
         }
+        List<Object> assets = assetReferenceItems(prefix);
+        if (assets != null) {
+            return assets;
+        }
 
         // 在 `- fl:` 这种位置先给"这个元素允许的键"，而不是物品列表
         List<Object> keyItems = elementKeyItems(lines, line, prefix);
@@ -577,6 +581,64 @@ public final class LspFeatures {
             item.put("insertText", id);
             item.put("documentation", Map.of("kind", "markdown", "value",
                     "**" + id + "**\n\n" + label + "（来自启动时导出的 universe.json）"));
+            items.add(item);
+        }
+        return items;
+    }
+
+    private static final Pattern ASSET_REF = Pattern.compile(
+            "^\\s*(?:-\\s+)?(texture|model|sound)\\s*:\\s*[\"']?([^\"'\\s{}]*)$");
+
+    /** 客户端 client.json：纹理 / 模型 / 声音 id。 */
+    private static List<Object> assetReferenceItems(String prefix) {
+        if (!com.uniyaml.core.registry.ClientAssetsSnapshot.INSTANCE.loaded()) {
+            return null;
+        }
+        Matcher matcher = ASSET_REF.matcher(prefix);
+        if (!matcher.matches()) {
+            return null;
+        }
+        String key = matcher.group(1);
+        String token = matcher.group(2).toLowerCase(Locale.ROOT);
+        var snapshot = com.uniyaml.core.registry.ClientAssetsSnapshot.INSTANCE;
+        String label;
+        Set<String> ids;
+        switch (key) {
+            case "texture" -> {
+                label = "纹理";
+                ids = snapshot.textures();
+            }
+            case "model" -> {
+                label = "模型";
+                ids = snapshot.models();
+            }
+            default -> {
+                label = "声音";
+                ids = snapshot.sounds();
+            }
+        }
+        if (ids.isEmpty()) {
+            return null;
+        }
+        List<String> matched = new ArrayList<>();
+        for (String id : ids) {
+            if (token.isEmpty() || id.toLowerCase(Locale.ROOT).contains(token)) {
+                matched.add(id);
+            }
+        }
+        matched.sort((a, b) -> {
+            boolean pa = a.toLowerCase(Locale.ROOT).startsWith(token);
+            boolean pb = b.toLowerCase(Locale.ROOT).startsWith(token);
+            return pa != pb ? (pa ? -1 : 1) : a.compareTo(b);
+        });
+        List<Object> items = new ArrayList<>();
+        for (String id : matched.subList(0, Math.min(60, matched.size()))) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("label", id);
+            item.put("kind", 12);
+            item.put("detail", label + " · 客户端快照");
+            item.put("filterText", token + " " + id);
+            item.put("insertText", id);
             items.add(item);
         }
         return items;

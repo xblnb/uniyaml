@@ -42,6 +42,11 @@ public interface Platform {
         return "unknown";
     }
 
+    /** 模组列表指纹：启动快照用它判断"模组变了，需要刷新"。 */
+    default String modSignature() {
+        return "";
+    }
+
     default com.uniyaml.core.contract.Oracle recipeOracle(net.minecraft.core.RegistryAccess registries) {
         return null;
     }

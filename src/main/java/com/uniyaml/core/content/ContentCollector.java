@@ -130,6 +130,23 @@ public final class ContentCollector {
                 }
             }
 
+            if (com.uniyaml.core.registry.ClientAssetsSnapshot.INSTANCE.loaded()) {
+                if (texture != null
+                        && !com.uniyaml.core.registry.ClientAssetsSnapshot.INSTANCE
+                                .hasTexture(texture)) {
+                    diagnostics.add(Diagnostic.warning("UY096", entry.value().span(),
+                                    "纹理 `" + texture + "` 不在客户端资源清单里")
+                            .withHint("启动一次客户端刷新 client.json"));
+                }
+                if (model != null
+                        && !com.uniyaml.core.registry.ClientAssetsSnapshot.INSTANCE
+                                .hasModel(model)) {
+                    diagnostics.add(Diagnostic.warning("UY096", entry.value().span(),
+                                    "模型 `" + model + "` 不在客户端资源清单里")
+                            .withHint("启动一次客户端刷新 client.json"));
+                }
+            }
+
             items.put(entry.key(), new ItemDef(entry.key(), model, texture, stack, rarity,
                     durability, food, tool, tier, fireResistant, unbreakable, glint, attributes,
                     name, lore, lang, tags, entry.value().span()));

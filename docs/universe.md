@@ -42,3 +42,14 @@
 
 编辑器只需要监听一个文件的 mtime，一次解析就能同时服务补全、引用校验和后续的
 战利品表分析；不必为每种注册表各开一个文件、各写一套加载代码。
+
+## 客户端快照（client.json）
+
+客户端启动时额外写 `config/uniyaml/client.json`：
+
+- `textures`：`minecraft:item/stone` 这类纹理 id；
+- `models`：`minecraft:item/generated` 这类模型 id；
+- `sounds`：声音 id。
+
+编辑器据此补全 `texture:` / `model:` / `sound:`，并在资源不存在时报 `UY096`。
+这份文件只有启动过客户端才有；服务端环境会自动跳过相关校验。

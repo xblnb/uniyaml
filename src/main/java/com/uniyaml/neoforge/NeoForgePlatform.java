@@ -112,6 +112,18 @@ public final class NeoForgePlatform implements Platform {
     }
 
     @Override
+    public String modSignature() {
+        try {
+            return net.neoforged.fml.ModList.get().getMods().stream()
+                    .map(mod -> mod.getModId() + "@" + mod.getVersion())
+                    .sorted()
+                    .reduce("", (a, b) -> a + "|" + b);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    @Override
     public String fluidName(net.minecraft.world.level.material.Fluid fluid) {
         try {
             return fluid.getFluidType().getDescription().getString();

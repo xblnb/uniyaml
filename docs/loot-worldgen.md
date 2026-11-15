@@ -156,3 +156,22 @@ loot:
 - `data/neoforge/loot_modifiers/global_loot_modifiers.json`：把修饰挂到全局。
 
 条件里用 `neoforge:loot_table_id` 匹配目标表；这是 NeoForge 的能力，Fabric 上需要对应的全局修饰实现。
+## 修改已有表的结构（remove / replace / rolls）
+
+```yaml
+loot:
+  modify:
+    minecraft:blocks/stone:
+      remove:
+        - minecraft:cobblestone
+      replace:
+        minecraft:flint: minecraft:emerald
+      rolls: 2
+      drops:
+        - item: minecraft:diamond
+```
+
+- 需要启动一次服务端生成 `universe.json`（里面有原表 JSON）；
+- `remove` 删条目（支持 `#tag`），`replace` 换条目 id，`rolls` 改每个池的 rolls；
+- 产出是同路径的完整替换表，而不是 GLM 追加；
+- 没匹配到任何条目时给 `UY095` 警告。
