@@ -58,6 +58,12 @@ processResources {
     filesMatching('fabric.mod.json') {
         expand 'version': project.version, 'loader_version': loader_version
     }
+    // 共享资源：复合方块的官方 blockstate 变体表。NeoForge 侧由 processResources
+    // 自动带上 src/main/resources，Fabric 的 sourceSets 只共享了 java，这里显式带上，
+    // 否则 Fabric 上模板读不到、生成空的 {"variants":{}}。
+    from('../src/main/resources/uniyaml-templates') {
+        into 'uniyaml-templates'
+    }
 }
 
 tasks.withType(JavaCompile).configureEach {

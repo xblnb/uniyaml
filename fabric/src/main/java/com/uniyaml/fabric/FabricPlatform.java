@@ -47,6 +47,11 @@ public final class FabricPlatform implements Platform {
     }
 
     @Override
+    public String loaderId() {
+        return "fabric";
+    }
+
+    @Override
     public void registerContent(List<ItemDef> items, List<BlockDef> blocks) {
         int itemCount = 0;
         int blockCount = 0;

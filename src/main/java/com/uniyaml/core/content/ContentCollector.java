@@ -301,9 +301,9 @@ public final class ContentCollector {
         switch (type) {
             case "slab" -> {
                 files.put(models + ".json", JsonWriter.write(model("minecraft:block/slab",
-                        Map.of("bottom", texture, "top", texture, "side", texture))));
+                        com.uniyaml.core.JsonObjects.object("bottom", texture, "top", texture, "side", texture))));
                 files.put(models + "_top.json", JsonWriter.write(model("minecraft:block/slab_top",
-                        Map.of("bottom", texture, "top", texture, "side", texture))));
+                        com.uniyaml.core.JsonObjects.object("bottom", texture, "top", texture, "side", texture))));
                 files.put(models + "_double.json", JsonWriter.write(model("minecraft:block/cube_all",
                         Map.of("all", texture))));
                 Map<String, Object> variants = new LinkedHashMap<>();
@@ -330,11 +330,11 @@ public final class ContentCollector {
                         "__INNER__", namespace + ":block/" + path + "_inner",
                         "__OUTER__", namespace + ":block/" + path + "_outer")));
                 files.put(models + ".json", JsonWriter.write(model("minecraft:block/stairs",
-                        Map.of("bottom", texture, "top", texture, "side", texture))));
+                        com.uniyaml.core.JsonObjects.object("bottom", texture, "top", texture, "side", texture))));
                 files.put(models + "_inner.json", JsonWriter.write(model("minecraft:block/inner_stairs",
-                        Map.of("bottom", texture, "top", texture, "side", texture))));
+                        com.uniyaml.core.JsonObjects.object("bottom", texture, "top", texture, "side", texture))));
                 files.put(models + "_outer.json", JsonWriter.write(model("minecraft:block/outer_stairs",
-                        Map.of("bottom", texture, "top", texture, "side", texture))));
+                        com.uniyaml.core.JsonObjects.object("bottom", texture, "top", texture, "side", texture))));
                 files.put(itemModel, JsonWriter.write(Map.of("parent", namespace + ":block/" + path)));
             }
             case "fence" -> {
@@ -414,7 +414,7 @@ public final class ContentCollector {
             return "{\"variants\":{}}";
         }
     }
-    private static Map<String, Object> model(String parent, Map<String, String> textures) {
+    private static Map<String, Object> model(String parent, Map<String, ?> textures) {
         Map<String, Object> model = new LinkedHashMap<>();
         model.put("parent", parent);
         model.put("textures", textures);
