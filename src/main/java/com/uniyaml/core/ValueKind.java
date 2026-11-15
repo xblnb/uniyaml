@@ -24,6 +24,8 @@ public enum ValueKind {
     RECIPE_FILTERS("配方过滤列表"),
     /** 拓扑分析例外配置，解析见 {@link com.uniyaml.core.topology.TopologyParser}。 */
     TOPOLOGY("拓扑例外配置"),
+    /** 断言列表，解析见 {@link com.uniyaml.core.assertion.Assertion}。 */
+    ASSERT("断言列表"),
     ANY("任意值");
 
     private final String label;

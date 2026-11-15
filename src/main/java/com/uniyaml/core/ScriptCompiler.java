@@ -201,6 +201,7 @@ public final class ScriptCompiler {
             case RECIPE_FILTERS -> node instanceof YamlSeq seq
                     ? new Validated(true, com.uniyaml.core.recipe.RecipeFilterParser.parse(seq, diagnostics))
                     : fail(typeMismatch(ValueKind.RECIPE_FILTERS, context, node, diagnostics));
+            case ASSERT -> new Validated(true, com.uniyaml.core.assertion.Assertion.parse(node, diagnostics));
             case TOPOLOGY -> node instanceof YamlMap map
                     ? new Validated(true, com.uniyaml.core.topology.TopologyParser.parse(map, diagnostics))
                     : fail(typeMismatch(ValueKind.TOPOLOGY, context, node, diagnostics));

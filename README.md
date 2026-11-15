@@ -27,6 +27,7 @@
 | 编辑器集成（LSP + VS Code） | ✅ **initialize/didOpen 冒烟通过；诊断进编辑器** |
 | YAML 模板（`_templates` + 锚点 + 跨文件） | ✅ **真机 `Loaded 2822`；覆盖/合并已验证** |
 | 嵌套形状契约（`x-element-keys`） | ✅ **抓住 `item` vs `id`（UY048）** |
+| 断言（`assert:` 固定谓词） | ✅ **真实快照：产物检查/语言检查生效，自检 5/5** |
 | DSL 边界（三条线 + 复杂度预算） | ✅ 已文档化 |
 | 拓扑工作流（删配方影响 / 循环例外） | ✅ **自检 6/6；UY042 挂到删除行** |
 | Fabric 客户端资源 | ✅ **真机：预生成命中缓存，无模型缺失告警** |
@@ -800,6 +801,27 @@ YAML 的价值是"它是数据"。为了不滑向"用 YAML 写 JS"，明确三�
 3. **manifest 不让用户手写复杂配置**：由编译器生成，用户只读。
 
 配套的"复杂度预算"：顶层指令 ≤ 20（现状 12）、单指令字段 ≤ 12、**编译期表达式 0**、用户手写 manifest 字段 0。
+
+### 断言：把健康检查写成配置
+
+固定谓词 + 参数，不是表达式语言：
+
+```yaml
+assert:
+  - no_recipe_outputs: [minecraft:iron_ingot]
+  - every_item_has_lang: [zh_cn, en_us]
+  - no_cycle_outside: [[create:gearbox, create:vertical_gearbox]]
+  - all_references_exist: true
+```
+
+真实快照下的输出：
+
+```
+error[UY050]: 断言失败：仍有配方产出 `minecraft:iron_ingot`  @assert-demo.yaml:2:5
+error[UY050]: 断言失败：1 个物品缺少 `zh_cn` 语言条目  @assert-demo.yaml:3:5
+```
+
+未知谓词报 `UY051`；没有注册表快照时 `all_references_exist` 给 `UY052` 并跳过。自检 5/5：`--assert-check`。
 
 ### 在 VS Code 里使用（LSP）
 

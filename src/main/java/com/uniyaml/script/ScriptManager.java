@@ -310,6 +310,27 @@ public final class ScriptManager {
             com.uniyaml.core.SourceSpan anchor = topologySpan == null
                     ? new com.uniyaml.core.SourceSpan(dir.resolve("topology.yaml"), 1, 1, 1, 1)
                     : topologySpan;
+            // 断言：固定谓词，检查最终生效的配方与生成资源
+            java.util.List<com.uniyaml.core.assertion.Assertion> assertions = new java.util.ArrayList<>();
+            for (com.uniyaml.core.Instruction instruction : allInstructions) {
+                if ("assert".equals(instruction.directive())
+                        && instruction.value() instanceof java.util.List<?> list) {
+                    for (Object item : list) {
+                        if (item instanceof com.uniyaml.core.assertion.Assertion assertion) {
+                            assertions.add(assertion);
+                        }
+                    }
+                }
+            }
+            if (!assertions.isEmpty()) {
+                var addedEntries = com.uniyaml.core.topology.RecipeGraphEntries.fromPack(generated);
+                var finalEntries = com.uniyaml.core.assertion.AssertionChecker.finalEntries(
+                        com.uniyaml.core.topology.TopologyBaseline.INSTANCE.entries(),
+                        addedEntries, filters);
+                diagnostics.addAll(com.uniyaml.core.assertion.AssertionChecker.check(
+                        assertions, finalEntries, generated));
+            }
+
             diagnostics.addAll(com.uniyaml.core.topology.TopologyAnalyzer.analyze(
                     com.uniyaml.core.topology.TopologyBaseline.INSTANCE.entries(),
                     com.uniyaml.core.topology.RecipeGraphEntries.fromPack(generated),

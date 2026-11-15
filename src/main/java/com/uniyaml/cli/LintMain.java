@@ -54,6 +54,7 @@ public final class LintMain {
         Path recipesFile = null;
         boolean topologyCheck = false;
         boolean templatesCheck = false;
+        boolean assertCheck = false;
         boolean probeCheck = false;
         boolean contractsCheck = false;
         boolean conformanceCheck = false;
@@ -78,6 +79,7 @@ public final class LintMain {
                 case "--analyze-check" -> analyzeCheck = true;
                 case "--topology-check" -> topologyCheck = true;
                 case "--templates-check" -> templatesCheck = true;
+                case "--assert-check" -> assertCheck = true;
                 case "--recipes" -> {
                     if (i + 1 >= args.length) {
                         System.err.println("--recipes 需要一个 recipes.json");
@@ -195,6 +197,11 @@ public final class LintMain {
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.typeCount(),
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.fileCount(),
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.skippedFiles());
+        }
+
+        if (assertCheck) {
+            runAssertCheck(out);
+            return;
         }
 
         if (templatesCheck) {
@@ -325,6 +332,20 @@ public final class LintMain {
                     com.uniyaml.core.topology.TopologyBaseline.INSTANCE.entries(),
                     com.uniyaml.core.topology.RecipeGraphEntries.fromPack(topoGenerated),
                     filtersFrom(collected), anchorSpan, topologyFrom(collected));
+            var assertions = assertionsFrom(collected);
+            if (!assertions.isEmpty()) {
+                var addedEntries = com.uniyaml.core.topology.RecipeGraphEntries.fromPack(topoGenerated);
+                var finalEntries = com.uniyaml.core.assertion.AssertionChecker.finalEntries(
+                        com.uniyaml.core.topology.TopologyBaseline.INSTANCE.entries(),
+                        addedEntries, filtersFrom(collected));
+                for (com.uniyaml.core.Diagnostic diagnostic : com.uniyaml.core.assertion.AssertionChecker
+                        .check(assertions, finalEntries, topoGenerated)) {
+                    out.printf("%s[%s]: %s  @%s%n", diagnostic.isError() ? "error" : "warning",
+                            diagnostic.code(), diagnostic.message(),
+                            diagnostic.span().shortLocation());
+                }
+            }
+
             for (com.uniyaml.core.Diagnostic diagnostic : topo) {
                 out.printf("warning[%s]: %s  @%s%n", diagnostic.code(), diagnostic.message(),
                         diagnostic.span().shortLocation());
@@ -873,6 +894,79 @@ public final class LintMain {
     }
 
     /** 打印启动期会注册的内容，验证"注册"这条路径（不启动游戏）。 */
+    private static java.util.List<com.uniyaml.core.assertion.Assertion> assertionsFrom(
+            java.util.List<com.uniyaml.core.Instruction> instructions) {
+        java.util.List<com.uniyaml.core.assertion.Assertion> assertions = new java.util.ArrayList<>();
+        for (com.uniyaml.core.Instruction instruction : instructions) {
+            if ("assert".equals(instruction.directive())
+                    && instruction.value() instanceof java.util.List<?> list) {
+                for (Object item : list) {
+                    if (item instanceof com.uniyaml.core.assertion.Assertion assertion) {
+                        assertions.add(assertion);
+                    }
+                }
+            }
+        }
+        return assertions;
+    }
+
+    /** 断言自检：固定谓词的通过与失败路径。 */
+    private static void runAssertCheck(PrintStream out) {
+        int failures = 0;
+        out.println("\n== 断言自检 ==");
+        var span = new com.uniyaml.core.SourceSpan(java.nio.file.Path.of("a.yaml"), 1, 1, 1, 1);
+
+        var entries = java.util.List.of(
+                new com.uniyaml.core.recipe.RecipeGraph.Entry("r1", "t",
+                        java.util.List.of("minecraft:iron_ore"), java.util.List.of("minecraft:iron_ingot")));
+
+        var failing = java.util.List.of(new com.uniyaml.core.assertion.Assertion(
+                "no_recipe_outputs", java.util.List.of("minecraft:iron_ingot"),
+                java.util.List.of(), java.util.List.of(), span));
+        failures += check(com.uniyaml.core.assertion.AssertionChecker
+                        .check(failing, entries, java.util.Map.of()).stream()
+                        .anyMatch(d -> d.code().equals("UY050")),
+                "no_recipe_outputs 能发现违规产物", out);
+
+        var passing = java.util.List.of(new com.uniyaml.core.assertion.Assertion(
+                "no_recipe_outputs", java.util.List.of("minecraft:torch"),
+                java.util.List.of(), java.util.List.of(), span));
+        failures += check(com.uniyaml.core.assertion.AssertionChecker
+                        .check(passing, entries, java.util.Map.of()).isEmpty(),
+                "no_recipe_outputs 对合法集合不报错", out);
+
+        var langMissing = java.util.List.of(new com.uniyaml.core.assertion.Assertion(
+                "every_item_has_lang", java.util.List.of(),
+                java.util.List.of("zh_cn"), java.util.List.of(), span));
+        failures += check(com.uniyaml.core.assertion.AssertionChecker
+                        .check(langMissing, entries, java.util.Map.of()).stream()
+                        .anyMatch(d -> d.code().equals("UY050")),
+                "every_item_has_lang 缺语言时报错", out);
+
+        var langGenerated = new java.util.LinkedHashMap<String, String>();
+        langGenerated.put("assets/uniyaml/models/item/ruby.json", "{}");
+        langGenerated.put("assets/uniyaml/lang/zh_cn.json", "{\"item.uniyaml.ruby\": \"红宝石\"}");
+        failures += check(com.uniyaml.core.assertion.AssertionChecker
+                        .check(langMissing, entries, langGenerated).isEmpty(),
+                "every_item_has_lang 完整时通过", out);
+
+        var cycleAssert = java.util.List.of(new com.uniyaml.core.assertion.Assertion(
+                "no_cycle_outside", java.util.List.of(), java.util.List.of(),
+                java.util.List.of(), span));
+        var cycleEntries = java.util.List.of(
+                new com.uniyaml.core.recipe.RecipeGraph.Entry("r1", "t",
+                        java.util.List.of("A"), java.util.List.of("B")),
+                new com.uniyaml.core.recipe.RecipeGraph.Entry("r2", "t",
+                        java.util.List.of("B"), java.util.List.of("A")));
+        failures += check(com.uniyaml.core.assertion.AssertionChecker
+                        .check(cycleAssert, cycleEntries, java.util.Map.of()).stream()
+                        .anyMatch(d -> d.code().equals("UY050")),
+                "no_cycle_outside 默认拒绝所有循环", out);
+
+        if (failures > 0) {
+            System.exit(1);
+        }
+    }
     private static java.util.List<com.uniyaml.core.recipe.RecipeFilter> filtersFrom(
             java.util.List<com.uniyaml.core.Instruction> instructions) {
         java.util.List<com.uniyaml.core.recipe.RecipeFilter> filters = new java.util.ArrayList<>();

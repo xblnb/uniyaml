@@ -55,6 +55,16 @@ public final class DirectiveRegistry {
                           - mod: create
                         """));
 
+        registry.register(Directive.scalar("assert", ValueKind.ASSERT,
+                "声明式健康检查：固定谓词 + 参数，不是表达式语言。",
+                """
+                        assert:
+                          - no_recipe_outputs: [minecraft:torch]
+                          - every_item_has_lang: [zh_cn, en_us]
+                          - no_cycle_outside: [[create:gearbox, create:vertical_gearbox]]
+                          - all_references_exist: true
+                        """));
+
         registry.register(Directive.mapping("topology", List.of(
                 FieldSpec.optional("disabled", ValueKind.BOOL, "整体关闭拓扑分析"),
                 FieldSpec.optional("allowed_orphans", ValueKind.LIST, "允许失去唯一来源的物品 id"),
