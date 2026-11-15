@@ -96,8 +96,10 @@ public final class RecipeTemplateGenerator {
     public static String recipeYaml(String type, String id, boolean snippet) {
         List<String> body = bodyLines(type, "    ", snippet);
         StringBuilder text = new StringBuilder();
-        text.append("# 自动生成：").append(type).append("\n");
-        text.append("# ").append(summary(type).replace("\n\n", "\n# ")).append("\n");
+        text.append("# 配方模板：").append(type).append("\n");
+        for (String line : summary(type).split("\n")) {
+            text.append("# ").append(line).append('\n');
+        }
         text.append("recipes:\n  ").append(id).append(":\n    type: ").append(type).append('\n');
         if (body != null) {
             for (String line : body) {
@@ -108,7 +110,7 @@ public final class RecipeTemplateGenerator {
     }
 
     /**
-     * 这个类型是干什么的：字段/必填来自契约或内置 schema，示例来自本地 recipes.json。
+     * 类型的结构化摘要：字段/必填来自契约或内置 schema，实例来自本地 recipes.json。
      * 不包含任何按类型手写的说明。
      */
     public static String summary(String type) {
@@ -120,57 +122,66 @@ public final class RecipeTemplateGenerator {
             fields = builtin.fields().stream().map(RecipeField::name).toList();
             required = builtin.fields().stream().filter(RecipeField::required)
                     .map(RecipeField::name).toList();
-            text.append("内置类型 · ").append(fields.size()).append(" 个字段");
         } else {
             ContractLibrary.Entry entry = ContractLibrary.INSTANCE.get(type).orElse(null);
             if (entry == null) {
-                return "（还没有字段信息：启动一次服务端生成契约后可用）";
+                return "字段：未知（启动服务端后生成契约）";
             }
             fields = entry.fields().stream().map(ContractLibrary.Field::name).toList();
             required = entry.fields().stream().filter(ContractLibrary.Field::required)
                     .map(ContractLibrary.Field::name).toList();
-            text.append("契约类型 · ").append(fields.size()).append(" 个字段");
         }
-        if (!required.isEmpty()) {
-            text.append("；必填：").append(String.join(", ", required));
-        }
-        RecipeGraph.Entry sample = null;
-        for (RecipeGraph.Entry candidate
-                : com.uniyaml.core.topology.TopologyBaseline.INSTANCE.entries()) {
-            if (type.equals(candidate.type())) {
-                sample = candidate;
-                break;
-            }
-        }
-        if (sample != null) {
-            text.append("\n\n本地真实示例：`").append(sample.id()).append('`');
-            if (!sample.outputs().isEmpty()) {
-                text.append(" → 产出 ").append(String.join(", ",
-                        sample.outputs().stream().limit(3).toList()));
-            }
+        text.append("字段 ").append(fields.size()).append("：").append(String.join(", ", fields));
+        text.append('\n').append("必填：")
+                .append(required.isEmpty() ? "无" : String.join(", ", required));
+        RecipeGraph.Entry sample = sampleOf(type);
+        if (sample == null) {
+            text.append('\n').append("实例：无（启动服务端后生成）");
         } else {
-            text.append("\n\n还没有真实示例（装好该模组、启动一次服务端后会出现）。");
+            text.append('\n').append("实例：`").append(sample.id()).append('`');
+            if (!sample.outputs().isEmpty()) {
+                text.append(" → `").append(String.join("`, `",
+                        sample.outputs().stream().limit(3).toList())).append('`');
+            }
         }
         return text.toString();
     }
 
-    /** 本地 recipes.json 里该类型的第一条真实配方 id；没有则 null。 */
-    public static String sampleId(String type) {
+    private static RecipeGraph.Entry sampleOf(String type) {
         for (RecipeGraph.Entry entry : com.uniyaml.core.topology.TopologyBaseline.INSTANCE.entries()) {
             if (type.equals(entry.type())) {
-                return entry.id();
+                return entry;
             }
         }
         return null;
     }
 
-    /** 补全项/模板文件的文档：说明 + 字段 + 可复制的 YAML 预览。 */
+    /** 本地 recipes.json 里该类型的第一条真实配方 id；没有则 null。 */
+    public static String sampleId(String type) {
+        RecipeGraph.Entry entry = sampleOf(type);
+        return entry == null ? null : entry.id();
+    }
+
+    /** 补全项/模板文件的文档：结构化信息 + YAML 预览。 */
     public static String documentation(String type) {
         StringBuilder text = new StringBuilder();
-        text.append("**").append(type).append("**\n\n").append(summary(type)).append("\n\n");
+        text.append("**").append(type).append("**\n\n");
+        text.append("| 项 | 值 |\n| --- | --- |\n");
+        text.append("| 字段 | ").append(String.join(", ", fieldNames(type))).append(" |\n");
+        text.append("| 必填 | ").append(String.join(", ",
+                requiredFields(type))).append(" |\n");
+        RecipeGraph.Entry sample = sampleOf(type);
+        if (sample != null) {
+            text.append("| 实例 | `").append(sample.id()).append('`');
+            if (!sample.outputs().isEmpty()) {
+                text.append(" → `").append(String.join("`, `",
+                        sample.outputs().stream().limit(3).toList())).append('`');
+            }
+            text.append(" |\n");
+        }
         String yaml = recipeYaml(type, "uniyaml:new_recipe", false)
                 .replaceFirst("^(?:#[^\\n]*\\n)+", "");
-        text.append("```yaml\n").append(yaml).append("```");
+        text.append("\n```yaml\n").append(yaml).append("```");
         RecipeType builtin = RecipeSchemas.get(type);
         if (builtin.known()) {
             text.append("\n\n字段说明：\n");
@@ -181,6 +192,18 @@ public final class RecipeTemplateGenerator {
             }
         }
         return text.toString();
+    }
+
+    private static List<String> requiredFields(String type) {
+        RecipeType builtin = RecipeSchemas.get(type);
+        if (builtin.known()) {
+            return builtin.fields().stream().filter(RecipeField::required)
+                    .map(RecipeField::name).toList();
+        }
+        return ContractLibrary.INSTANCE.get(type)
+                .map(entry -> entry.fields().stream().filter(ContractLibrary.Field::required)
+                        .map(ContractLibrary.Field::name).toList())
+                .orElse(List.of());
     }
 
     public static List<String> fieldNames(String type) {

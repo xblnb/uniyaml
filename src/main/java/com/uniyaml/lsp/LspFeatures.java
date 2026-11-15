@@ -112,7 +112,7 @@ public final class LspFeatures {
     }
 
     private static final List<RecipeTemplate> TEMPLATES = List.of(
-            new RecipeTemplate("create:crushing", "Create 粉碎（圆石 → 沙砾）", List.of(
+            new RecipeTemplate("create:crushing", "Create 粉碎", List.of(
                     "ingredients:",
                     "  - item: ${2:minecraft:cobblestone}",
                     "results:",
@@ -160,8 +160,8 @@ public final class LspFeatures {
         for (RecipeTemplate template : TEMPLATES) {
             String body = templateBody(template, 2);
             String text = "recipes:\n" + body;
-            items.add(documented(filtered(snippet("recipes · " + template.display(),
-                            "插入一整条配方（含 recipes:）", text, "0" + order++),
+            items.add(documented(filtered(snippet(template.type(),
+                            "配方模板 · 含 recipes:", text, "0" + order++),
                     template.type() + " " + template.display()), templateDocumentation(template)));
         }
         for (String type : generatedTypes()) {
@@ -169,8 +169,8 @@ public final class LspFeatures {
             if (body == null) {
                 continue;
             }
-            items.add(documented(filtered(snippet("recipes · " + type + "（自动模板）",
-                            "按契约生成，选中后改值", "recipes:\n" + body, "1" + order++), type),
+            items.add(documented(filtered(snippet(type,
+                            "配方模板 · 契约", "recipes:\n" + body, "1" + order++), type),
                     generatedDocumentation(type)));
         }
         return items;
@@ -180,8 +180,8 @@ public final class LspFeatures {
         List<Object> items = new ArrayList<>();
         int order = 0;
         for (RecipeTemplate template : TEMPLATES) {
-            items.add(documented(filtered(snippet("recipes · " + template.display(),
-                            "插入一整条配方（直接填空）", templateBody(template, indent),
+            items.add(documented(filtered(snippet(template.type(),
+                            "配方模板 · " + template.display(), templateBody(template, indent),
                     "0" + order++), template.type() + " " + template.display()),
                     templateDocumentation(template)));
         }
@@ -190,8 +190,8 @@ public final class LspFeatures {
             if (body == null) {
                 continue;
             }
-            items.add(documented(filtered(snippet("recipes · " + type + "（自动模板）",
-                            "按契约生成，选中后改值", body, "1" + order++), type),
+            items.add(documented(filtered(snippet(type,
+                            "配方模板 · 契约", body, "1" + order++), type),
                     generatedDocumentation(type)));
         }
         return items;
@@ -243,7 +243,7 @@ public final class LspFeatures {
                     }
                     text.append(" ".repeat(indent)).append(line);
                 }
-                return filtered(snippet("补全字段：" + template.display(), "按契约把字段全部铺好，再改值",
+                return filtered(snippet("生成字段", "配方模板 · " + template.display(),
                         text.toString(), "0skeleton"), filter);
             }
         }
@@ -251,8 +251,7 @@ public final class LspFeatures {
         List<String> generated = com.uniyaml.core.recipe.RecipeTemplateGenerator
                 .bodyLines(type, " ".repeat(indent), true);
         if (generated != null && !generated.isEmpty()) {
-            return filtered(snippet("补全字段（" + type + "，按契约生成）",
-                    "按契约把字段全部铺好，再改值", String.join("\n", generated), "0skeleton"), filter);
+            return filtered(snippet("生成字段", "配方类型 · " + type, String.join("\n", generated), "0skeleton"), filter);
         }
         // 没有契约：退回内置 schema 的必填字段
         List<String> names = new ArrayList<>();
@@ -276,7 +275,7 @@ public final class LspFeatures {
             }
             text.append(" ".repeat(indent)).append(name).append(": ${").append(index++).append(":value}");
         }
-        return filtered(snippet("补全必需字段（" + type + "）", "按契约铺出必填字段", text.toString(), "0skeleton"), filter);
+        return filtered(snippet("生成字段", "配方类型 · " + type, text.toString(), "0skeleton"), filter);
     }
 
     private static String templateBody(RecipeTemplate template, int indent) {
@@ -330,19 +329,37 @@ public final class LspFeatures {
         return item;
     }
 
-    /** 手写模板的文档：说明来自契约/基线，预览由模板字段还原。 */
+    /** 手写模板的文档：结构化信息 + 预览。 */
     private static String templateDocumentation(RecipeTemplate template) {
         StringBuilder text = new StringBuilder();
-        text.append("**").append(template.display()).append("**\n\n`")
-                .append(template.type()).append("`\n\n");
-        text.append(com.uniyaml.core.recipe.RecipeTemplateGenerator.summary(template.type()))
-                .append("\n\n```yaml\nrecipes:\n  uniyaml:new_recipe:\n    type: ")
+        text.append("**").append(template.type()).append("**\n\n");
+        text.append("| 项 | 值 |\n| --- | --- |\n");
+        text.append("| 名称 | ").append(template.display()).append(" |\n");
+        RecipeType builtin = RecipeSchemas.get(template.type());
+        List<String> names = new ArrayList<>();
+        List<String> required = new ArrayList<>();
+        if (builtin.known()) {
+            for (RecipeField field : builtin.fields()) {
+                names.add(field.name());
+                if (field.required()) {
+                    required.add(field.name());
+                }
+            }
+        }
+        text.append("| 字段 | ").append(String.join(", ", names)).append(" |\n");
+        text.append("| 必填 | ").append(required.isEmpty() ? "无"
+                : String.join(", ", required)).append(" |\n");
+        String sample = com.uniyaml.core.recipe.RecipeTemplateGenerator
+                .sampleId(template.type());
+        if (sample != null) {
+            text.append("| 实例 | `").append(sample).append("` |\n");
+        }
+        text.append("\n```yaml\nrecipes:\n  uniyaml:new_recipe:\n    type: ")
                 .append(template.type()).append('\n');
         for (String line : template.fields()) {
             text.append("    ").append(stripPlaceholders(line)).append('\n');
         }
         text.append("```");
-        RecipeType builtin = RecipeSchemas.get(template.type());
         if (builtin.known()) {
             text.append("\n\n字段说明：\n");
             for (RecipeField field : builtin.fields()) {
@@ -484,8 +501,8 @@ public final class LspFeatures {
             item.put("filterText", token + " " + key);
             item.put("insertText", key + ":");
             item.put("documentation", Map.of("kind", "markdown", "value",
-                    "**" + key + "** — " + keyDescription(key) + "\n\n`" + type + "` 的 `"
-                            + field + "` 元素可用键：" + String.join(", ", keys)));
+                    "**" + key + "**\n\n" + keyDescription(key) + "\n\n可用键：" + String.join(", ", keys)
+                            + "\n\n`" + type + "` · `" + field + "`"));
             items.add(item);
         }
         return items;
@@ -518,17 +535,17 @@ public final class LspFeatures {
 
     private static String keyDescription(String key) {
         return switch (key) {
-            case "item" -> "物品 id（例如 minecraft:stone）";
-            case "tag" -> "标签 id（不带 #）";
-            case "fluid" -> "流体 id（例如 minecraft:water）";
-            case "id" -> "物品或流体 id";
-            case "amount" -> "数量（整数）";
-            case "count" -> "数量（整数）";
-            case "chance" -> "概率（0–1）";
-            case "type" -> "元素类型（例如 neoforge:single）";
-            case "ingredients" -> "嵌套原料列表";
-            case "components" -> "物品组件";
-            default -> "键";
+            case "item" -> "物品";
+            case "tag" -> "标签";
+            case "fluid" -> "流体";
+            case "id" -> "物品 / 流体";
+            case "amount" -> "数量";
+            case "count" -> "数量";
+            case "chance" -> "概率";
+            case "type" -> "元素类型";
+            case "ingredients" -> "嵌套原料";
+            case "components" -> "组件";
+            default -> "字段";
         };
     }
 
@@ -648,7 +665,7 @@ public final class LspFeatures {
             item.put("insertText", id);
             if (name != null) {
                 item.put("documentation", Map.of("kind", "markdown", "value",
-                        "**" + name + "**\n\n`" + id + "`\n\n按中文名、拼音或 id 都能搜到，选中插入的是 id。"));
+                        "**" + name + "**\n\n`" + id + "`\n\n类型：物品"));
             }
             items.add(item);
         }
@@ -776,13 +793,14 @@ public final class LspFeatures {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("label", label);
             item.put("kind", 12);
-            item.put("detail", "标签 · " + content.size() + " 个物品");
+            item.put("detail", "标签 · " + content.size() + " 项");
             item.put("filterText", (token == null ? "" : token) + " " + id + " " + label);
             item.put("insertText", insertText);
             item.put("documentation", Map.of("kind", "markdown", "value",
-                    "**" + label + "**\n\n" + (content.isEmpty()
-                            ? "（快照里没有记录内容，重启一次服务端会更新）"
-                            : preview.toString())));
+                    "**" + label + "**\n\n成员（" + content.size() + "）\n\n"
+                            + (content.isEmpty()
+                                    ? "未记录（启动服务端后生成）"
+                                    : preview.toString())));
             items.add(item);
         }
         return items;
@@ -839,12 +857,12 @@ public final class LspFeatures {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("label", "💧 " + id);
             item.put("kind", 12);
-            item.put("detail", (name == null ? "" : name + " · ") + "流体");
+            item.put("detail", "流体 · " + (name == null ? id : name));
             item.put("filterText", filterText(token, id, name, pinyin));
             item.put("sortText", candidate.score() + id);
             item.put("insertText", id);
             item.put("documentation", Map.of("kind", "markdown", "value",
-                    "**" + (name == null ? id : name) + "**\n\n`" + id + "`\n\n流体字段只接受流体 id。"));
+                    "**" + (name == null ? id : name) + "**\n\n`" + id + "`\n\n类型：流体"));
             items.add(item);
         }
         return items;
@@ -906,11 +924,11 @@ public final class LspFeatures {
         Set<String> seen = new LinkedHashSet<>();
         for (RecipeType type : RecipeSchemas.all()) {
             seen.add(type.id());
-            items.add(typeItem(type.id(), "内置类型 · " + type.fields().size() + " 个字段"));
+            items.add(typeItem(type.id(), "内置 · " + type.fields().size() + " 字段"));
         }
         ContractLibrary.INSTANCE.all().forEach((id, entry) -> {
             if (seen.add(id)) {
-                items.add(typeItem(id, "契约类型 · " + entry.fields().size() + " 个字段"));
+                items.add(typeItem(id, "契约 · " + entry.fields().size() + " 字段"));
             }
         });
         return items;
