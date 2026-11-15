@@ -467,6 +467,9 @@ public final class LspFeatures {
         int currentIndent = contextIndent(lines, line);
         for (int i = Math.min(line, lines.size() - 1); i >= 0; i--) {
             String text = lines.get(i);
+            if (indentOf(text).isEmpty()) {
+                return text.trim().equals("recipes:") ? i : -1;
+            }
             if (text.trim().equals("recipes:") && indentOf(text).length() < currentIndent) {
                 return i;
             }
@@ -518,6 +521,9 @@ public final class LspFeatures {
                 continue;
             }
             int lineIndent = indentOf(text).length();
+            if (lineIndent == 0 && !text.trim().equals("loot:")) {
+                return null;
+            }
             if (lineIndent < indent && text.trim().equals("loot:")) {
                 for (int j = i + 1; j <= line && j < lines.size(); j++) {
                     String child = lines.get(j);
@@ -952,6 +958,9 @@ public final class LspFeatures {
                 continue;
             }
             int lineIndent = indentOf(text).length();
+            if (lineIndent == 0 && !text.trim().equals("datapack:")) {
+                return null;
+            }
             if (lineIndent < indent && text.trim().equals("datapack:")) {
                 for (int j = i + 1; j <= line && j < lines.size(); j++) {
                     String child = lines.get(j);
