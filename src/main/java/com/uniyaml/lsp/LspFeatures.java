@@ -139,10 +139,8 @@ public final class LspFeatures {
             return recipeBodyTemplates(indentOf(lines.get(recipesIndex)).length() + 2, nextRecipeId(lines));
         }
 
-        // 顶层（空文件或指令处）：先给指令，再给带 recipes: 头的完整模板
-        List<Object> items = new ArrayList<>(directiveItems(lines));
-        items.addAll(fullRecipeTemplates());
-        return items;
+        // 顶层（空文件/指令处）：只给"上一级"的指令；配方模板在 recipes: 下列
+        return directiveItems(lines);
     }
 
     // ---------------------------------------------------------------- 配方模板
@@ -1609,6 +1607,9 @@ public final class LspFeatures {
             item.put("filterText", directive.id());
             item.put("insertText", directive.id() + ":");
             item.put("kind", 9);
+            item.put("sortText", (java.util.Set.of("recipes", "loot", "advancement",
+                    "datapack", "worldgen", "items", "blocks", "tags")
+                    .contains(directive.id()) ? "0" : "1") + directive.id());
             item.put("detail", directive.kind().label() + " · "
                     + Phase.of(directive.id()).label());
             item.put("documentation", Map.of("kind", "markdown", "value",
