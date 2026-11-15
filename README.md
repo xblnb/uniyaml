@@ -401,6 +401,33 @@ datapack:
 - `<<` 合并键支持映射和映射列表，显式写的键优先；
 - 路径不合法 `UY025`、值类型不支持（如 YAML 日期）`UY026`、合并键写错 `UY027`，都带行列报错。
 
+### 8.1 目录简写与数据包校验
+
+推荐用目录简写（自动补 `data/<命名空间>/` 与 `.json`）：
+
+```yaml
+datapack:
+  namespace: mymod
+  advancement/root:
+    criteria: {has_ruby: {trigger: minecraft:inventory_changed}}
+  loot_table/blocks/ruby_ore:
+    pools:
+      - rolls: 1
+        entries: [{type: minecraft:item, name: mymod:ruby}]
+  tags/item/ruby:
+    values: [mymod:ruby, minecraft:diamond]
+```
+
+- 目录简写覆盖 advancement、loot_table、recipe、tags/*、predicate、item_modifier、
+  function、worldgen/*、dimension、damage_type 等；完整 `data/...json` 仍原样透传；
+- 本地形状校验：`advancement` 必须有非空 `criteria`、`loot_table` 必须有 `pools`、
+  `tags` 必须有 `values`、`item_modifier` 必须有 `function`（`UY090`）；
+- `tags/item|block|fluid` 的值会对照 `registry.json`，未知 id 报 `UY092`；
+- 编辑器补全目录、常用字段，以及 `name`/`item`/`icon`/`values` 里的物品 id；
+- 语义高亮区分命名空间 id、标签、键、数字、类型 id。
+
+详见 [docs/datapack.md](docs/datapack.md)。
+
 这是"包容"的兜底：战利品表、进度、世界生成、模型、blockstate 等还没有专用指令的内容，都能先写进来，等专用指令成熟再替换。
 
 **回环验证**：把原版 `oak_log` 战利品表，以及三种真实配方（crafting_shaped / crafting_shapeless / smelting）原样塞进 YAML 再导出，与原始 JSON 做键序无关的语义比较——**3/3 完全相等**。

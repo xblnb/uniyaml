@@ -30,21 +30,34 @@ public final class DatapackValidator {
 
     public static Map<String, String> validate(YamlMap node, List<Diagnostic> diagnostics) {
         Map<String, String> emitted = new LinkedHashMap<>();
+        String namespace = "uniyaml";
+        YamlEntry namespaceEntry = node.entry("namespace").orElse(null);
+        if (namespaceEntry != null && namespaceEntry.value() instanceof YamlScalar scalar
+                && scalar.value() instanceof String text && !text.isBlank()) {
+            namespace = text;
+        }
 
         for (YamlEntry entry : node.entries()) {
-            String path = entry.key();
+            String key = entry.key();
+            if (key.equals("namespace")) {
+                continue;
+            }
+            String path = DatapackSchema.fullPath(key, namespace);
 
-            if (!PATH.matcher(path).matches() || path.contains("..")) {
+            if (path.isEmpty() || !PATH.matcher(path).matches() || path.contains("..")) {
                 diagnostics.add(Diagnostic.error("UY025", entry.keySpan(),
-                                "数据包路径 `" + path + "` 不合法")
-                        .withHint("格式为 data/<命名空间>/...、assets/<命名空间>/...，以 .json 结尾，"
-                                + "命名空间全小写，例如 data/uniyaml/loot_table/blocks/ruby_ore.json"));
+                                "数据包路径 `" + key + "` 不合法")
+                        .withHint("可以写完整路径 data/<命名空间>/...json，或简写 目录/文件名，例如：\n"
+                                + "  advancement/root: ...\n  loot_table/blocks/ruby_ore: ...\n"
+                                + "  tags/item/ruby: ...\n可用目录："
+                                + String.join(", ", DatapackSchema.DIRECTORIES)));
                 continue;
             }
 
             RawJson.Result result = RawJson.tree(entry.value(), diagnostics);
             if (result.ok()) {
                 emitted.put(path, JsonWriter.write(result.value()));
+                DatapackSchema.validate(path, result.value(), entry.value().span(), diagnostics);
             }
         }
 

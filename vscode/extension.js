@@ -239,6 +239,21 @@ function completionKind(kind) {
     }
 }
 
+const semanticLegend = new vscode.SemanticTokensLegend(
+    ['namespace', 'property', 'number', 'keyword'], []);
+const semanticProvider = {
+    async provideDocumentSemanticTokens(document) {
+        if (!server || !isUniYamlDocument(document)) {
+            return new vscode.SemanticTokens(new Uint32Array(0));
+        }
+        const result = await request('textDocument/semanticTokens/full', {
+            textDocument: { uri: documentId(document) }
+        });
+        const data = result && Array.isArray(result.data) ? result.data : [];
+        return new vscode.SemanticTokens(new Uint32Array(data));
+    }
+};
+
 function trustedMarkdown(value) {
     const markdown = new vscode.MarkdownString(String(value));
     markdown.isTrusted = { enabledCommands: ['uniyaml.showRecipeJson', 'uniyaml.replaceWithExample'] };
@@ -615,7 +630,9 @@ function activate(context) {
         }),
         vscode.languages.registerCompletionItemProvider(yamlSelector, completionProvider, ' ', ':', '#'),
         vscode.languages.registerHoverProvider(yamlSelector, hoverProvider),
-        vscode.languages.registerDefinitionProvider(yamlSelector, definitionProvider)
+        vscode.languages.registerDefinitionProvider(yamlSelector, definitionProvider),
+        vscode.languages.registerDocumentSemanticTokensProvider(yamlSelector,
+            semanticProvider, semanticLegend)
     );
     log('providers registered');
 

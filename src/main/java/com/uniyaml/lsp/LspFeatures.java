@@ -64,6 +64,15 @@ public final class LspFeatures {
             return templateItems(doc, workspaceRoot);
         }
 
+        // 数据包：路径、目录键、value/name 里的物品 id
+        DatapackContext datapack = datapackContext(lines, line);
+        if (datapack != null) {
+            List<Object> datapackItems = datapackItems(datapack, lines, line, prefix);
+            if (datapackItems != null) {
+                return datapackItems;
+            }
+        }
+
         // 在 `- fl:` 这种位置先给"这个元素允许的键"，而不是物品列表
         List<Object> keyItems = elementKeyItems(lines, line, prefix);
         if (keyItems != null) {
@@ -439,6 +448,128 @@ public final class LspFeatures {
 
     private static final Map<String, String[]> PINYIN_CACHE = new java.util.HashMap<>();
 
+    // ---------------------------------------------------------------- 数据包补全
+
+    private static final Pattern DATAPACK_KEY =
+            Pattern.compile("^\\s*[A-Za-z0-9_.-]*:?\\s*$");
+    private static final Pattern DATAPACK_VALUE =
+            Pattern.compile(".*\\b(?:name|item|id|icon)\\s*:\\s*[\"']?([^\"'\\s{}]*)$");
+
+    private record DatapackContext(int indent, String dir, int pathLine) {
+    }
+
+    /** 光标是否在 datapack: 块里；返回缩进、目录和当前文件路径行。 */
+    private static DatapackContext datapackContext(List<String> lines, int line) {
+        int indent = indentOf(line < lines.size() ? lines.get(line) : "").length();
+        for (int i = Math.min(line, lines.size() - 1) - 1; i >= 0; i--) {
+            String text = lines.get(i);
+            if (text.trim().isEmpty() || text.trim().startsWith("#")) {
+                continue;
+            }
+            int lineIndent = indentOf(text).length();
+            if (lineIndent < indent && text.trim().equals("datapack:")) {
+                for (int j = i + 1; j <= line && j < lines.size(); j++) {
+                    String child = lines.get(j);
+                    if (child.trim().isEmpty() || child.trim().startsWith("#")) {
+                        continue;
+                    }
+                    int childIndent = indentOf(child).length();
+                    if (childIndent <= lineIndent) {
+                        break;
+                    }
+                    if (childIndent == lineIndent + 2) {
+                        String key = child.trim();
+                        if (key.equals("namespace:")) {
+                            continue;
+                        }
+                        int colon = key.indexOf(':');
+                        if (colon > 0) {
+                            key = key.substring(0, colon);
+                        }
+                        String path = com.uniyaml.core.DatapackSchema.fullPath(key, "uniyaml");
+                        return new DatapackContext(lineIndent,
+                                com.uniyaml.core.DatapackSchema.directoryOf(path), j);
+                    }
+                }
+                return new DatapackContext(lineIndent, "", i);
+            }
+        }
+        return null;
+    }
+
+    private static List<Object> datapackItems(DatapackContext context, List<String> lines,
+                                              int line, String prefix) {
+        if (!DATAPACK_KEY.matcher(prefix).matches() || prefix.matches(".*:\\s+$")) {
+            return null;
+        }
+        int indent = indentOf(line < lines.size() ? lines.get(line) : "").length();
+        String token = prefix.trim();
+        if (token.endsWith(":")) {
+            token = token.substring(0, token.length() - 1);
+        }
+        if (line == context.pathLine() || indent <= context.indent() + 2) {
+            return datapackPathItems(token);
+        }
+        if (context.dir().isEmpty()) {
+            return null;
+        }
+        return datapackKeyItems(context.dir(), token);
+    }
+
+    /** datapack: 下一层：目录简写 + namespace 选项。 */
+    private static List<Object> datapackPathItems(String token) {
+        List<Object> items = new ArrayList<>();
+        for (String dir : com.uniyaml.core.DatapackSchema.DIRECTORIES) {
+            if (!token.isEmpty() && !dir.startsWith(token)) {
+                continue;
+            }
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("label", dir + "/");
+            item.put("kind", 9);
+            item.put("detail", "数据包目录");
+            item.put("filterText", token.isEmpty() ? dir : token);
+            item.put("insertText", dir + "/");
+            item.put("documentation", Map.of("kind", "markdown", "value",
+                    "`data/<namespace>/" + dir + "/<name>.json`"));
+            items.add(item);
+        }
+        Map<String, Object> namespace = new LinkedHashMap<>();
+        namespace.put("label", "namespace:");
+        namespace.put("kind", 14);
+        namespace.put("detail", "命名空间");
+        namespace.put("insertText", "namespace: uniyaml");
+        namespace.put("documentation", Map.of("kind", "markdown", "value",
+                "路径简写使用的命名空间，默认 `uniyaml`。"));
+        items.add(namespace);
+        return items;
+    }
+
+    /** 按目录给 JSON 字段。 */
+    private static List<Object> datapackKeyItems(String dir, String token) {
+        List<String> keys = switch (dir) {
+            case "advancement" -> List.of("criteria", "display", "parent", "rewards",
+                    "requirements", "sends_telemetry_event");
+            case "loot_table" -> List.of("pools", "type", "random_sequence", "functions");
+            case "item_modifier" -> List.of("function", "conditions");
+            case "recipe" -> List.of("type");
+            default -> dir.startsWith("tags/") ? List.of("values", "replace") : List.of();
+        };
+        List<Object> items = new ArrayList<>();
+        for (String key : keys) {
+            if (!token.isEmpty() && !key.startsWith(token)) {
+                continue;
+            }
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("label", key + ":");
+            item.put("kind", 5);
+            item.put("detail", "字段");
+            item.put("filterText", token.isEmpty() ? key : token);
+            item.put("insertText", key + ":");
+            items.add(item);
+        }
+        return items;
+    }
+
     // ---------------------------------------------------------------- 元素键补全
 
     /**
@@ -562,6 +693,17 @@ public final class LspFeatures {
         if (matcher.matches()) {
             return new Slot(SlotKind.TAG, matcher.group(1), false,
                     quotedBefore(prefix, matcher.group(1)));
+        }
+        DatapackContext datapack = datapackContext(lines, line);
+        if (datapack != null) {
+            Matcher value = DATAPACK_VALUE.matcher(prefix);
+            if (value.matches()) {
+                return itemSlot(value.group(1), prefix);
+            }
+            value = LIST_ITEM.matcher(prefix);
+            if (value.matches() && datapack.dir().startsWith("tags/")) {
+                return itemSlot(value.group(1), prefix);
+            }
         }
         matcher = RESULT_ID.matcher(prefix);
         if (matcher.matches()) {
