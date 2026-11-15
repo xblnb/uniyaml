@@ -56,6 +56,8 @@
 | 战利品表（`loot:` drops / table） | ✅ **自检 14/14；原版 `ReloadableServerRegistries` 校验通过** |
 | 世界生成（`worldgen:` 矿石三件套） | ✅ **自检 11/11；启动期预装载，真机注册表装载确认** |
 | 跨加载器一致性（含 loot/worldgen） | ✅ **同一脚本集：0 文件差异、同一清单哈希；顺带修了模板共享与模型键顺序** |
+| 首次运行脚手架（改一行 → reload） | ✅ **真机：`Loaded 1290 → 1291`；脚手架自带三步注释** |
+| 编辑器零配置（jar 自发现 LSP） | ✅ **单 jar：补全/诊断 4/4；扩展不用填 classpath** |
 
 ## 已实现的东西（这一轮）
 
@@ -702,6 +704,7 @@ $ .\tools\lint.ps1 --normalize examples\contracts-invalid\unquoted-version.yaml
 .\gradlew.bat runData
 
 .\tools\lint.ps1           # 离线校验脚本（不依赖以上任何一步）
+.\tools\lint.ps1 --scaffold config\uniyaml\scripts   # 写出首次运行示例
 .\tools\lint.ps1 --cache   # 增量编译自检
 .\tools\lint.ps1 --schema  # 打印 JSON Schema
 .\tools\lint.ps1 --emit build\datapack examples\scripts   # 导出数据包
@@ -908,10 +911,11 @@ Uni.contractFields('create:crushing')    // 契约字段
 ### 在 VS Code 里试（一条命令）
 
 ```powershell
-.\tools\vscode.ps1
+.\tools\vscode.ps1          # 装扩展（零配置：语言服务器从 mods\uniyaml-*.jar 启动）
+.\tools\vscode.ps1 -Dev     # 开发用：直接从源码开一个窗口并打开 demo
 ```
 
-它会编译语言服务器、把扩展装进本机 VS Code，并打开 `demo\uniyaml\playground.yaml`。你会看到：
+装好后打开游戏目录（例如 `%APPDATA%\.minecraft`），再打开 `config/uniyaml/scripts/example.yaml`。你会看到：
 
 - `typo_field` 红波浪线（UY002，附带可用字段）；
 - `no_such_template` 红波浪线（UY044，提示可用模板）；
@@ -992,6 +996,55 @@ generate:
 
 只做 `${变量}` / `${变量.path}` / `${变量.namespace}` 替换，禁止算术与方法调用（`UY049`）；展开后仍走正常 schema/契约/引用校验。真机：`Loaded 2831`（2816 + 15，其中 7 条来自 `c:ingots` 标签）。自检 4/4：`--generate-check`。
 
+### 5 分钟：不读文档改一条配方（2026-11-15 实测）
+
+验收标准：新玩家不读 README，只靠游戏第一次启动写出来的文件，5 分钟内改一条配方、看到编辑器补全/校验、并让游戏真正加载。
+
+**游戏内路径**
+
+1. 第一次启动后，`config/uniyaml/scripts/example.yaml` 已经是一份能跑的示例（注释里写了三步）：
+
+   ```yaml
+   recipes:
+     uniyaml:quickstart_torch:
+       type: minecraft:crafting_shapeless
+       ingredients: [minecraft:coal, minecraft:stick]
+       result: {item: minecraft:torch, count: 1}
+   ```
+
+2. 把 `count: 1` 改成 `4`，执行 `/uniyaml reload`；
+3. 工作台里 1 煤 + 1 木棍，得到的就是 4 个火把。
+
+文件里还留了一段注释掉的「覆盖原版配方」写法（`minecraft:torch`），想改已有配方时去掉 `#` 即可。
+
+真机（全新 config、零脚本）：`Loaded 1290 recipes` → 启动后重载 `Loaded 1291 recipes`。
+
+**编辑器路径（补全 + 校验）**
+
+1. `.\tools\vscode.ps1` 装扩展；
+2. VS Code 打开游戏目录（`%APPDATA%\.minecraft`），打开 `config/uniyaml/scripts/example.yaml`；
+3. 扩展按文件路径推出实例根，再从 `mods\uniyaml-*.jar` 启动语言服务器——**不用填 classpath**
+   （mod jar 内嵌了 SnakeYAML 和 LSP 类）。
+
+实测：单 jar 启动 LSP，`initialize` / 诊断 / 配方类型补全 / 指令补全 4/4（`tools\lsp-jar-check.ps1`）。
+
+**可重复验收**
+
+```powershell
+.\tools\five-minute.ps1
+```
+
+它只做"新手会做的事"：写脚手架 → 改一个数字 → 离线 lint + `--emit` → 单 jar LSP；6 项断言，工具耗时约 4 秒。
+
+**还差什么才叫真的 5 分钟**
+
+| 环节 | 现状 |
+| --- | --- |
+| 游戏内改配方 | ✅ 零文档可完成（脚手架自带三步注释） |
+| 编辑器补全/校验 | ✅ 装一个扩展即可；语言服务器零配置 |
+| 依赖 | ⚠️ 需要 VS Code；需要 `java` 在 PATH（或设置 `uniyaml.javaPath`） |
+| 扩展分发 | ⚠️ 目前是脚本安装/复制安装，还没打 `.vsix` 上市场 |
+
 ### 在 VS Code 里使用（LSP）
 
 YAML 的作者基本都在 VS Code 里写，所以反馈必须进编辑器，而不是只躺在终端和游戏日志里。
@@ -1019,15 +1072,18 @@ initialize response : OK
 diagnostics (UY002): OK
 ```
 
-接入 VS Code：
+接入 VS Code（零配置）：
 
-1. 把 `vscode/` 复制到 `%USERPROFILE%\.vscode\extensions\uniyaml-0.1.0\`；
-2. 设置里填：
-   ```json
-   "uniyaml.lspClasspath": "E:\\Uniyaml\\x-lint\\lsp-classes;E:\\Uniyaml\\.tools\\snakeyaml-2.2.jar",
-   "uniyaml.root": "E:\\Uniyaml"
-   ```
-3. 打开 `config/uniyaml/` 下的 YAML（或 `*.uyaml`），诊断会实时出现。
+```powershell
+.\tools\vscode.ps1        # 复制扩展到 %USERPROFILE%\.vscode\extensions\uniyaml-0.1.0
+```
+
+扩展的查找顺序：`uniyaml.lspClasspath`（显式）→ `uniyaml.serverJar` → 自动在
+`<实例>/mods`、`<工作区>/mods`、`%APPDATA%\.minecraft\mods` 里找 `uniyaml-*.jar`；
+`uniyaml.root` 留空时会从文件路径里的 `/config/uniyaml/` 反推实例根。
+找不到 jar 时会弹「选择 jar 文件」。开发期仍可用 `-Dev` 从源码启动（需要 `lsp-build.ps1` 的 classpath）。
+
+然后打开 `config/uniyaml/` 下的 YAML（或 `*.uyaml`），诊断会实时出现。
 
 **为什么不直接发 JSON Schema**：Schema 能给补全和类型校验，但给不了"你刚删的这条配方让 3 个物品失去来源""这次新增形成了循环（是否设计意图？）"这类**跨文件、跨数据快照**的分析。LSP 才能把这类结果挂到正确的位置上。
 

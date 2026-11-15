@@ -2,6 +2,7 @@
 const vscode = require('vscode');
 const cp = require('child_process');
 const path = require('path');
+const discover = require('./discover');
 
 let server = null;
 let diagnostics = null;
@@ -45,14 +46,68 @@ function request(method, params) {
     });
 }
 
-function start(context) {
-    const classpath = resolveSetting(config().get('lspClasspath'));
+function activeDocumentPath() {
+    return (vscode.window.activeTextEditor && vscode.window.activeTextEditor.document.fileName) || '';
+}
+
+/**
+ * 语言服务器的 classpath：显式设置 > serverJar > 自动在 mods 目录里找。
+ * 最后一条是给玩家的零配置路径——mod jar 里已经内嵌了 SnakeYAML 和 LSP 类。
+ */
+function resolveServerClasspath(documentPath) {
+    const explicit = resolveSetting(config().get('lspClasspath'));
+    if (explicit) {
+        return explicit;
+    }
+    const jar = resolveSetting(config().get('serverJar'));
+    if (jar) {
+        return jar;
+    }
+    return discover.findServerJar({
+        workspaceFolder: workspaceRoot(),
+        documentPath: documentPath || activeDocumentPath()
+    });
+}
+
+/** 工程根：显式设置 > 从文件路径推 <instance> > 工作区目录。 */
+function resolveRoot(documentPath) {
+    const explicit = resolveSetting(config().get('root'));
+    if (explicit) {
+        return explicit;
+    }
+    return discover.instanceRootFrom(documentPath || activeDocumentPath()) || workspaceRoot();
+}
+
+function promptForJar() {
+    vscode.window.showWarningMessage(
+        'UniYAML: 没找到 uniyaml-*.jar。把扩展设置里的 serverJar 指向 mods 里的 uniyaml jar 即可。',
+        '选择 jar 文件'
+    ).then(async (choice) => {
+        if (choice !== '选择 jar 文件') {
+            return;
+        }
+        const picked = await vscode.window.showOpenDialog({
+            canSelectMany: false,
+            filters: { Jar: ['jar'] }
+        });
+        if (picked && picked[0]) {
+            await config().update('serverJar', picked[0].fsPath, vscode.ConfigurationTarget.Global);
+        }
+    });
+}
+
+function start(context, document) {
+    if (server) {
+        return;
+    }
+    const documentPath = document ? document.fileName : activeDocumentPath();
+    const classpath = resolveServerClasspath(documentPath);
     if (!classpath) {
-        vscode.window.showWarningMessage('UniYAML: 请先设置 uniyaml.lspClasspath（见 README 的 VS Code 一节）');
+        promptForJar();
         return;
     }
     const java = config().get('javaPath') || 'java';
-    const root = resolveSetting(config().get('root')) || workspaceRoot();
+    const root = resolveRoot(documentPath);
     const args = ['-Dfile.encoding=UTF-8', '-cp', classpath, 'com.uniyaml.lsp.LspMain'];
     if (root) {
         args.push('--root', root);
@@ -215,7 +270,22 @@ const codeActionProvider = {
 function activate(context) {
     diagnostics = vscode.languages.createDiagnosticCollection('uniyaml');
     context.subscriptions.push(diagnostics);
-    start(context);
+
+    // 只在本工作区确实有 UniYAML 文件时才启动（打开无关 YAML 时不打扰）
+    const initial = vscode.workspace.textDocuments.find(isUniYamlDocument);
+    if (initial) {
+        start(context, initial);
+    }
+
+    vscode.workspace.onDidChangeConfiguration((event) => {
+        if (event.affectsConfiguration('uniyaml')) {
+            if (server) {
+                server.kill();
+                server = null;
+            }
+            start(context);
+        }
+    }, null, context.subscriptions);
 
     context.subscriptions.push(
         vscode.languages.registerCodeActionsProvider({ language: 'yaml' }, codeActionProvider, {
@@ -238,7 +308,11 @@ function activate(context) {
     };
 
     vscode.workspace.onDidOpenTextDocument((document) => {
-        if (server && isUniYamlDocument(document)) {
+        if (!isUniYamlDocument(document)) {
+            return;
+        }
+        start(context, document);
+        if (server) {
             openDocument(document);
         }
     }, null, context.subscriptions);

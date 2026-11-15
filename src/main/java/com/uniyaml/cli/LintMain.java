@@ -71,6 +71,7 @@ public final class LintMain {
         boolean conformanceWrite = false;
         Path emitDir = null;
         Path packDir = null;
+        Path scaffoldDir = null;
         Path normalizeIn = null;
         Path normalizeOut = null;
 
@@ -167,6 +168,13 @@ public final class LintMain {
                     }
                     packDir = Path.of(args[++i]);
                 }
+                case "--scaffold" -> {
+                    if (i + 1 >= args.length) {
+                        System.err.println("--scaffold 需要一个脚本目录参数");
+                        return;
+                    }
+                    scaffoldDir = Path.of(args[++i]);
+                }
                 default -> {
                     if (!arg.isBlank()) {
                         targets.add(arg);
@@ -179,6 +187,11 @@ public final class LintMain {
 
         if (schemaOnly) {
             out.println(SchemaGenerator.toJson(registry));
+            return;
+        }
+
+        if (scaffoldDir != null) {
+            runScaffold(scaffoldDir, out);
             return;
         }
 
@@ -1291,6 +1304,20 @@ public final class LintMain {
             System.exit(1);
         }
     }
+    /** 生成首次运行示例：给玩家一条能直接跑、改一个数字就能看到效果的配方。 */
+    private static void runScaffold(Path dir, PrintStream out) throws IOException {
+        Files.createDirectories(dir);
+        Path file = dir.resolve(com.uniyaml.core.ExampleScript.FILE_NAME);
+        if (Files.exists(file)) {
+            out.println("示例已存在，未覆盖: " + file);
+            return;
+        }
+        Files.writeString(file, com.uniyaml.core.ExampleScript.content(), StandardCharsets.UTF_8);
+        out.println("已生成示例脚本: " + file);
+        out.println("下一步：把 result.count 从 1 改成 4，然后在游戏里执行 /uniyaml reload");
+        out.println("离线检查：.\\tools\\lint.ps1 " + dir);
+    }
+
     /** 战利品表自检：路径推断、drops 编译、table 透传、错误码与确定性。 */
     private static void runLootCheck(PrintStream out) {
         int failures = 0;

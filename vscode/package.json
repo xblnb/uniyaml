@@ -23,7 +23,12 @@
         "uniyaml.lspClasspath": {
           "type": "string",
           "default": "",
-          "description": "语言服务器的 classpath（x-lint/lsp-classes 与 snakeyaml jar，用 ; 分隔；支持 ${workspaceFolder}）"
+          "description": "语言服务器的 classpath（一般留空：会依次尝试 serverJar 和 mods 目录里的 uniyaml-*.jar）"
+        },
+        "uniyaml.serverJar": {
+          "type": "string",
+          "default": "",
+          "description": "uniyaml mod 的 jar 路径。留空时自动在当前工程/实例的 mods 目录里找；mod jar 内已内嵌语言服务器"
         },
         "uniyaml.root": {
           "type": "string",

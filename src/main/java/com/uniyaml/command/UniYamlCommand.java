@@ -82,7 +82,14 @@ public final class UniYamlCommand {
             context.getSource().sendFailure(Component.literal(
                     "  " + diagnostic.span().shortLocation() + "  "
                             + diagnostic.code() + "  " + diagnostic.message()));
+            if (diagnostic.hint() != null && !diagnostic.hint().isBlank()) {
+                // 只发第一行：聊天框里的提示要短，"应该怎么写"比错误码更有用
+                context.getSource().sendFailure(Component.literal(
+                        "     → " + diagnostic.hint().split("\n", 2)[0]));
+            }
         }
+        context.getSource().sendFailure(Component.literal(
+                "改好文件后再执行一次 /uniyaml reload；示例见 config/uniyaml/scripts/example.yaml"));
         return 0;
     }
 

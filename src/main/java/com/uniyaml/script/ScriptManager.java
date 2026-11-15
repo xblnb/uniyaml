@@ -516,19 +516,13 @@ public final class ScriptManager {
 
     /** 首次运行时放一个可执行示例，方便确认脚本目录确实生效。 */
     private static void writeExampleIfMissing(Path dir) {
-        Path example = dir.resolve("example.yaml");
+        Path example = dir.resolve(com.uniyaml.core.ExampleScript.FILE_NAME);
         if (Files.exists(example)) {
             return;
         }
-        String content = """
-                # UniYAML 示例脚本
-                # 修改后执行 /uniyaml reload 生效；日志里会打印 [UniYAML/example.yaml]
-                # yaml-language-server: $schema=../uniyaml.schema.json
-                log:
-                  - "UniYAML 示例脚本已执行"
-                """;
         try {
-            Files.writeString(example, content, StandardCharsets.UTF_8);
+            Files.writeString(example, com.uniyaml.core.ExampleScript.content(), StandardCharsets.UTF_8);
+            LOGGER.info("UniYAML: 首次运行已生成示例脚本 {}（改 count 后执行 /uniyaml reload）", example);
         } catch (IOException e) {
             LOGGER.warn("UniYAML: 无法写入示例脚本 {}", example, e);
         }
