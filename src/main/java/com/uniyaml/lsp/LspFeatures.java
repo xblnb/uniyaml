@@ -464,7 +464,7 @@ public final class LspFeatures {
 
     /** 光标所在的 recipes: 块（行号），不在块里返回 -1。 */
     private static int recipesIndex(List<String> lines, int line) {
-        int currentIndent = indentOf(line < lines.size() ? lines.get(line) : "").length();
+        int currentIndent = contextIndent(lines, line);
         for (int i = Math.min(line, lines.size() - 1); i >= 0; i--) {
             String text = lines.get(i);
             if (text.trim().equals("recipes:") && indentOf(text).length() < currentIndent) {
@@ -511,7 +511,7 @@ public final class LspFeatures {
     }
 
     private static LootContext lootContext(List<String> lines, int line) {
-        int indent = indentOf(line < lines.size() ? lines.get(line) : "").length();
+        int indent = contextIndent(lines, line);
         for (int i = Math.min(line, lines.size() - 1) - 1; i >= 0; i--) {
             String text = lines.get(i);
             if (text.trim().isEmpty() || text.trim().startsWith("#")) {
@@ -552,7 +552,7 @@ public final class LspFeatures {
         if (!DATAPACK_KEY.matcher(prefix).matches() || prefix.matches(".*:\\s+$")) {
             return null;
         }
-        int indent = indentOf(line < lines.size() ? lines.get(line) : "").length();
+        int indent = contextIndent(lines, line);
         String token = prefix.trim().replaceFirst(":$", "");
         boolean childLevel = context.section().isEmpty() || line == context.sectionLine()
                 || indent <= context.indent() + 2;
@@ -572,7 +572,7 @@ public final class LspFeatures {
     }
 
     private static boolean insideDropsItem(List<String> lines, int line) {
-        int indent = indentOf(line < lines.size() ? lines.get(line) : "").length();
+        int indent = contextIndent(lines, line);
         int dropsIndent = -1;
         for (int i = line - 1; i >= 0; i--) {
             String text = lines.get(i);
@@ -874,7 +874,7 @@ public final class LspFeatures {
         if (!DATAPACK_KEY.matcher(prefix).matches() || prefix.matches(".*:\\s+$")) {
             return null;
         }
-        int indent = indentOf(line < lines.size() ? lines.get(line) : "").length();
+        int indent = contextIndent(lines, line);
         String field = null;
         int fieldLine = -1;
         int fieldIndent = -1;
@@ -945,7 +945,7 @@ public final class LspFeatures {
 
     /** 光标是否在 datapack: 块里；返回缩进、目录和当前文件路径行。 */
     private static DatapackContext datapackContext(List<String> lines, int line) {
-        int indent = indentOf(line < lines.size() ? lines.get(line) : "").length();
+        int indent = contextIndent(lines, line);
         for (int i = Math.min(line, lines.size() - 1) - 1; i >= 0; i--) {
             String text = lines.get(i);
             if (text.trim().isEmpty() || text.trim().startsWith("#")) {
@@ -987,7 +987,7 @@ public final class LspFeatures {
         if (!DATAPACK_KEY.matcher(prefix).matches() || prefix.matches(".*:\\s+$")) {
             return null;
         }
-        int indent = indentOf(line < lines.size() ? lines.get(line) : "").length();
+        int indent = contextIndent(lines, line);
         String token = prefix.trim();
         if (token.endsWith(":")) {
             token = token.substring(0, token.length() - 1);
@@ -1140,7 +1140,7 @@ public final class LspFeatures {
 
     /** 光标所在的列表字段（ingredients / results）。 */
     private static String enclosingListField(List<String> lines, int line) {
-        int indent = indentOf(line < lines.size() ? lines.get(line) : "").length();
+        int indent = contextIndent(lines, line);
         for (int i = Math.min(line, lines.size() - 1) - 1; i >= 0 && i > line - 40; i--) {
             String text = lines.get(i);
             if (text.trim().isEmpty() || text.trim().startsWith("#")) {
@@ -1236,7 +1236,7 @@ public final class LspFeatures {
 
     /** 当前行是否在块状 {@code key:} 映射里（每个符号一行）。 */
     private static boolean insideKeyMap(List<String> lines, int line) {
-        int indent = indentOf(line < lines.size() ? lines.get(line) : "").length();
+        int indent = contextIndent(lines, line);
         for (int i = Math.min(line, lines.size() - 1) - 1; i >= 0; i--) {
             String text = lines.get(i);
             if (text.trim().isEmpty() || text.trim().startsWith("#")) {
@@ -1503,7 +1503,7 @@ public final class LspFeatures {
     }
 
     private static boolean insideIngredients(List<String> lines, int line) {
-        int indent = indentOf(line < lines.size() ? lines.get(line) : "").length();
+        int indent = contextIndent(lines, line);
         for (int i = line - 1; i >= 0 && i > line - 40; i--) {
             String text = lines.get(i);
             if (text.trim().isEmpty() || text.trim().startsWith("#")) {
@@ -1518,7 +1518,7 @@ public final class LspFeatures {
 
     /** 当前行是否落在某个顶层块（例如 recipe_remove:）里。 */
     private static boolean inBlock(List<String> lines, int line, String key) {
-        int indent = indentOf(line < lines.size() ? lines.get(line) : "").length();
+        int indent = contextIndent(lines, line);
         for (int i = Math.min(line, lines.size() - 1) - 1; i >= 0; i--) {
             String text = lines.get(i);
             if (text.trim().isEmpty() || text.trim().startsWith("#")) {
@@ -2033,6 +2033,38 @@ public final class LspFeatures {
         return line.substring(0, index);
     }
 
+    /**
+     * 空行的"逻辑缩进"：光标行只有空格时，按上一非空行推断。
+     * 上一行是块头（以 : 结尾）就 +2，否则沿用它的缩进；
+     * 这样在 loot:/recipes: 下面直接回车（编辑器没自动缩进）也能进入块内补全。
+     */
+    private static int contextIndent(List<String> lines, int line) {
+        String current = line >= 0 && line < lines.size() ? lines.get(line) : "";
+        int indent = indentOf(current).length();
+        if (!current.trim().isEmpty()) {
+            return indent;
+        }
+        for (int i = line + 1; i < lines.size(); i++) {
+            String next = lines.get(i);
+            if (next.trim().isEmpty() || next.trim().startsWith("#")) {
+                continue;
+            }
+            if (indentOf(next).isEmpty()) {
+                return 0;
+            }
+            break;
+        }
+        for (int i = line - 1; i >= 0; i--) {
+            String text = lines.get(i);
+            if (text.trim().isEmpty() || text.trim().startsWith("#")) {
+                continue;
+            }
+            int previous = indentOf(text).length();
+            return previous + (text.trim().endsWith(":") ? 2 : 0);
+        }
+        return indent;
+    }
+
     private static String keyOf(String line) {
         String trimmed = line.trim();
         int colon = trimmed.indexOf(':');
@@ -2055,23 +2087,23 @@ public final class LspFeatures {
         if (line < 0 || line >= lines.size()) {
             return -1;
         }
-        String cursorIndent = indentOf(lines.get(line));
+        int cursorIndent = contextIndent(lines, line);
         for (int i = line - 1; i >= 0; i--) {
             String candidate = lines.get(i);
             if (candidate.trim().isEmpty()) {
                 continue;
             }
             String indent = indentOf(candidate);
-            if (indent.length() < cursorIndent.length()
+            if (indent.length() < cursorIndent
                     && !candidate.trim().startsWith("-")
                     && keyOf(candidate).isEmpty()) {
                 return -1;
             }
             if (candidate.trim().startsWith("type:")
-                    && indent.length() <= cursorIndent.length()) {
+                    && indent.length() <= cursorIndent) {
                 return i;
             }
-            if (indent.length() < cursorIndent.length() - 4) {
+            if (indent.length() < cursorIndent - 4) {
                 return -1;
             }
         }
