@@ -1042,6 +1042,16 @@ public final class LintMain {
         }
     }
     /** 复合方块自检：slab/pressure_plate 的变体表、以及未实现类型的明确拒绝。 */
+    private static int countMatches(String text, String needle) {
+        int count = 0;
+        int index = text.indexOf(needle);
+        while (index >= 0) {
+            count++;
+            index = text.indexOf(needle, index + needle.length());
+        }
+        return count;
+    }
+
     private static void runBlocksCheck(PrintStream out) {
         int failures = 0;
         out.println("\n== 复合方块自检 ==");
@@ -1071,14 +1081,53 @@ public final class LintMain {
         failures += check(plateStates.contains("powered=false") && plateStates.contains("powered=true"),
                 "pressure_plate 两种状态", out);
 
-        String bad = "blocks:\n  uniyaml:marble_stairs:\n    texture: minecraft:block/stone\n"
-                + "    block_type: stairs\n";
+        String extra = "blocks:\n"
+                + "  uniyaml:marble_stairs:\n    texture: minecraft:block/stone\n    block_type: stairs\n"
+                + "  uniyaml:marble_fence:\n    texture: minecraft:block/stone\n    block_type: fence\n"
+                + "  uniyaml:marble_wall:\n    texture: minecraft:block/stone\n    block_type: wall\n"
+                + "  uniyaml:marble_button:\n    texture: minecraft:block/stone\n    block_type: button\n";
+        var extraCompiled = new com.uniyaml.core.ScriptCompiler(
+                com.uniyaml.core.DirectiveRegistry.builtin())
+                .compile(new com.uniyaml.core.SourceFile(java.nio.file.Path.of("x.yaml"), extra));
+        var extraGenerated = com.uniyaml.core.DatapackEmitter.emit(
+                extraCompiled.instructions(), new java.util.ArrayList<>());
+
+        String stairStates = extraGenerated.getOrDefault(
+                "assets/uniyaml/blockstates/marble_stairs.json", "");
+        failures += check(stairStates.contains("facing=east,half=bottom,shape=straight")
+                && stairStates.contains("uniyaml:block/marble_stairs_inner")
+                && !stairStates.contains("__"), "楼梯 40 个变体已套用", out);
+
+        String fenceStates = extraGenerated.getOrDefault(
+                "assets/uniyaml/blockstates/marble_fence.json", "");
+        failures += check(fenceStates.contains("multipart")
+                && fenceStates.contains("uniyaml:block/marble_fence_side")
+                && !fenceStates.contains("__"), "栅栏 multipart 已套用", out);
+
+        String wallStates = extraGenerated.getOrDefault(
+                "assets/uniyaml/blockstates/marble_wall.json", "");
+        failures += check(wallStates.contains("uniyaml:block/marble_wall_side_tall")
+                && !wallStates.contains("__"), "墙 side_tall 已套用", out);
+
+        String buttonStates = extraGenerated.getOrDefault(
+                "assets/uniyaml/blockstates/marble_button.json", "");
+        failures += check(buttonStates.contains("face=wall,facing=east,powered=true")
+                && buttonStates.contains("uniyaml:block/marble_button_pressed")
+                && !buttonStates.contains("__"), "按钮 24 个变体已套用", out);
+
+        failures += check(countMatches(stairStates, "\"model\"") == 40, "楼梯变体数 40", out);
+        failures += check(countMatches(buttonStates, "\"model\"") == 24, "按钮变体数 24", out);
+        failures += check(countMatches(fenceStates, "\"apply\"") == 5, "栅栏 multipart 段数 5", out);
+        failures += check(countMatches(wallStates, "\"apply\"") == 9, "墙 multipart 段数 9", out);
+
+        String bad = "blocks:\n  uniyaml:marble_boiler:\n    texture: minecraft:block/stone\n"
+                + "    block_type: boiler\n";
         var badCompiled = new com.uniyaml.core.ScriptCompiler(
                 com.uniyaml.core.DirectiveRegistry.builtin())
                 .compile(new com.uniyaml.core.SourceFile(java.nio.file.Path.of("s.yaml"), bad));
         failures += check(badCompiled.diagnostics().stream()
-                        .anyMatch(d -> d.code().equals("UY060")),
-                "未实现的 stairs 明确拒绝", out);
+                        .anyMatch(d -> d.code().equals("UY002")),
+                "未知 block_type 明确拒绝", out);
 
         if (failures > 0) {
             System.exit(1);

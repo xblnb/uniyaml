@@ -43,8 +43,9 @@ public final class ContentCollector {
     private static final List<String> TIERS =
             List.of("wooden", "stone", "iron", "gold", "diamond", "netherite");
     /** 已支持的复合类型；其余在解析阶段明确拒绝（UY060），而不是悄悄退化成方块。 */
-    private static final List<String> BLOCK_TYPES = List.of("slab", "falling", "pressure_plate");
-    private static final List<String> BLOCK_TYPES_ROADMAP = List.of("stairs", "fence", "wall", "button");
+    private static final List<String> BLOCK_TYPES = List.of("slab", "falling", "pressure_plate",
+            "stairs", "fence", "wall", "button");
+    private static final List<String> BLOCK_TYPES_ROADMAP = List.of();
 
     private static final List<String> SOUNDS = List.of("stone", "wood", "gravel", "grass", "sand",
             "wool", "glass", "metal", "plant", "snow", "ladder", "bamboo", "deepslate",
@@ -316,6 +317,61 @@ public final class ContentCollector {
                 files.put(states, JsonWriter.write(Map.of("variants", variants)));
                 files.put(itemModel, JsonWriter.write(Map.of("parent", namespace + ":block/" + path)));
             }
+            case "stairs" -> {
+                files.put(states, template("stairs", java.util.Map.of(
+                        "__STAIRS__", namespace + ":block/" + path,
+                        "__INNER__", namespace + ":block/" + path + "_inner",
+                        "__OUTER__", namespace + ":block/" + path + "_outer")));
+                files.put(models + ".json", JsonWriter.write(model("minecraft:block/stairs",
+                        Map.of("bottom", texture, "top", texture, "side", texture))));
+                files.put(models + "_inner.json", JsonWriter.write(model("minecraft:block/inner_stairs",
+                        Map.of("bottom", texture, "top", texture, "side", texture))));
+                files.put(models + "_outer.json", JsonWriter.write(model("minecraft:block/outer_stairs",
+                        Map.of("bottom", texture, "top", texture, "side", texture))));
+                files.put(itemModel, JsonWriter.write(Map.of("parent", namespace + ":block/" + path)));
+            }
+            case "fence" -> {
+                files.put(states, template("fence", java.util.Map.of(
+                        "__POST__", namespace + ":block/" + path + "_post",
+                        "__SIDE__", namespace + ":block/" + path + "_side")));
+                files.put(models + "_post.json", JsonWriter.write(model("minecraft:block/fence_post",
+                        Map.of("texture", texture))));
+                files.put(models + "_side.json", JsonWriter.write(model("minecraft:block/fence_side",
+                        Map.of("texture", texture))));
+                files.put(models + "_inventory.json", JsonWriter.write(model(
+                        "minecraft:block/fence_inventory", Map.of("texture", texture))));
+                files.put(itemModel, JsonWriter.write(Map.of("parent",
+                        namespace + ":block/" + path + "_inventory")));
+            }
+            case "wall" -> {
+                files.put(states, template("wall", java.util.Map.of(
+                        "__POST__", namespace + ":block/" + path + "_post",
+                        "__SIDE__", namespace + ":block/" + path + "_side",
+                        "__SIDE_TALL__", namespace + ":block/" + path + "_side_tall")));
+                files.put(models + "_post.json", JsonWriter.write(model("minecraft:block/wall_post",
+                        Map.of("texture", texture))));
+                files.put(models + "_side.json", JsonWriter.write(model("minecraft:block/wall_side",
+                        Map.of("texture", texture))));
+                files.put(models + "_side_tall.json", JsonWriter.write(model(
+                        "minecraft:block/wall_side_tall", Map.of("texture", texture))));
+                files.put(models + "_inventory.json", JsonWriter.write(model(
+                        "minecraft:block/wall_inventory", Map.of("texture", texture))));
+                files.put(itemModel, JsonWriter.write(Map.of("parent",
+                        namespace + ":block/" + path + "_inventory")));
+            }
+            case "button" -> {
+                files.put(states, template("button", java.util.Map.of(
+                        "__BUTTON__", namespace + ":block/" + path,
+                        "__BUTTON_PRESSED__", namespace + ":block/" + path + "_pressed")));
+                files.put(models + ".json", JsonWriter.write(model("minecraft:block/button",
+                        Map.of("texture", texture))));
+                files.put(models + "_pressed.json", JsonWriter.write(model(
+                        "minecraft:block/button_pressed", Map.of("texture", texture))));
+                files.put(models + "_inventory.json", JsonWriter.write(model(
+                        "minecraft:block/button_inventory", Map.of("texture", texture))));
+                files.put(itemModel, JsonWriter.write(Map.of("parent",
+                        namespace + ":block/" + path + "_inventory")));
+            }
             default -> {
                 files.put(states, JsonWriter.write(blockState(modelRef)));
                 files.put(models + ".json", JsonWriter.write(blockModel(block)));
@@ -324,6 +380,33 @@ public final class ContentCollector {
         }
     }
 
+    /** 读取内嵌的官方变体表模板并替换模型占位符。 */
+    private static String template(String type, Map<String, String> replacements) {
+        try (var stream = ContentCollector.class.getResourceAsStream(
+                "/uniyaml-templates/blockstates/" + type + ".json")) {
+            if (stream == null) {
+                // 开发期（离线 CLI / 测试）资源还没拷到 classpath，退回源码目录读
+                java.nio.file.Path fallback = java.nio.file.Path.of(
+                        "src/main/resources/uniyaml-templates/blockstates/" + type + ".json");
+                if (java.nio.file.Files.isRegularFile(fallback)) {
+                    String text = java.nio.file.Files.readString(fallback);
+                    for (var entry : replacements.entrySet()) {
+                        text = text.replace(entry.getKey(), entry.getValue());
+                    }
+                    return text;
+                }
+                return "{\"variants\":{}}";
+            }
+            String text = new String(stream.readAllBytes(),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            for (var entry : replacements.entrySet()) {
+                text = text.replace(entry.getKey(), entry.getValue());
+            }
+            return text;
+        } catch (Exception e) {
+            return "{\"variants\":{}}";
+        }
+    }
     private static Map<String, Object> model(String parent, Map<String, String> textures) {
         Map<String, Object> model = new LinkedHashMap<>();
         model.put("parent", parent);

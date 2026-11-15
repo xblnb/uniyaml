@@ -31,7 +31,7 @@
 | 生成器（`generate:` 只做替换） | ✅ **真机 2831（含 7 条标签驱动），自检 4/4** |
 | 配方批量改写（`recipes_patch`） | ✅ **真机把 `create:crushing/iron_ore` 输入改成铜矿** |
 | 标签编辑（`tags:` add/replace） | ✅ **真机生成 `data/c/tags/item/gems.json`** |
-| 复合方块（slab/pressure_plate/falling） | ✅ **真机注册 3 个，变体表自检 4/4** |
+| 复合方块（7 种） | ✅ **真机注册 7 个；变体表取自官方 blockstate，自检 12/12** |
 | KubeJS 共存 API（只读查询） | ✅ **自检 5/5，示例 `examples/kubejs/coexist.js`** |
 | DSL 边界（三条线 + 复杂度预算） | ✅ 已文档化 |
 | 拓扑工作流（删配方影响 / 循环例外） | ✅ **自检 6/6；UY042 挂到删除行** |

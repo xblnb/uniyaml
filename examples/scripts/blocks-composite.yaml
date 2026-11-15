@@ -1,4 +1,5 @@
 # 复合方块：数据面只声明 block_type，注册时自动选择正确的 Block 子类。
+# 变体表来自官方 blockstate（模板内嵌），不是手抄的近似值。
 blocks:
   uniyaml:marble_slab:
     texture: minecraft:block/stone
@@ -9,3 +10,15 @@ blocks:
   uniyaml:marble_gravel:
     texture: minecraft:block/stone
     block_type: falling
+  uniyaml:marble_stairs:
+    texture: minecraft:block/stone
+    block_type: stairs
+  uniyaml:marble_fence:
+    texture: minecraft:block/stone
+    block_type: fence
+  uniyaml:marble_wall:
+    texture: minecraft:block/stone
+    block_type: wall
+  uniyaml:marble_button:
+    texture: minecraft:block/stone
+    block_type: button
