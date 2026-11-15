@@ -22,7 +22,11 @@ public final class ContractLibrary {
 
     public static final ContractLibrary INSTANCE = new ContractLibrary();
 
-    public record Field(String name, JsonShape shape, boolean required) {
+    public record Field(String name, JsonShape shape, boolean required, List<String> elementKeys) {
+
+        public Field(String name, JsonShape shape, boolean required) {
+            this(name, shape, required, List.of());
+        }
     }
 
     public record Entry(String typeId, List<Field> fields) {
@@ -122,9 +126,21 @@ public final class ContractLibrary {
             }
             boolean required = Boolean.TRUE.equals(field.get("required"));
             JsonShape shape = parseShape(field.get("shape"));
-            parsed.add(new Field(name, shape, required));
+            parsed.add(new Field(name, shape, required, readStrings(field.get("x-element-keys"))));
         }
         return Optional.of(new Entry(id, List.copyOf(parsed)));
+    }
+
+    private static List<String> readStrings(Object value) {
+        List<String> result = new ArrayList<>();
+        if (value instanceof List<?> list) {
+            for (Object item : list) {
+                if (item instanceof String text) {
+                    result.add(text);
+                }
+            }
+        }
+        return List.copyOf(result);
     }
 
     private static JsonShape parseShape(Object value) {

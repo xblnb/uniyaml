@@ -55,7 +55,7 @@ public final class ContentBootstrap {
             return new Content(items, blocks, diagnostics);
         }
 
-        ScriptCompiler compiler = new ScriptCompiler(DirectiveRegistry.builtin());
+        // 模板可以跨文件引用：先收集所有文件的 _templates，再编译
         List<Path> files;
         try (Stream<Path> walk = Files.walk(scriptsDir)) {
             files = walk.filter(Files::isRegularFile)
@@ -67,6 +67,22 @@ public final class ContentBootstrap {
                     "无法遍历脚本目录: " + e.getMessage()));
             return new Content(items, blocks, diagnostics);
         }
+
+        com.uniyaml.core.template.TemplateStore templates =
+                new com.uniyaml.core.template.TemplateStore();
+        for (Path file : files) {
+            try {
+                var read = com.uniyaml.core.YamlReader.read(SourceFile.read(file));
+                if (read.root() != null) {
+                    templates.collect(read.root(), diagnostics);
+                }
+            } catch (IOException e) {
+                // 编译阶段会报 UY009
+            }
+        }
+
+        ScriptCompiler compiler = new ScriptCompiler(DirectiveRegistry.builtin())
+                .withTemplates(templates);
 
         for (Path file : files) {
             CompiledScript compiled;

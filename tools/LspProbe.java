@@ -12,6 +12,7 @@ public final class LspProbe {
 
         ProcessBuilder builder = new ProcessBuilder(java, "-Dfile.encoding=UTF-8",
                 "-cp", classpath, "com.uniyaml.lsp.LspMain");
+        builder.redirectError(ProcessBuilder.Redirect.INHERIT);
         Process process = builder.start();
 
         try {
@@ -30,6 +31,23 @@ public final class LspProbe {
             boolean diagOk = published != null && published.contains("UY002")
                     && published.contains("bogus");
 
+            String codeAction = "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"textDocument/codeAction\","
+                    + "\"params\":{\"textDocument\":{\"uri\":\"file:///E:/Uniyaml/scripts/probe.yaml\"},"
+                    + "\"range\":{\"start\":{\"line\":1,\"character\":0},\"end\":{\"line\":1,\"character\":5}},"
+                    + "\"context\":{\"diagnostics\":["
+                    + "{\"code\":\"UY042\",\"range\":{\"start\":{\"line\":1,\"character\":4},"
+                    + "\"end\":{\"line\":1,\"character\":20}},\"message\":\"删除配方后物品失去来源\"},"
+                    + "{\"code\":\"UY043\",\"range\":{\"start\":{\"line\":0,\"character\":0},"
+                    + "\"end\":{\"line\":0,\"character\":3}},\"message\":\"新增配方形成了循环依赖: A ⇄ B\"}"
+                    + "]}}}";
+            send(process.getOutputStream(), codeAction);
+            String actions = read(process.getInputStream());
+            boolean orphanFix = actions != null && actions.contains("allow_orphans: true");
+            boolean cycleFix = actions != null && actions.contains("allowed_cycles")
+                    && actions.contains("A, B");
+
+            System.out.println("code action UY042 : " + (orphanFix ? "OK" : "FAILED"));
+            System.out.println("code action UY043 : " + (cycleFix ? "OK" : "FAILED"));
             System.out.println("initialize response : " + (initOk ? "OK" : "FAILED"));
             System.out.println("diagnostics (UY002): " + (diagOk ? "OK" : "FAILED"));
             if (!diagOk) {
@@ -40,7 +58,7 @@ public final class LspProbe {
             read(process.getInputStream());
             send(process.getOutputStream(), "{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}");
 
-            if (!(initOk && diagOk)) {
+            if (!(initOk && diagOk && orphanFix && cycleFix)) {
                 System.exit(1);
             }
         } finally {

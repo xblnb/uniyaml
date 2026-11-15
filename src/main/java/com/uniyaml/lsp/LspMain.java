@@ -38,6 +38,7 @@ import com.uniyaml.core.topology.TopologyConfig;
 public final class LspMain {
 
     private static Path recipesFile;
+    private static final Map<String, String> DOCUMENTS = new java.util.concurrent.ConcurrentHashMap<>();
     private static final DirectiveRegistry REGISTRY = DirectiveRegistry.builtin();
 
     private LspMain() {
@@ -135,6 +136,7 @@ public final class LspMain {
             case "textDocument/didOpen", "textDocument/didChange", "textDocument/didSave" ->
                     publish(out, params);
             case "textDocument/completion" -> complete(out, id, params);
+            case "textDocument/codeAction" -> codeActions(out, id, params);
             default -> {
                 if (id != null) {
                     respond(out, id, null);
@@ -151,6 +153,7 @@ public final class LspMain {
             return;
         }
 
+        DOCUMENTS.put(document.uri, document.text);
         var compiled = new ScriptCompiler(REGISTRY)
                 .compile(new SourceFile(document.path, document.text));
         List<Diagnostic> diagnostics = new ArrayList<>(compiled.diagnostics());
@@ -269,6 +272,97 @@ public final class LspMain {
         return TopologyConfig.empty();
     }
 
+    // ---------------------------------------------------------------- 快速修复
+
+    /**
+     * Code Action：把拓扑诊断变成"一键接受影响"。
+     * 客户端把当前诊断发过来，我们只根据 code 和文档内容生成最小编辑。
+     */
+    private static void codeActions(OutputStream out, Object id, Map<?, ?> params) throws IOException {
+        Map<?, ?> textDocument = params.get("textDocument") instanceof Map<?, ?> map ? map : Map.of();
+        String uri = textDocument.get("uri") instanceof String text ? text : "";
+        String document = DOCUMENTS.getOrDefault(uri, "");
+        List<String> lines = List.of(document.split("\n", -1));
+
+        List<Object> actions = new ArrayList<>();
+        Object rawDiagnostics = params.get("context") instanceof Map<?, ?> context
+                ? context.get("diagnostics") : null;
+        if (!(rawDiagnostics instanceof List<?> list)) {
+            respond(out, id, actions);
+            return;
+        }
+
+        for (Object raw : list) {
+            if (!(raw instanceof Map<?, ?> diagnostic)) {
+                continue;
+            }
+            String code = diagnostic.get("code") instanceof String text ? text : "";
+            int line = startLine(diagnostic);
+            if ("UY042".equals(code)) {
+                String indent = indentOf(lines, line);
+                int column = line < lines.size() ? lines.get(line).length() : 0;
+                actions.add(action("标记为有意：allow_orphans: true", uri, line, column,
+                        "\n" + indent + "  allow_orphans: true", diagnostic));
+            } else if ("UY043".equals(code)) {
+                String message = diagnostic.get("message") instanceof String text ? text : "";
+                String items = cycleItems(message);
+                boolean hasTopology = document.contains("\ntopology:") || document.startsWith("topology:");
+                if (!items.isEmpty() && !hasTopology) {
+                    String block = "\ntopology:\n  allowed_cycles:\n    - [" + items + "]\n";
+                    int lastLine = Math.max(0, lines.size() - 1);
+                    int column = lines.isEmpty() ? 0 : lines.get(lastLine).length();
+                    actions.add(action("允许这个循环（写入 topology.allowed_cycles）", uri,
+                            lastLine, column, block, diagnostic));
+                }
+            }
+        }
+
+        respond(out, id, actions);
+    }
+
+    private static int startLine(Map<?, ?> diagnostic) {
+        if (diagnostic.get("range") instanceof Map<?, ?> range
+                && range.get("start") instanceof Map<?, ?> start
+                && start.get("line") instanceof Number number) {
+            return number.intValue();
+        }
+        return 0;
+    }
+
+    private static String indentOf(List<String> lines, int line) {
+        if (line < 0 || line >= lines.size()) {
+            return "";
+        }
+        String text = lines.get(line);
+        int index = 0;
+        while (index < text.length() && Character.isWhitespace(text.charAt(index))) {
+            index++;
+        }
+        return text.substring(0, index);
+    }
+
+    private static String cycleItems(String message) {
+        String marker = "循环依赖: ";
+        int index = message.indexOf(marker);
+        if (index < 0) {
+            return "";
+        }
+        return message.substring(index + marker.length()).replace(" ⇄ ", ", ").trim();
+    }
+
+    private static Map<String, Object> action(String title, String uri, int line, int character,
+                                              String newText, Map<?, ?> diagnostic) {
+        Map<String, Object> position = Map.of("line", line, "character", character);
+        Map<String, Object> range = Map.of("start", position, "end", position);
+        Map<String, Object> edit = Map.of("range", range, "newText", newText);
+        Map<String, Object> changes = Map.of(uri, List.of(edit));
+        Map<String, Object> action = new LinkedHashMap<>();
+        action.put("title", title);
+        action.put("kind", "quickfix");
+        action.put("edit", Map.of("changes", changes));
+        action.put("diagnostics", List.of(diagnostic));
+        return action;
+    }
     // ---------------------------------------------------------------- 补全
 
     private static void complete(OutputStream out, Object id, Map<?, ?> params) throws IOException {

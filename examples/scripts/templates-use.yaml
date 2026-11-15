@@ -1,0 +1,6 @@
+# 跨文件引用另一个文件里定义的模板
+recipes:
+  uniyaml:crush_copper:
+    template: crushing_ore
+    ingredients: [{item: minecraft:copper_ore}]
+    results: [{id: minecraft:copper_ingot, count: 3}]

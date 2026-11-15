@@ -27,14 +27,22 @@ public final class ScriptCache {
     private record Entry(long modified, long size, String hash, CompiledScript script) {
     }
 
-    private final ScriptCompiler compiler;
+    private final DirectiveRegistry registry;
+    private ScriptCompiler compiler;
     private final Map<Path, Entry> entries = new HashMap<>();
 
     private int hits;
     private int misses;
 
     public ScriptCache(DirectiveRegistry registry) {
+        this.registry = registry;
         this.compiler = new ScriptCompiler(registry);
+    }
+
+    /** 模板变了会影响所有文件的编译结果，因此必须清空缓存。 */
+    public void useTemplates(com.uniyaml.core.template.TemplateStore templates) {
+        this.compiler = new ScriptCompiler(registry).withTemplates(templates);
+        this.entries.clear();
     }
 
     public CompiledScript compile(Path path) throws IOException {

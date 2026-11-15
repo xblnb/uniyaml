@@ -53,6 +53,7 @@ public final class LintMain {
         boolean analyzeCheck = false;
         Path recipesFile = null;
         boolean topologyCheck = false;
+        boolean templatesCheck = false;
         boolean probeCheck = false;
         boolean contractsCheck = false;
         boolean conformanceCheck = false;
@@ -76,6 +77,7 @@ public final class LintMain {
                 case "--refs" -> refsCheck = true;
                 case "--analyze-check" -> analyzeCheck = true;
                 case "--topology-check" -> topologyCheck = true;
+                case "--templates-check" -> templatesCheck = true;
                 case "--recipes" -> {
                     if (i + 1 >= args.length) {
                         System.err.println("--recipes 需要一个 recipes.json");
@@ -195,6 +197,11 @@ public final class LintMain {
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.skippedFiles());
         }
 
+        if (templatesCheck) {
+            runTemplatesCheck(out);
+            return;
+        }
+
         if (topologyCheck) {
             runTopologyCheck(out);
             return;
@@ -233,7 +240,23 @@ public final class LintMain {
             return;
         }
 
-        ScriptCompiler compiler = new ScriptCompiler(registry);
+        // 先收集所有目标文件的 _templates（模板可跨文件引用）
+        List<Path> filesForTemplates = collect(targets);
+        var templateStore = new com.uniyaml.core.template.TemplateStore();
+        var templateDiagnostics = new ArrayList<com.uniyaml.core.Diagnostic>();
+        for (Path file : filesForTemplates) {
+            try {
+                var templateRead = com.uniyaml.core.YamlReader.read(
+                        com.uniyaml.core.SourceFile.read(file));
+                if (templateRead.root() != null) {
+                    templateStore.collect(templateRead.root(), templateDiagnostics);
+                }
+            } catch (IOException e) {
+                // 读失败在编译阶段报
+            }
+        }
+
+        ScriptCompiler compiler = new ScriptCompiler(registry).withTemplates(templateStore);
         int errors = 0;
         int warnings = 0;
         int failedFiles = 0;
@@ -877,6 +900,80 @@ public final class LintMain {
         return com.uniyaml.core.topology.TopologyConfig.empty();
     }
 
+    /** 模板自检：跨字段合并、覆盖、缺失、循环引用。 */
+    private static void runTemplatesCheck(PrintStream out) {
+        int failures = 0;
+        out.println("\n== 模板自检 ==");
+
+        String text = "_templates:\n"
+                + "  base_smelt:\n"
+                + "    type: minecraft:smelting\n"
+                + "    cookingtime: 100\n"
+                + "    experience: 0.1\n"
+                + "recipes:\n"
+                + "  uniyaml:fast_iron:\n"
+                + "    template: base_smelt\n"
+                + "    ingredient: minecraft:iron_ore\n"
+                + "    result: minecraft:iron_ingot\n"
+                + "    cookingtime: 50\n";
+        var source = new com.uniyaml.core.SourceFile(java.nio.file.Path.of("t.yaml"), text);
+        var store = new com.uniyaml.core.template.TemplateStore();
+        var diagnostics = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        var read = com.uniyaml.core.YamlReader.read(source);
+        store.collect(read.root(), diagnostics);
+
+        var compiled = new com.uniyaml.core.ScriptCompiler(
+                com.uniyaml.core.DirectiveRegistry.builtin())
+                .withTemplates(store).compile(source);
+
+        var emitted = new java.util.LinkedHashMap<String, String>();
+        for (var instruction : compiled.instructions()) {
+            if ("recipes".equals(instruction.directive())
+                    && instruction.value() instanceof java.util.Map<?, ?> map) {
+                map.forEach((key, value) -> emitted.put(String.valueOf(key), String.valueOf(value)));
+            }
+        }
+        failures += check(emitted.size() == 1, "模板展开后产出一条配方", out);
+        String json = emitted.values().stream().findFirst().orElse("");
+        Object parsed = com.uniyaml.core.contract.ContractValidator.read(json);
+        boolean merged = parsed instanceof java.util.Map<?, ?> recipe
+                && recipe.get("cookingtime") instanceof Number cooking
+                && cooking.intValue() == 50
+                && recipe.get("experience") instanceof Number exp
+                && Math.abs(exp.doubleValue() - 0.1) < 1e-9;
+        failures += check(merged, "自身字段覆盖模板字段，未覆盖的保留", out);
+
+        String missing = "_templates: {}\nrecipes:\n  uniyaml:x:\n    template: nope\n";
+        var missingSource = new com.uniyaml.core.SourceFile(java.nio.file.Path.of("m.yaml"), missing);
+        var missingCompiled = new com.uniyaml.core.ScriptCompiler(
+                com.uniyaml.core.DirectiveRegistry.builtin())
+                .withTemplates(new com.uniyaml.core.template.TemplateStore())
+                .compile(missingSource);
+        failures += check(missingCompiled.diagnostics().stream()
+                        .anyMatch(d -> d.code().equals("UY044")),
+                "引用不存在的模板报 UY044", out);
+
+        String cycle = "_templates:\n"
+                + "  a:\n    template: b\n    x: 1\n"
+                + "  b:\n    template: a\n    y: 2\n"
+                + "recipes:\n  uniyaml:z:\n    template: a\n    ingredient: minecraft:stone\n"
+                + "    result: minecraft:stone\n    type: minecraft:smelting\n";
+        var cycleSource = new com.uniyaml.core.SourceFile(java.nio.file.Path.of("c.yaml"), cycle);
+        var cycleStore = new com.uniyaml.core.template.TemplateStore();
+        var cycleDiagnostics = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        var cycleRead = com.uniyaml.core.YamlReader.read(cycleSource);
+        cycleStore.collect(cycleRead.root(), cycleDiagnostics);
+        var cycleCompiled = new com.uniyaml.core.ScriptCompiler(
+                com.uniyaml.core.DirectiveRegistry.builtin())
+                .withTemplates(cycleStore).compile(cycleSource);
+        failures += check(cycleCompiled.diagnostics().stream()
+                        .anyMatch(d -> d.code().equals("UY045")),
+                "模板循环引用报 UY045", out);
+
+        if (failures > 0) {
+            System.exit(1);
+        }
+    }
     /** 拓扑分析自检：验证删除影响、例外配置、循环白名单。 */
     private static void runTopologyCheck(PrintStream out) {
         var span = new com.uniyaml.core.SourceSpan(java.nio.file.Path.of("topo.yaml"), 1, 1, 1, 1);

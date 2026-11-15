@@ -177,6 +177,23 @@ public final class ScriptManager {
         }
 
         cache.resetStats();
+
+        // 先收集所有目标文件的 _templates：模板可以跨文件引用
+        com.uniyaml.core.template.TemplateStore templates =
+                new com.uniyaml.core.template.TemplateStore();
+        for (Path file : targets) {
+            try {
+                var templateRead = com.uniyaml.core.YamlReader.read(
+                        com.uniyaml.core.SourceFile.read(file));
+                if (templateRead.root() != null) {
+                    templates.collect(templateRead.root(), diagnostics);
+                }
+            } catch (IOException e) {
+                // 读失败留给阶段 1 报 UY009
+            }
+        }
+        cache.useTemplates(templates);
+
         ScriptContext context = new ScriptContext(server);
         long compileNanos = 0;
         long execNanos = 0;

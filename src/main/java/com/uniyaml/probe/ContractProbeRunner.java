@@ -63,7 +63,8 @@ public final class ContractProbeRunner {
             return;
         }
 
-        Map<String, Map<String, List<Object>>> observed = scanObservedCandidates(server);
+        Scan scan = scanObservedCandidates(server);
+        Map<String, Map<String, List<Object>>> observed = scan.values();
         boolean auto = lines.stream().anyMatch(line -> line.equalsIgnoreCase("auto"));
         Set<String> types = auto ? new TreeSet<>(observed.keySet()) : new TreeSet<>(lines);
         if (types.isEmpty()) {
@@ -79,7 +80,8 @@ public final class ContractProbeRunner {
 
         for (String type : types) {
             ProbedContract contract = probe.probe(type, observed.getOrDefault(type, Map.of()));
-            write(outDir, contract, type);
+            write(outDir, contract, type,
+                    scan.elementKeys().getOrDefault(type, Map.of()));
             totalFields += contract.fields().size();
             requiredFields += contract.requiredNames().size();
             if (contract.fields().stream().anyMatch(ProbedContract.Field::required)
@@ -95,9 +97,14 @@ public final class ContractProbeRunner {
                 types.size(), completeTypes, totalFields, requiredFields, outDir);
     }
 
-    /** 扫描所有配方 JSON：类型 -> 字段 -> 观察到的取值。 */
-    private static Map<String, Map<String, List<Object>>> scanObservedCandidates(MinecraftServer server) {
+    private record Scan(Map<String, Map<String, List<Object>>> values,
+                        Map<String, Map<String, Set<String>>> elementKeys) {
+    }
+
+    /** 扫描所有配方 JSON：类型 -> 字段 -> 观察到的取值（含数组元素的键集合）。 */
+    private static Scan scanObservedCandidates(MinecraftServer server) {
         Map<String, Map<String, List<Object>>> result = new TreeMap<>();
+        Map<String, Map<String, Set<String>>> elementKeys = new TreeMap<>();
 
         Map<ResourceLocation, Resource> resources;
         try {
@@ -105,10 +112,14 @@ public final class ContractProbeRunner {
                     .listResources("recipe", location -> location.getPath().endsWith(".json"));
         } catch (Exception e) {
             LOGGER.error("UniYAML: 扫描配方资源失败", e);
-            return result;
+            return new Scan(new TreeMap<>(), new TreeMap<>());
         }
 
         resources.forEach((location, resource) -> {
+            // 跳过本模组自己的命名空间：坏示例会污染契约的元素键集合
+            if (location.getNamespace().equals("uniyaml")) {
+                return;
+            }
             try (var stream = resource.open()) {
                 String text = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
                 Object parsed = ContractValidator.read(text);
@@ -120,6 +131,17 @@ public final class ContractProbeRunner {
                 map.forEach((key, value) -> {
                     if (value == null) {
                         return;
+                    }
+                    if (value instanceof List<?> elements) {
+                        for (Object element : elements) {
+                            if (element instanceof Map<?, ?> object) {
+                                Set<String> keys = elementKeys
+                                        .computeIfAbsent(type, ignored2 -> new TreeMap<>())
+                                        .computeIfAbsent(String.valueOf(key),
+                                                ignored2 -> new TreeSet<>());
+                                object.keySet().forEach(k -> keys.add(String.valueOf(k)));
+                            }
+                        }
                     }
                     List<Object> values = fields.computeIfAbsent(String.valueOf(key),
                             ignored -> new ArrayList<>());
@@ -137,7 +159,7 @@ public final class ContractProbeRunner {
             }
         });
 
-        return result;
+        return new Scan(result, elementKeys);
     }
 
     /** 复杂值（地图列表）整体和内部元素都作为候选。 */
@@ -150,7 +172,8 @@ public final class ContractProbeRunner {
         return values;
     }
 
-    private static void write(Path dir, ProbedContract contract, String type) {
+    private static void write(Path dir, ProbedContract contract, String type,
+                              Map<String, Set<String>> elementKeys) {
         String namespace = type.contains(":") ? type.substring(0, type.indexOf(':')) : "minecraft";
         String path = type.contains(":") ? type.substring(type.indexOf(':') + 1) : type;
 
@@ -161,6 +184,10 @@ public final class ContractProbeRunner {
             map.put("shape", field.shape().name().toLowerCase(java.util.Locale.ROOT));
             map.put("required", field.required());
             map.put("confidence", field.required() ? 1.0 : 0.8);
+            Set<String> keys = elementKeys.get(field.name());
+            if (keys != null && !keys.isEmpty()) {
+                map.put("x-element-keys", new ArrayList<>(keys));
+            }
             fields.add(map);
         }
 

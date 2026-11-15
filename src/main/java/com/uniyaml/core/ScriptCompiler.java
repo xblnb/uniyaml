@@ -27,6 +27,14 @@ public final class ScriptCompiler {
         this.registry = registry;
     }
 
+    private com.uniyaml.core.template.TemplateStore templates;
+
+    /** 挂上模板库：编译前把 {@code template: 名字} 展开成字段。 */
+    public ScriptCompiler withTemplates(com.uniyaml.core.template.TemplateStore templates) {
+        this.templates = templates;
+        return this;
+    }
+
     public CompiledScript compile(SourceFile source) {
         List<Diagnostic> diagnostics = new ArrayList<>();
         YamlReader.ReadResult read = YamlReader.read(source);
@@ -41,6 +49,10 @@ public final class ScriptCompiler {
                             "脚本根节点必须是映射（key: value），实际是" + describe(read.root()))
                     .withHint("例如：\nlog:\n  - \"hello\""));
             return new CompiledScript(source, List.of(), List.copyOf(diagnostics));
+        }
+
+        if (templates != null) {
+            root = (YamlMap) templates.expand(root, diagnostics);
         }
 
         List<Instruction> instructions = new ArrayList<>();

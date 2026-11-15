@@ -116,11 +116,28 @@ public final class RecipeValidator {
                     var field = contract.get().field(entry.key());
                     if (field.isEmpty()) {
                         diagnostics.add(Diagnostic.warning("UY038", entry.keySpan(),
-                                        "契约里没有字段 `" + entry.key() + "`")
+                                        "契约里没有字段 `" + entry.key() + "`，已忽略")
                                 .withHint("契约字段: " + String.join(", ", contract.get().fieldNames())));
+                        continue;
                     } else if (com.uniyaml.core.contract.JsonShape.of(plain) != field.get().shape()) {
                         diagnostics.add(Diagnostic.warning("UY039", entry.value().span(),
                                 "字段 `" + entry.key() + "` 形状与契约不符"));
+                    } else if (!field.get().elementKeys().isEmpty() && plain instanceof List<?> list) {
+                        // 契约带元素键集合时，检查数组元素的字段名（Create 的 results 用 id 而不是 item）
+                        for (Object item : list) {
+                            if (!(item instanceof Map<?, ?> element)) {
+                                continue;
+                            }
+                            for (Object key : element.keySet()) {
+                                if (!field.get().elementKeys().contains(String.valueOf(key))) {
+                                    diagnostics.add(Diagnostic.warning("UY048", entry.value().span(),
+                                                    "字段 `" + entry.key() + "` 的元素里有 `" + key
+                                                            + "`，不在契约允许的键里")
+                                            .withHint("该字段元素可用键: "
+                                                    + String.join(", ", field.get().elementKeys())));
+                                }
+                            }
+                        }
                     }
                 }
                 json.put(entry.key(), plain);

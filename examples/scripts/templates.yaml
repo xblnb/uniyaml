@@ -1,0 +1,21 @@
+# 模板：_templates 是定义区，不会被当成指令。
+# 模板可以跨文件引用（见 templates-use.yaml），也可以用 YAML 锚点在同一文件内复用。
+_templates:
+  crushing_ore: &crushing_ore
+    type: create:crushing
+    processing_time: 200
+    ingredients:
+      - tag: c:ores
+
+recipes:
+  uniyaml:crush_gold:
+    template: crushing_ore
+    ingredients: [{item: minecraft:gold_ore}]
+    results: [{id: minecraft:gold_ingot, count: 2}]
+    processing_time: 100          # 覆盖模板里的 200
+
+  # 同一文件内的锚点复用（与具名模板等价）
+  uniyaml:crush_iron:
+    <<: *crushing_ore
+    ingredients: [{item: minecraft:iron_ore}]
+    results: [{id: minecraft:iron_ingot}]

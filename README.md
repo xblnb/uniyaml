@@ -25,6 +25,9 @@
 | 模组共存（Create 6.0.10） | ✅ **2819 → 移除 1526 条 Create 配方 → 1293** |
 | 契约闭环（生成 → 校验） | ✅ **40 类型 / 103 字段；UY038、UY003 真机生效** |
 | 编辑器集成（LSP + VS Code） | ✅ **initialize/didOpen 冒烟通过；诊断进编辑器** |
+| YAML 模板（`_templates` + 锚点 + 跨文件） | ✅ **真机 `Loaded 2822`；覆盖/合并已验证** |
+| 嵌套形状契约（`x-element-keys`） | ✅ **抓住 `item` vs `id`（UY048）** |
+| DSL 边界（三条线 + 复杂度预算） | ✅ 已文档化 |
 | 拓扑工作流（删配方影响 / 循环例外） | ✅ **自检 6/6；UY042 挂到删除行** |
 | Fabric 客户端资源 | ✅ **真机：预生成命中缓存，无模型缺失告警** |
 | 契约格式作为公开标准（规范 + Schema + 校验） | ✅ **治理自检 14/14**，见 [docs/contracts-spec.md](docs/contracts-spec.md) |
@@ -787,6 +790,16 @@ on:
 1. 客户端没有服务端实例，脚本原先是**从不加载**的，所以模型/语言根本不生成 → 新增 `ClientScriptReloadListener`（`RegisterClientReloadListenersEvent`），用 `reload(null, ...)` 生成资源；
 2. 生成时机必须在**第一次资源重载开始之前**：放在注册监听器时执行，模型第一次就能读到；放在 `FMLClientSetupEvent` 就晚了一轮（实测无效）；
 3. 剩下的 **Missing textures 告警是预期行为**：我们只生成模型 JSON，不生成 PNG，贴图需要用户提供。后续可加 `color:` 自动生成占位贴图（需要在 `ScriptData` 里支持二进制资源）。
+
+### DSL 边界：三条不可越过的线
+
+YAML 的价值是"它是数据"。为了不滑向"用 YAML 写 JS"，明确三条硬线（详见 [docs/dsl-boundaries.md](docs/dsl-boundaries.md)）：
+
+1. **生成器不写表达式**：只做 `${路径}` 模板替换，禁止算术/方法/条件；
+2. **断言不写任意逻辑**：固定谓词 + 参数，禁止自写条件表达式；
+3. **manifest 不让用户手写复杂配置**：由编译器生成，用户只读。
+
+配套的"复杂度预算"：顶层指令 ≤ 20（现状 12）、单指令字段 ≤ 12、**编译期表达式 0**、用户手写 manifest 字段 0。
 
 ### 在 VS Code 里使用（LSP）
 

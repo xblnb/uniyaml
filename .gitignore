@@ -41,3 +41,12 @@ fabric/run/
 fabric/.gradle/
 fabric-probe*.txt
 fabric-run.txt
+
+# dev 运行日志
+*-run*.txt
+*-probe*.txt
+manifest-*.txt
+analyze-*.txt
+probe-create*.txt
+contract-runtime.txt
+create-build.txt
