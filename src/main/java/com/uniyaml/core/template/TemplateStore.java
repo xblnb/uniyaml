@@ -92,6 +92,19 @@ public final class TemplateStore {
         return expand(node, diagnostics, new ArrayList<>());
     }
 
+    private static boolean looksLikeReference(YamlNode node) {
+        return node instanceof YamlScalar scalar && scalar.value() instanceof String text
+                && !text.contains(":");
+    }
+
+    private static boolean looksLikeReferenceList(YamlNode node) {
+        if (!(node instanceof YamlSeq seq)) {
+            return false;
+        }
+        return seq.items().stream().allMatch(item -> item instanceof YamlScalar scalar
+                && scalar.value() instanceof String text && !text.contains(":"));
+    }
+
     private YamlNode expand(YamlNode node, List<Diagnostic> diagnostics, List<String> stack) {
         if (node instanceof YamlSeq seq) {
             List<YamlNode> items = new ArrayList<>();
@@ -114,6 +127,13 @@ public final class TemplateStore {
 
         YamlEntry reference = expanded.entry("template").orElse(null);
         YamlEntry references = expanded.entry("templates").orElse(null);
+        // 锻造配方的 `template:` 是物品字段（minecraft:xxx，带 namespace），不是模板引用
+        if (reference != null && !looksLikeReference(reference.value())) {
+            reference = null;
+        }
+        if (references != null && !looksLikeReferenceList(references.value())) {
+            references = null;
+        }
         if (reference == null && references == null) {
             return expanded;
         }
@@ -161,7 +181,8 @@ public final class TemplateStore {
             stack.remove(stack.size() - 1);
 
             for (YamlEntry entry : body.entries()) {
-                if (entry.key().equals("template") || entry.key().equals("templates")) {
+                if ((entry.key().equals("template") && looksLikeReference(entry.value()))
+                        || (entry.key().equals("templates") && looksLikeReferenceList(entry.value()))) {
                     continue;
                 }
                 if (merged.stream().noneMatch(existing -> existing.key().equals(entry.key()))) {
@@ -172,7 +193,8 @@ public final class TemplateStore {
 
         // 自身字段覆盖模板字段
         for (YamlEntry entry : expanded.entries()) {
-            if (entry.key().equals("template") || entry.key().equals("templates")) {
+            if ((entry.key().equals("template") && looksLikeReference(entry.value()))
+                    || (entry.key().equals("templates") && looksLikeReferenceList(entry.value()))) {
                 continue;
             }
             merged.removeIf(existing -> existing.key().equals(entry.key()));

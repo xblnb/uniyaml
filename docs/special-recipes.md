@@ -104,7 +104,51 @@ recipes:
 `inputFluid` 这类"字段里塞一段字符串 NBT"的写法没有做魔法推断：直接按字符串写，
 引号用单引号包住即可。**不确定字段名时，用 `datapack:` 原样写仍然是最稳的**。
 
-## 3. 边界
+## 4. 任意模组的模板：按契约自动生成
+
+契约（`config/uniyaml/contracts/auto-*.json`）里已经有每个配方类型的字段名、形状、
+必填性和元素键，所以模板可以**自动生成**，不需要为每个模组手写：
+
+```powershell
+.\tools\lint.ps1 --recipe-templates config\uniyaml\templates
+```
+
+会按 `类型 -> 文件` 写出 40 份（以当前装了什么模组为准）：
+
+```
+templates/
+├── index.md
+├── create/
+│   ├── crushing.yaml
+│   ├── filling.yaml
+│   └── ...
+└── minecraft/
+    ├── crafting_shaped.yaml
+    └── ...
+```
+
+每个文件是一份**能通过校验**的配方骨架，复制到 `scripts/` 改值即可：
+
+```yaml
+# 自动生成：create:filling
+# 契约字段: results, ingredients
+recipes:
+  uniyaml:template_create_filling:
+    type: create:filling
+    results:
+      - id: minecraft:stone
+    ingredients:
+      - item: minecraft:stone
+```
+
+编辑器里等价的能力：写完 `type: <任意模组类型>` 后，在下一行补全会出现
+「补全字段（<type>，按契约生成）」——选中后按契约把字段、数组元素键全部铺好，
+Tab 依次填值。
+
+前提是契约存在：装好模组启动一次服务端，`probe.txt` 写 `auto`（默认）即可生成。
+没有契约时只能退回"必填字段名"的简单骨架。
+
+## 5. 边界
 
 - 简写只对**未知类型**生效；原版 23 种类型仍走内置 schema（`pattern` / `key` / `result` 等）。
 - 契约存在时（`contracts/auto-*.json`），字段名仍会被校验（UY038），简写不改变"字段是否存在"。

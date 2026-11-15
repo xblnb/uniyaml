@@ -73,6 +73,7 @@ public final class LintMain {
         Path emitDir = null;
         Path packDir = null;
         Path scaffoldDir = null;
+        Path templatesDir = null;
         Path normalizeIn = null;
         Path normalizeOut = null;
 
@@ -177,6 +178,13 @@ public final class LintMain {
                     }
                     scaffoldDir = Path.of(args[++i]);
                 }
+                case "--recipe-templates" -> {
+                    if (i + 1 >= args.length) {
+                        System.err.println("--recipe-templates 需要一个输出目录参数");
+                        return;
+                    }
+                    templatesDir = Path.of(args[++i]);
+                }
                 default -> {
                     if (!arg.isBlank()) {
                         targets.add(arg);
@@ -256,6 +264,11 @@ public final class LintMain {
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.typeCount(),
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.fileCount(),
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.skippedFiles());
+        }
+
+        if (templatesDir != null) {
+            runRecipeTemplates(templatesDir, out);
+            return;
         }
 
         if (phasesReport) {
@@ -1340,6 +1353,35 @@ public final class LintMain {
             System.exit(1);
         }
     }
+    /** 每个已探测到的配方类型写一份可以照着填的 YAML 模板。 */
+    private static void runRecipeTemplates(Path dir, PrintStream out) throws IOException {
+        var all = com.uniyaml.core.contract.ContractLibrary.INSTANCE.all();
+        if (all.isEmpty()) {
+            out.println("没有可用的契约：先启动一次服务端（会写出 config/uniyaml/contracts），"
+                    + "或用 --contracts-dir 指定目录");
+            return;
+        }
+        StringBuilder index = new StringBuilder("# 自动生成的配方模板\n\n");
+        int count = 0;
+        for (var entry : all.entrySet()) {
+            String type = entry.getKey();
+            String relative = type.replace(':', '/') + ".yaml";
+            Path file = dir.resolve(relative);
+            Files.createDirectories(file.getParent());
+            String recipeId = "uniyaml:template_" + type.replace(':', '_').replace('/', '_');
+            Files.writeString(file, com.uniyaml.core.recipe.RecipeTemplateGenerator
+                    .recipeYaml(type, recipeId, false), StandardCharsets.UTF_8);
+            index.append("- `").append(type).append("` → `").append(relative)
+                    .append("`（字段: ")
+                    .append(String.join(", ", com.uniyaml.core.recipe.RecipeTemplateGenerator
+                            .fieldNames(type)))
+                    .append("）\n");
+            count++;
+        }
+        Files.writeString(dir.resolve("index.md"), index.toString(), StandardCharsets.UTF_8);
+        out.println("已生成 " + count + " 个配方模板到 " + dir);
+    }
+
     /** 生成首次运行示例：给玩家一条能直接跑、改一个数字就能看到效果的配方。 */
     private static void runScaffold(Path dir, PrintStream out) throws IOException {
         Files.createDirectories(dir);

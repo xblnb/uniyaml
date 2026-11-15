@@ -194,7 +194,14 @@ public final class LspFeatures {
                         text.toString(), "0skeleton");
             }
         }
-        // 没有手写模板：按内置 schema / 契约字段生成占位
+        // 按契约自动生成字段骨架（任意模组类型）
+        List<String> generated = com.uniyaml.core.recipe.RecipeTemplateGenerator
+                .bodyLines(type, " ".repeat(indent), true);
+        if (generated != null && !generated.isEmpty()) {
+            return snippet("补全字段（" + type + "，按契约生成）",
+                    "按契约把字段全部铺好，再改值", String.join("\n", generated), "0skeleton");
+        }
+        // 没有契约：退回内置 schema 的必填字段
         List<String> names = new ArrayList<>();
         RecipeSchemas.all().stream().filter(candidate -> candidate.id().equals(type)).findFirst()
                 .ifPresent(candidate -> candidate.fields().stream()

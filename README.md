@@ -62,6 +62,7 @@
 | 诊断延迟（p95 < 100 ms） | ✅ **10 条配方 12 ms / 200 条 29 ms** |
 | 编译器与游戏内一致 | ✅ **`examples/parity` 语料逐条相同（码 + 文件:行:列）** |
 | 特殊配方缩写（`assembly` / 模组简写） | ✅ **真机 `create:sequenced_assembly` 装载（2831→2832）；树仪式/溶解室与教程格式对齐** |
+| 配方模板自动生成（按契约） | ✅ **40/40 模板通过校验；编辑器「补全字段（按契约生成）」同源** |
 
 ## 已实现的东西（这一轮）
 
@@ -362,6 +363,15 @@ recipes:
 
 真机验证：序列装配示例在 Create 环境里 `Loaded 2831 → 2832`，且进入配方快照。
 完整规则与三个模组的对照示例见 [docs/special-recipes.md](docs/special-recipes.md)。
+
+**任意模组的模板可以自动生成**：契约里有字段名/形状/元素键，命令行按类型写出骨架，
+编辑器里在 `type:` 下面选「补全字段（按契约生成）」也能得到同一份结构。
+
+```powershell
+.\tools\lint.ps1 --recipe-templates config\uniyaml\templates
+```
+
+（40 个类型 = 当前装了什么模组；模板本身能通过校验，直接复制改值。）
 
 ### 8. 数据包直写：YAML 就是 JSON
 
@@ -759,6 +769,7 @@ $ .\tools\lint.ps1 --normalize examples\contracts-invalid\unquoted-version.yaml
 
 .\tools\lint.ps1           # 离线校验脚本（不依赖以上任何一步）
 .\tools\lint.ps1 --scaffold config\uniyaml\scripts   # 写出首次运行示例
+.\tools\lint.ps1 --recipe-templates config\uniyaml\templates   # 按契约生成各模组配方模板
 .\tools\lint.ps1 --diag-check   # 诊断正确性自检（BOM/声明 id/定位/新旧环/UY042）
 .\tools\lint.ps1 --refs         # 引用完整性单元自检
 .\tools\lint.ps1 --cache   # 增量编译自检
