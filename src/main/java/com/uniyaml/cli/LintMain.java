@@ -74,6 +74,7 @@ public final class LintMain {
         Path packDir = null;
         Path scaffoldDir = null;
         Path templatesDir = null;
+        boolean advancementCheck = false;
         Path normalizeIn = null;
         Path normalizeOut = null;
 
@@ -98,6 +99,7 @@ public final class LintMain {
                 case "--tags-check" -> tagsCheck = true;
                 case "--blocks-check" -> blocksCheck = true;
                 case "--loot-check" -> lootCheck = true;
+                case "--advancement-check" -> advancementCheck = true;
                 case "--worldgen-check" -> worldgenCheck = true;
                 case "--diag-check" -> diagCheck = true;
                 case "--api-check" -> apiCheck = true;
@@ -305,6 +307,11 @@ public final class LintMain {
 
         if (lootCheck) {
             runLootCheck(out);
+            return;
+        }
+
+        if (advancementCheck) {
+            runAdvancementCheck(out);
             return;
         }
 
@@ -1555,6 +1562,37 @@ public final class LintMain {
     }
 
     /** 战利品表自检：路径推断、drops 编译、table 透传、错误码与确定性。 */
+    private static void runAdvancementCheck(PrintStream out) {
+        int failures = 0;
+        String yaml = "advancement:\n  uniyaml:root:\n    title: 红宝石\n"
+                + "    description: 获得一颗红宝石\n    icon: uniyaml:ruby\n"
+                + "    criteria:\n      has_ruby:\n"
+                + "        trigger: minecraft:inventory_changed\n"
+                + "    rewards: {experience: 10}\n";
+        var compiled = new com.uniyaml.core.ScriptCompiler(
+                com.uniyaml.core.DirectiveRegistry.builtin())
+                .compile(new com.uniyaml.core.SourceFile(java.nio.file.Path.of("a.yaml"), yaml));
+        var files = com.uniyaml.core.DatapackEmitter.emit(compiled.instructions(),
+                new java.util.ArrayList<>());
+        String json = files.getOrDefault("data/uniyaml/advancement/root.json", "");
+        failures += check(json.contains("\"title\"") && json.contains("uniyaml:ruby")
+                        && json.contains("has_ruby") && json.contains("experience"),
+                "进度 JSON（display/criteria/rewards）", out);
+
+        String bad = "advancement:\n  uniyaml:bad:\n    title: 坏\n"
+                + "    criteria: {x: {trigger: minecraft:inventory_changed}}\n";
+        var badCompiled = new com.uniyaml.core.ScriptCompiler(
+                com.uniyaml.core.DirectiveRegistry.builtin())
+                .compile(new com.uniyaml.core.SourceFile(java.nio.file.Path.of("b.yaml"), bad));
+        failures += check(badCompiled.diagnostics().stream()
+                        .anyMatch(d -> d.code().equals("UY100")),
+                "缺 icon 报 UY100", out);
+
+        if (failures > 0) {
+            System.exit(1);
+        }
+    }
+
     private static void runLootCheck(PrintStream out) {
         int failures = 0;
         out.println("\n== 战利品表自检 ==");
