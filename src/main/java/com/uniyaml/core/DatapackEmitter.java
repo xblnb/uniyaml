@@ -32,6 +32,8 @@ public final class DatapackEmitter {
         Map<String, BlockDef> blocks = new LinkedHashMap<>();
         Map<String, com.uniyaml.core.loot.LootTable> lootTables = new LinkedHashMap<>();
         Map<String, com.uniyaml.core.worldgen.WorldgenFeature> worldgen = new LinkedHashMap<>();
+        java.util.List<com.uniyaml.core.loot.LootCompiler.LootModifier> lootModifiers =
+                new java.util.ArrayList<>();
 
         for (Instruction instruction : instructions) {
             switch (instruction.directive()) {
@@ -51,7 +53,15 @@ public final class DatapackEmitter {
                     }
                 }
                 case "loot" -> {
-                    if (instruction.value() instanceof List<?> tables) {
+                    if (instruction.value() instanceof com.uniyaml.core.loot.LootCompiler.Compiled compiled) {
+                        for (com.uniyaml.core.loot.LootTable table : compiled.tables()) {
+                            var previous = lootTables.putIfAbsent(table.path(), table);
+                            if (previous != null) {
+                                diagnostics.add(duplicate("战利品表", table.id(), table.span(), previous.span()));
+                            }
+                        }
+                        lootModifiers.addAll(compiled.modifiers());
+                    } else if (instruction.value() instanceof List<?> tables) {
                         for (Object item : tables) {
                             if (item instanceof com.uniyaml.core.loot.LootTable table) {
                                 var previous = lootTables.putIfAbsent(table.path(), table);
@@ -111,6 +121,20 @@ public final class DatapackEmitter {
 
         // 世界生成：一个特征产出 configured_feature / placed_feature / biome_modifier 三份
         worldgen.values().forEach(feature -> files.putAll(feature.files()));
+
+        // 已有表的追加：GLM 文件 + neoforge 的全局清单
+        if (!lootModifiers.isEmpty()) {
+            java.util.List<String> entries = new java.util.ArrayList<>();
+            for (com.uniyaml.core.loot.LootCompiler.LootModifier modifier : lootModifiers) {
+                files.put(modifier.path(), modifier.json());
+                entries.add(modifier.entryId());
+            }
+            java.util.Map<String, Object> global = new java.util.LinkedHashMap<>();
+            global.put("replace", false);
+            global.put("entries", entries);
+            files.put("data/neoforge/loot_modifiers/global_loot_modifiers.json",
+                    com.uniyaml.core.JsonWriter.write(global));
+        }
 
         // 标签编辑（跨文件聚合）
         java.util.List<com.uniyaml.core.tags.TagCollector.TagDef> tagDefs = new java.util.ArrayList<>();

@@ -134,3 +134,25 @@ worldgen:
 .\tools\lint.ps1 --loot-check
 .\tools\lint.ps1 --worldgen-check
 ```
+
+
+## 在已有战利品表上追加（NeoForge GLM）
+
+```yaml
+loot:
+  modify:
+    minecraft:blocks/stone:
+      drops:
+        - item: minecraft:diamond
+          chance: 0.1
+          conditions:
+            - tool: "#minecraft:pickaxes"
+```
+
+会生成三份文件：
+
+- `data/uniyaml/loot_table/modify/<slug>.json`：追加用的子表；
+- `data/uniyaml/loot_modifiers/<slug>.json`：`neoforge:add_table` 修饰；
+- `data/neoforge/loot_modifiers/global_loot_modifiers.json`：把修饰挂到全局。
+
+条件里用 `neoforge:loot_table_id` 匹配目标表；这是 NeoForge 的能力，Fabric 上需要对应的全局修饰实现。

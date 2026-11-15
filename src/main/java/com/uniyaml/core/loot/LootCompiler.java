@@ -55,15 +55,91 @@ public final class LootCompiler {
     private LootCompiler() {
     }
 
-    public static List<LootTable> compile(YamlMap node, List<Diagnostic> diagnostics) {
+    /** 编译结果：新建的表 + 对已有表的全局修饰（NeoForge GLM）。 */
+    public record Compiled(List<LootTable> tables, List<LootModifier> modifiers) {
+    }
+
+    public record LootModifier(String path, String json, String entryId) {
+    }
+
+    public static Compiled compile(YamlMap node, List<Diagnostic> diagnostics) {
         List<LootTable> tables = new ArrayList<>();
+        List<LootModifier> modifiers = new ArrayList<>();
         for (YamlEntry entry : node.entries()) {
+            if (entry.key().equals("modify")) {
+                modify(entry, tables, modifiers, diagnostics);
+                continue;
+            }
             LootTable table = one(entry, diagnostics);
             if (table != null) {
                 tables.add(table);
             }
         }
-        return List.copyOf(tables);
+        return new Compiled(List.copyOf(tables), List.copyOf(modifiers));
+    }
+
+    /** 在已有战利品表上追加掉落（NeoForge 全局战利品修饰 + 子表）。 */
+    private static void modify(YamlEntry entry, List<LootTable> tables,
+                               List<LootModifier> modifiers, List<Diagnostic> diagnostics) {
+        if (!(entry.value() instanceof YamlMap targets)) {
+            diagnostics.add(Diagnostic.error("UY071", entry.value().span(),
+                    "`loot.modify` 期望映射（目标表 id -> drops）"));
+            return;
+        }
+        int index = 0;
+        for (YamlEntry target : targets.entries()) {
+            if (!ID.matcher(target.key()).matches()) {
+                diagnostics.add(Diagnostic.error("UY070", target.keySpan(),
+                        "目标战利品表 id `" + target.key() + "` 不合法"));
+                continue;
+            }
+            if (!(target.value() instanceof YamlMap body)) {
+                diagnostics.add(Diagnostic.error("UY071", target.value().span(),
+                        "`loot.modify` 的每一项期望映射（drops: [...]）"));
+                continue;
+            }
+            YamlEntry dropsEntry = body.entry("drops").orElse(null);
+            if (dropsEntry == null || !(dropsEntry.value() instanceof YamlSeq seq)
+                    || seq.items().isEmpty()) {
+                diagnostics.add(Diagnostic.error("UY071", target.value().span(),
+                        "`loot.modify` 需要非空的 `drops`"));
+                continue;
+            }
+            List<Object> pools = new ArrayList<>();
+            boolean ok = true;
+            for (YamlNode item : seq.items()) {
+                Map<String, Object> pool = pool(item, "minecraft:generic", diagnostics);
+                if (pool == null) {
+                    ok = false;
+                } else {
+                    pools.add(pool);
+                }
+            }
+            if (!ok) {
+                continue;
+            }
+            index++;
+            String slug = target.key().replace(':', '_').replace('/', '_') + "_" + index;
+            String subTableId = "uniyaml:modify/" + slug;
+            Map<String, Object> table = new LinkedHashMap<>();
+            table.put("type", "minecraft:generic");
+            table.put("pools", pools);
+            table.put("random_sequence", subTableId);
+            tables.add(new LootTable(subTableId,
+                    "data/uniyaml/loot_table/modify/" + slug + ".json",
+                    JsonWriter.write(table), target.keySpan()));
+
+            Map<String, Object> condition = new LinkedHashMap<>();
+            condition.put("condition", "neoforge:loot_table_id");
+            condition.put("loot_table_id", target.key());
+            Map<String, Object> glm = new LinkedHashMap<>();
+            glm.put("type", "neoforge:add_table");
+            glm.put("conditions", List.of(condition));
+            glm.put("table", subTableId);
+            modifiers.add(new LootModifier(
+                    "data/uniyaml/loot_modifiers/" + slug + ".json",
+                    JsonWriter.write(glm), "uniyaml:" + slug));
+        }
     }
 
     /** 键不带 `/` 时按方块掉落处理，带 `/` 时视为完整战利品表路径。 */

@@ -30,6 +30,7 @@
 | 断言（`assert:` 固定谓词） | ✅ **真实快照：产物检查/语言检查生效，自检 5/5** |
 | 生成器（`generate:` 只做替换） | ✅ **真机 2831（含 7 条标签驱动），自检 4/4** |
 | 配方批量改写（`recipes_patch`） | ✅ **真机把 `create:crushing/iron_ore` 输入改成铜矿** |
+| 战利品表追加（`loot.modify`，NeoForge GLM） | ✅ **子表 + add_table + 全局清单三份文件** |
 | 标签编辑（`tags:` add/remove/replace） | ✅ **remove 基于服务端快照重建整表；真机生成 `data/c/tags/item/gems.json`** |
 | 复合方块（7 种） | ✅ **真机注册 7 个；变体表取自官方 blockstate，自检 12/12** |
 | KubeJS 共存 API（只读查询） | ✅ **自检 5/5，示例 `examples/kubejs/coexist.js`** |
