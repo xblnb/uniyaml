@@ -82,6 +82,10 @@ public final class LspFeatures {
         if (assets != null) {
             return assets;
         }
+        List<Object> loot = lootItems(lines, line, prefix);
+        if (loot != null) {
+            return loot;
+        }
 
         // 在 `- fl:` 这种位置先给"这个元素允许的键"，而不是物品列表
         List<Object> keyItems = elementKeyItems(lines, line, prefix);
@@ -502,6 +506,223 @@ public final class LspFeatures {
             Pattern.compile("^\\s*[A-Za-z0-9_]+\\s*:\\s*[\"']?([^\"'\\s{}]*)$");
 
     private static final Map<String, String[]> PINYIN_CACHE = new java.util.HashMap<>();
+
+    // ---------------------------------------------------------------- loot 补全
+
+    private record LootContext(int indent, String section, int sectionLine) {
+    }
+
+    private static LootContext lootContext(List<String> lines, int line) {
+        int indent = indentOf(line < lines.size() ? lines.get(line) : "").length();
+        for (int i = Math.min(line, lines.size() - 1) - 1; i >= 0; i--) {
+            String text = lines.get(i);
+            if (text.trim().isEmpty() || text.trim().startsWith("#")) {
+                continue;
+            }
+            int lineIndent = indentOf(text).length();
+            if (lineIndent < indent && text.trim().equals("loot:")) {
+                for (int j = i + 1; j <= line && j < lines.size(); j++) {
+                    String child = lines.get(j);
+                    if (child.trim().isEmpty() || child.trim().startsWith("#")) {
+                        continue;
+                    }
+                    int childIndent = indentOf(child).length();
+                    if (childIndent <= lineIndent) {
+                        break;
+                    }
+                    if (childIndent == lineIndent + 2) {
+                        String key = child.trim();
+                        int colon = key.indexOf(':');
+                        if (colon > 0) {
+                            key = key.substring(0, colon);
+                        }
+                        return new LootContext(lineIndent, key, j);
+                    }
+                }
+                return new LootContext(lineIndent, "", i);
+            }
+        }
+        return null;
+    }
+
+    /** 与 recipes 对齐：战利品表模板、表字段、掉落字段、modify 目标。 */
+    private static List<Object> lootItems(List<String> lines, int line, String prefix) {
+        LootContext context = lootContext(lines, line);
+        if (context == null) {
+            return null;
+        }
+        if (!DATAPACK_KEY.matcher(prefix).matches() || prefix.matches(".*:\\s+$")) {
+            return null;
+        }
+        int indent = indentOf(line < lines.size() ? lines.get(line) : "").length();
+        String token = prefix.trim().replaceFirst(":$", "");
+        boolean childLevel = context.section().isEmpty() || line == context.sectionLine()
+                || indent <= context.indent() + 2;
+        if (childLevel) {
+            return lootTemplates(context.indent() + 2, token);
+        }
+        if (insideDropsItem(lines, line)) {
+            return lootDropFields(token);
+        }
+        if (context.section().equals("modify")) {
+            if (indent == context.indent() + 4) {
+                return lootTableIdItems(token);
+            }
+            return lootKeyItems(List.of("drops", "remove", "replace", "rolls"), token);
+        }
+        return lootKeyItems(List.of("drops", "table", "type", "random_sequence"), token);
+    }
+
+    private static boolean insideDropsItem(List<String> lines, int line) {
+        int indent = indentOf(line < lines.size() ? lines.get(line) : "").length();
+        int dropsIndent = -1;
+        for (int i = line - 1; i >= 0; i--) {
+            String text = lines.get(i);
+            if (text.trim().isEmpty() || text.trim().startsWith("#")) {
+                continue;
+            }
+            if (indentOf(text).length() < indent && text.trim().equals("drops:")) {
+                dropsIndent = indentOf(text).length();
+                break;
+            }
+        }
+        if (dropsIndent < 0) {
+            return false;
+        }
+        for (int i = line - 1; i >= 0; i--) {
+            String text = lines.get(i);
+            if (text.trim().isEmpty()) {
+                continue;
+            }
+            int lineIndent = indentOf(text).length();
+            if (lineIndent <= dropsIndent) {
+                return false;
+            }
+            if (lineIndent == dropsIndent + 2 && text.trim().startsWith("- ")) {
+                return indent > lineIndent;
+            }
+        }
+        return false;
+    }
+
+    private static List<Object> lootTemplates(int idIndent, String token) {
+        String pad = " ".repeat(Math.max(0, idIndent));
+        List<Object> items = new ArrayList<>();
+        addLootTemplate(items, token, "block", "方块掉落", pad,
+                pad + "uniyaml:${1:new_table}:\n"
+                        + pad + "  drops:\n"
+                        + pad + "    - item: ${2:minecraft:stone}\n"
+                        + pad + "      count: ${3:1}");
+        addLootTemplate(items, token, "entity", "实体掉落", pad,
+                pad + "uniyaml:${1:new_table}:\n"
+                        + pad + "  type: minecraft:entity\n"
+                        + pad + "  drops:\n"
+                        + pad + "    - item: ${2:minecraft:rotten_flesh}");
+        addLootTemplate(items, token, "chest", "箱子表", pad,
+                pad + "uniyaml:${1:new_table}:\n"
+                        + pad + "  table:\n"
+                        + pad + "    pools:\n"
+                        + pad + "      - rolls: ${2:1}\n"
+                        + pad + "        entries:\n"
+                        + pad + "          - {type: minecraft:item, name: ${3:minecraft:stone}}");
+        addLootTemplate(items, token, "modify", "修改已有表", pad,
+                pad + "modify:\n"
+                        + pad + "  minecraft:blocks/${1:stone}:\n"
+                        + pad + "    remove: [${2:minecraft:cobblestone}]\n"
+                        + pad + "    drops:\n"
+                        + pad + "      - item: ${3:minecraft:diamond}");
+        return items;
+    }
+
+    private static void addLootTemplate(List<Object> items, String token, String key,
+                                        String label, String pad, String text) {
+        if (!token.isEmpty() && !key.startsWith(token) && !label.contains(token)) {
+            return;
+        }
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("label", label);
+        item.put("kind", 15);
+        item.put("detail", "战利品表模板");
+        item.put("filterText", token.isEmpty() ? key : token);
+        item.put("sortText", "0" + items.size());
+        item.put("insertTextFormat", 2);
+        item.put("insertText", text);
+        item.put("yamlReplaceLine", true);
+        item.put("documentation", Map.of("kind", "markdown", "value",
+                "**" + label + "**\n\n生成一份可编译的战利品表骨架。"));
+        items.add(item);
+    }
+
+    private static List<Object> lootKeyItems(List<String> keys, String token) {
+        List<Object> items = new ArrayList<>();
+        for (String key : keys) {
+            if (!token.isEmpty() && !key.startsWith(token)) {
+                continue;
+            }
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("label", key + ":");
+            item.put("kind", 5);
+            item.put("detail", "战利品字段");
+            item.put("filterText", token.isEmpty() ? key : token);
+            item.put("insertText", key + ":");
+            items.add(item);
+        }
+        return items;
+    }
+
+    private static List<Object> lootDropFields(String token) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        fields.put("item", "物品");
+        fields.put("tag", "标签");
+        fields.put("count", "数量/范围");
+        fields.put("chance", "概率");
+        fields.put("weight", "权重");
+        fields.put("fortune", "幸运加成");
+        fields.put("smelt", "熔炼");
+        fields.put("expand", "展开标签");
+        fields.put("silk_touch_only", "仅精准采集");
+        fields.put("no_silk_touch", "非精准采集");
+        fields.put("explosion_decay", "爆炸衰减");
+        fields.put("conditions", "条件");
+        List<Object> items = new ArrayList<>();
+        for (Map.Entry<String, String> entry : fields.entrySet()) {
+            if (!token.isEmpty() && !entry.getKey().startsWith(token)) {
+                continue;
+            }
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("label", entry.getKey() + ":");
+            item.put("kind", 5);
+            item.put("detail", entry.getValue());
+            item.put("filterText", token.isEmpty() ? entry.getKey() : token);
+            item.put("insertText", entry.getKey() + ":");
+            items.add(item);
+        }
+        return items;
+    }
+
+    private static List<Object> lootTableIdItems(String token) {
+        if (!com.uniyaml.core.registry.UniverseSnapshot.INSTANCE.loaded()) {
+            return List.of();
+        }
+        List<Object> items = new ArrayList<>();
+        for (String id : com.uniyaml.core.registry.UniverseSnapshot.INSTANCE
+                .lootTables().keySet()) {
+            if (!token.isEmpty() && !id.contains(token)) {
+                continue;
+            }
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("label", id);
+            item.put("kind", 12);
+            item.put("detail", "战利品表 · 启动快照");
+            item.put("filterText", token + " " + id);
+            item.put("insertText", id + ":");
+            items.add(item);
+            if (items.size() >= 60) {
+                break;
+            }
+        }
+        return items;
+    }
 
     // ---------------------------------------------------------------- 动态注册表补全
 
