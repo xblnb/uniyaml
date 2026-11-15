@@ -5,8 +5,12 @@ const path = require('path');
 const discover = require('./discover');
 
 function log(...args) {
+    const line = args.map((value) => String(value)).join(' ');
     try {
         console.log('[uniyaml]', ...args);
+        if (output) {
+            output.appendLine(line);
+        }
     } catch (error) {
         // 日志失败不影响功能
     }
@@ -14,6 +18,8 @@ function log(...args) {
 
 let server = null;
 let diagnostics = null;
+let output = null;
+let statusItem = null;
 let buffer = Buffer.alloc(0);
 let nextId = 1;
 const pending = new Map();
@@ -57,7 +63,7 @@ function request(method, params) {
         const timer = setTimeout(() => {
             pending.delete(id);
             resolve(null);
-        }, 1500);
+        }, 5000);
         pending.set(id, (value) => {
             clearTimeout(timer);
             resolve(value);
@@ -272,18 +278,30 @@ function tokenRange(document, position) {
 
 const completionProvider = {
     async provideCompletionItems(document, position) {
-        if (!server || !isUniYamlDocument(document)) {
+        if (!server) {
+            log('completion skipped: server not running');
+            return new vscode.CompletionList([], false);
+        }
+        if (!isUniYamlDocument(document)) {
+            log('completion skipped: not UniYAML ' + document.fileName);
             return new vscode.CompletionList([], false);
         }
         const result = await request('textDocument/completion', {
             textDocument: { uri: documentId(document) },
             position: { line: position.line, character: position.character }
         });
+        if (!result) {
+            log('completion timeout/empty at ' + position.line + ':' + position.character);
+        }
         // LSP 允许返回 CompletionItem[] 或 CompletionList {items, isIncomplete}
         const rawItems = Array.isArray(result)
             ? result
             : (result && Array.isArray(result.items) ? result.items : []);
         const items = rawItems.map(toCompletionItem);
+        log('completion ' + position.line + ':' + position.character + ' items=' + items.length);
+        if (statusItem) {
+            statusItem.text = '$(symbol-method) UniYAML ' + items.length;
+        }
         const range = tokenRange(document, position);
         for (const item of items) {
             item.range = range;
@@ -349,7 +367,40 @@ function isUniYamlDocument(document) {
     if (normalized.includes('/uniyaml/')) {
         return true;
     }
+    // 不在 uniyaml/ 目录里，但内容看起来就是 UniYAML 脚本时也启用
+    try {
+        if (document.getText().includes('recipes:')) {
+            return true;
+        }
+    } catch (error) {
+        // 文档还没准备好
+    }
     return config().get('allYaml') === true;
+}
+
+/** 回车进入一个缩进空行时自动弹补全（不用记快捷键）。 */
+function maybeAutoSuggest(event) {
+    if (!isUniYamlDocument(event.document)) {
+        return;
+    }
+    const change = event.contentChanges[0];
+    if (!change || change.text.indexOf('\n') < 0) {
+        return;
+    }
+    const nextLine = change.range.start.line + 1;
+    if (nextLine >= event.document.lineCount) {
+        return;
+    }
+    if (event.document.lineAt(nextLine).text.trim() !== '') {
+        return;
+    }
+    log('auto suggest after newline at line ' + nextLine);
+    setTimeout(() => {
+        const editor = vscode.window.activeTextEditor;
+        if (editor && editor.document === event.document) {
+            vscode.commands.executeCommand('editor.action.triggerSuggest');
+        }
+    }, 40);
 }
 
 function documentId(document) {
@@ -408,6 +459,17 @@ const codeActionProvider = {
 function activate(context) {
     diagnostics = vscode.languages.createDiagnosticCollection('uniyaml');
     context.subscriptions.push(diagnostics);
+    output = vscode.window.createOutputChannel('UniYAML');
+    context.subscriptions.push(output);
+
+    statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
+    statusItem.text = '$(symbol-method) UniYAML';
+    statusItem.command = 'uniyaml.triggerSuggest';
+    statusItem.tooltip = '点击触发 UniYAML 补全（也可用 Ctrl+Alt+Space）';
+    statusItem.show();
+    context.subscriptions.push(statusItem);
+    context.subscriptions.push(vscode.commands.registerCommand('uniyaml.triggerSuggest',
+        () => vscode.commands.executeCommand('editor.action.triggerSuggest')));
 
     // 只在本工作区确实有 UniYAML 文件时才启动（打开无关 YAML 时不打扰）
     const initial = vscode.workspace.textDocuments.find(isUniYamlDocument);
@@ -467,7 +529,10 @@ function activate(context) {
         }
     }, null, context.subscriptions);
 
-    vscode.workspace.onDidChangeTextDocument((event) => sync(event.document), null, context.subscriptions);
+    vscode.workspace.onDidChangeTextDocument((event) => {
+        sync(event.document);
+        maybeAutoSuggest(event);
+    }, null, context.subscriptions);
     vscode.workspace.onDidSaveTextDocument((document) => sync(document), null, context.subscriptions);
 
     // 激活时已经打开的文档也要同步一次，否则第一次没有诊断

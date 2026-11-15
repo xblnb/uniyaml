@@ -13,6 +13,12 @@
   ],
   "main": "./extension.js",
   "contributes": {
+    "commands": [
+      {
+        "command": "uniyaml.triggerSuggest",
+        "title": "UniYAML: 触发补全"
+      }
+    ],
     "configuration": {
       "title": "UniYAML",
       "properties": {

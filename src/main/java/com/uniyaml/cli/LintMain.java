@@ -267,6 +267,13 @@ public final class LintMain {
         }
 
         if (templatesDir != null) {
+            // 模板说明里的"真实示例"来自本地 recipes.json（若在契约目录旁边）
+            Path baseline = contractsDir != null && contractsDir.getParent() != null
+                    ? contractsDir.getParent().resolve("recipes.json") : null;
+            if (baseline != null && Files.isRegularFile(baseline)
+                    && !com.uniyaml.core.topology.TopologyBaseline.INSTANCE.loaded()) {
+                com.uniyaml.core.topology.TopologyBaseline.INSTANCE.load(baseline);
+            }
             runRecipeTemplates(templatesDir, out);
             return;
         }

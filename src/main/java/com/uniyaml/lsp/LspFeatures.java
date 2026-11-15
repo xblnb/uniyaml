@@ -84,7 +84,7 @@ public final class LspFeatures {
         if (typeIndex >= 0) {
             String type = valueOf(lines.get(typeIndex), "type");
             List<Object> fields = fieldItems(lines, typeIndex, type);
-            Object skeleton = skeletonItem(type, indentOf(lines.get(typeIndex)).length());
+            Object skeleton = skeletonItem(type, indentOf(lines.get(typeIndex)).length(), currentWord(prefix));
             if (skeleton != null) {
                 fields.add(0, skeleton);
             }
@@ -99,9 +99,9 @@ public final class LspFeatures {
             return recipeBodyTemplates(indentOf(lines.get(recipesIndex)).length() + 2);
         }
 
-        // 顶层（空文件或指令处）：给带 recipes: 头的完整模板 + 指令
-        List<Object> items = new ArrayList<>(fullRecipeTemplates());
-        items.addAll(directiveItems());
+        // 顶层（空文件或指令处）：先给指令，再给带 recipes: 头的完整模板
+        List<Object> items = new ArrayList<>(directiveItems());
+        items.addAll(fullRecipeTemplates());
         return items;
     }
 
@@ -160,8 +160,18 @@ public final class LspFeatures {
         for (RecipeTemplate template : TEMPLATES) {
             String body = templateBody(template, 2);
             String text = "recipes:\n" + body;
-            items.add(snippet("recipes · " + template.display(), "插入一整条配方（含 recipes:）", text,
-                    "0" + order++));
+            items.add(documented(filtered(snippet("recipes · " + template.display(),
+                            "插入一整条配方（含 recipes:）", text, "0" + order++),
+                    template.type() + " " + template.display()), templateDocumentation(template)));
+        }
+        for (String type : generatedTypes()) {
+            String body = generatedBody(type, 2);
+            if (body == null) {
+                continue;
+            }
+            items.add(documented(filtered(snippet("recipes · " + type + "（自动模板）",
+                            "按契约生成，选中后改值", "recipes:\n" + body, "1" + order++), type),
+                    com.uniyaml.core.recipe.RecipeTemplateGenerator.documentation(type)));
         }
         return items;
     }
@@ -170,14 +180,57 @@ public final class LspFeatures {
         List<Object> items = new ArrayList<>();
         int order = 0;
         for (RecipeTemplate template : TEMPLATES) {
-            items.add(snippet("recipes · " + template.display(), "插入一整条配方（直接填空）",
-                    templateBody(template, indent), "0" + order++));
+            items.add(documented(filtered(snippet("recipes · " + template.display(),
+                            "插入一整条配方（直接填空）", templateBody(template, indent),
+                    "0" + order++), template.type() + " " + template.display()),
+                    templateDocumentation(template)));
+        }
+        for (String type : generatedTypes()) {
+            String body = generatedBody(type, indent);
+            if (body == null) {
+                continue;
+            }
+            items.add(documented(filtered(snippet("recipes · " + type + "（自动模板）",
+                            "按契约生成，选中后改值", body, "1" + order++), type),
+                    com.uniyaml.core.recipe.RecipeTemplateGenerator.documentation(type)));
         }
         return items;
     }
 
+    /** 没有手写模板的类型：契约/内置 schema 覆盖到的都自动生成一份。 */
+    private static List<String> generatedTypes() {
+        Set<String> types = new LinkedHashSet<>();
+        for (ContractLibrary.Entry entry : ContractLibrary.INSTANCE.all().values()) {
+            types.add(entry.typeId());
+        }
+        for (RecipeType type : RecipeSchemas.all()) {
+            types.add(type.id());
+        }
+        for (RecipeTemplate template : TEMPLATES) {
+            types.remove(template.type());
+        }
+        return new ArrayList<>(types);
+    }
+
+    private static String generatedBody(String type, int indent) {
+        String pad = " ".repeat(Math.max(0, indent));
+        List<String> fields = com.uniyaml.core.recipe.RecipeTemplateGenerator
+                .bodyLines(type, pad + "  ", true, 2);
+        if (fields == null || fields.isEmpty()) {
+            return null;
+        }
+        StringBuilder text = new StringBuilder();
+        text.append(pad).append("uniyaml:${1:new_recipe}:\n");
+        text.append(pad).append("  type: ").append(type).append('\n');
+        for (String line : fields) {
+            text.append(line).append('\n');
+        }
+        text.setLength(text.length() - 1);
+        return text.toString();
+    }
+
     /** 当前配方已经有 type：补一个"把这个类型的字段全部铺出来"的模板。 */
-    private static Object skeletonItem(String type, int indent) {
+    private static Object skeletonItem(String type, int indent, String filter) {
         if (type == null || type.isBlank()) {
             return null;
         }
@@ -190,16 +243,16 @@ public final class LspFeatures {
                     }
                     text.append(" ".repeat(indent)).append(line);
                 }
-                return snippet("补全字段：" + template.display(), "按契约把字段全部铺好，再改值",
-                        text.toString(), "0skeleton");
+                return filtered(snippet("补全字段：" + template.display(), "按契约把字段全部铺好，再改值",
+                        text.toString(), "0skeleton"), filter);
             }
         }
         // 按契约自动生成字段骨架（任意模组类型）
         List<String> generated = com.uniyaml.core.recipe.RecipeTemplateGenerator
                 .bodyLines(type, " ".repeat(indent), true);
         if (generated != null && !generated.isEmpty()) {
-            return snippet("补全字段（" + type + "，按契约生成）",
-                    "按契约把字段全部铺好，再改值", String.join("\n", generated), "0skeleton");
+            return filtered(snippet("补全字段（" + type + "，按契约生成）",
+                    "按契约把字段全部铺好，再改值", String.join("\n", generated), "0skeleton"), filter);
         }
         // 没有契约：退回内置 schema 的必填字段
         List<String> names = new ArrayList<>();
@@ -223,7 +276,7 @@ public final class LspFeatures {
             }
             text.append(" ".repeat(indent)).append(name).append(": ${").append(index++).append(":value}");
         }
-        return snippet("补全必需字段（" + type + "）", "按契约铺出必填字段", text.toString(), "0skeleton");
+        return filtered(snippet("补全必需字段（" + type + "）", "按契约铺出必填字段", text.toString(), "0skeleton"), filter);
     }
 
     private static String templateBody(RecipeTemplate template, int indent) {
@@ -249,6 +302,60 @@ public final class LspFeatures {
         item.put("insertTextFormat", 2);
         item.put("insertText", insertText);
         return item;
+    }
+
+    /** 光标前的最后一个词（用于让模板项在打字后仍然出现在补全列表里）。 */
+    private static String currentWord(String prefix) {
+        String text = prefix == null ? "" : prefix.trim();
+        int space = text.lastIndexOf(' ');
+        return space < 0 ? text : text.substring(space + 1);
+    }
+
+    /** 给补全项补一个 filterText，避免 VS Code 按 label 前缀把模板项过滤掉。 */
+    @SuppressWarnings("unchecked")
+    private static Object filtered(Object item, String filter) {
+        if (item instanceof Map<?, ?> map) {
+            ((Map<String, Object>) map).put("filterText", filter == null ? "" : filter);
+        }
+        return item;
+    }
+
+    /** 给补全项挂 markdown 文档（说明 + 代码预览）。 */
+    @SuppressWarnings("unchecked")
+    private static Object documented(Object item, String markdown) {
+        if (item instanceof Map<?, ?> map) {
+            ((Map<String, Object>) map).put("documentation",
+                    Map.of("kind", "markdown", "value", markdown));
+        }
+        return item;
+    }
+
+    /** 手写模板的文档：说明来自契约/基线，预览由模板字段还原。 */
+    private static String templateDocumentation(RecipeTemplate template) {
+        StringBuilder text = new StringBuilder();
+        text.append("**").append(template.display()).append("**\n\n`")
+                .append(template.type()).append("`\n\n");
+        text.append(com.uniyaml.core.recipe.RecipeTemplateGenerator.summary(template.type()))
+                .append("\n\n```yaml\nrecipes:\n  uniyaml:new_recipe:\n    type: ")
+                .append(template.type()).append('\n');
+        for (String line : template.fields()) {
+            text.append("    ").append(stripPlaceholders(line)).append('\n');
+        }
+        text.append("```");
+        RecipeType builtin = RecipeSchemas.get(template.type());
+        if (builtin.known()) {
+            text.append("\n\n字段说明：\n");
+            for (RecipeField field : builtin.fields()) {
+                text.append("- `").append(field.name()).append("`：")
+                        .append(field.doc().isBlank() ? field.kind().label() : field.doc())
+                        .append('\n');
+            }
+        }
+        return text.toString();
+    }
+
+    private static String stripPlaceholders(String text) {
+        return text.replaceAll("\\$\\{\\d+:([^}]*)}", "$1");
     }
 
     /** 光标所在的 recipes: 块（行号），不在块里返回 -1。 */
@@ -758,7 +865,10 @@ public final class LspFeatures {
     private static List<Object> directiveItems() {
         List<Object> items = new ArrayList<>();
         for (Directive directive : DirectiveRegistry.builtin().all()) {
-            Map<String, Object> item = new LinkedHashMap<>();            item.put("label", directive.id());
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("label", directive.id() + ":");
+            item.put("filterText", directive.id());
+            item.put("insertText", directive.id() + ":");
             item.put("kind", 9);
             item.put("detail", directive.kind().label() + " · "
                     + Phase.of(directive.id()).label());
@@ -775,22 +885,26 @@ public final class LspFeatures {
         Set<String> seen = new LinkedHashSet<>();
         for (RecipeType type : RecipeSchemas.all()) {
             seen.add(type.id());
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("label", type.id());
-            item.put("kind", 12);
-            item.put("detail", "内置类型 · " + type.fields().size() + " 个字段");
-            items.add(item);
+            items.add(typeItem(type.id(), "内置类型 · " + type.fields().size() + " 个字段"));
         }
         ContractLibrary.INSTANCE.all().forEach((id, entry) -> {
             if (seen.add(id)) {
-                Map<String, Object> item = new LinkedHashMap<>();
-                item.put("label", id);
-                item.put("kind", 12);
-                item.put("detail", "契约类型 · " + entry.fields().size() + " 个字段");
-                items.add(item);
+                items.add(typeItem(id, "契约类型 · " + entry.fields().size() + " 个字段"));
             }
         });
         return items;
+    }
+
+    private static Object typeItem(String id, String detail) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("label", id);
+        item.put("kind", 12);
+        item.put("detail", detail);
+        item.put("sortText", "0" + id);
+        item.put("filterText", id);
+        item.put("documentation", Map.of("kind", "markdown", "value",
+                com.uniyaml.core.recipe.RecipeTemplateGenerator.documentation(id)));
+        return item;
     }
 
     private static List<Object> templateItems(Doc doc, Path workspaceRoot) {

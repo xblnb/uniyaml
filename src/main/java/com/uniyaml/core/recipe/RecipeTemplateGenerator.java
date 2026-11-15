@@ -21,16 +21,20 @@ public final class RecipeTemplateGenerator {
 
     /** 配方体（不含 recipes: 和 id），每行带 indent。 */
     public static List<String> bodyLines(String type, String indent, boolean snippet) {
+        return bodyLines(type, indent, snippet, 1);
+    }
+
+    public static List<String> bodyLines(String type, String indent, boolean snippet, int start) {
         RecipeType builtin = RecipeSchemas.get(type);
         if (builtin.known()) {
-            return builtinLines(builtin, indent, snippet);
+            return builtinLines(builtin, indent, snippet, start);
         }
         ContractLibrary.Entry entry = ContractLibrary.INSTANCE.get(type).orElse(null);
         if (entry == null || entry.fields().isEmpty()) {
             return null;
         }
         List<String> lines = new ArrayList<>();
-        int[] counter = {1};
+        int[] counter = {start};
         List<ContractLibrary.Field> fields = new ArrayList<>(entry.fields());
         fields.sort((a, b) -> Boolean.compare(b.required(), a.required()));
 
@@ -46,9 +50,9 @@ public final class RecipeTemplateGenerator {
     }
 
     /** 内置类型按 schema 的领域类型生成，保证一生成就能通过校验。 */
-    private static List<String> builtinLines(RecipeType type, String indent, boolean snippet) {
+    private static List<String> builtinLines(RecipeType type, String indent, boolean snippet, int start) {
         List<String> lines = new ArrayList<>();
-        int[] counter = {1};
+        int[] counter = {start};
         for (RecipeField field : type.fields()) {
             switch (field.kind()) {
                 case PATTERN -> {
@@ -93,11 +97,77 @@ public final class RecipeTemplateGenerator {
         List<String> body = bodyLines(type, "    ", snippet);
         StringBuilder text = new StringBuilder();
         text.append("# 自动生成：").append(type).append("\n");
-        text.append("# 契约字段: ").append(String.join(", ", fieldNames(type))).append("\n");
+        text.append("# ").append(summary(type).replace("\n\n", "\n# ")).append("\n");
         text.append("recipes:\n  ").append(id).append(":\n    type: ").append(type).append('\n');
         if (body != null) {
             for (String line : body) {
                 text.append(line).append('\n');
+            }
+        }
+        return text.toString();
+    }
+
+    /**
+     * 这个类型是干什么的：字段/必填来自契约或内置 schema，示例来自本地 recipes.json。
+     * 不包含任何按类型手写的说明。
+     */
+    public static String summary(String type) {
+        RecipeType builtin = RecipeSchemas.get(type);
+        List<String> fields;
+        List<String> required;
+        StringBuilder text = new StringBuilder();
+        if (builtin.known()) {
+            fields = builtin.fields().stream().map(RecipeField::name).toList();
+            required = builtin.fields().stream().filter(RecipeField::required)
+                    .map(RecipeField::name).toList();
+            text.append("内置类型 · ").append(fields.size()).append(" 个字段");
+        } else {
+            ContractLibrary.Entry entry = ContractLibrary.INSTANCE.get(type).orElse(null);
+            if (entry == null) {
+                return "（还没有字段信息：启动一次服务端生成契约后可用）";
+            }
+            fields = entry.fields().stream().map(ContractLibrary.Field::name).toList();
+            required = entry.fields().stream().filter(ContractLibrary.Field::required)
+                    .map(ContractLibrary.Field::name).toList();
+            text.append("契约类型 · ").append(fields.size()).append(" 个字段");
+        }
+        if (!required.isEmpty()) {
+            text.append("；必填：").append(String.join(", ", required));
+        }
+        RecipeGraph.Entry sample = null;
+        for (RecipeGraph.Entry candidate
+                : com.uniyaml.core.topology.TopologyBaseline.INSTANCE.entries()) {
+            if (type.equals(candidate.type())) {
+                sample = candidate;
+                break;
+            }
+        }
+        if (sample != null) {
+            text.append("\n\n本地真实示例：`").append(sample.id()).append('`');
+            if (!sample.outputs().isEmpty()) {
+                text.append(" → 产出 ").append(String.join(", ",
+                        sample.outputs().stream().limit(3).toList()));
+            }
+        } else {
+            text.append("\n\n还没有真实示例（装好该模组、启动一次服务端后会出现）。");
+        }
+        return text.toString();
+    }
+
+    /** 补全项/模板文件的文档：说明 + 字段 + 可复制的 YAML 预览。 */
+    public static String documentation(String type) {
+        StringBuilder text = new StringBuilder();
+        text.append("**").append(type).append("**\n\n").append(summary(type)).append("\n\n");
+        String yaml = recipeYaml(type, "uniyaml:new_recipe", false)
+                .replaceFirst("^(?:#[^\\n]*\\n)+", "");
+        text.append("```yaml\n").append(yaml).append("```");
+        RecipeType builtin = RecipeSchemas.get(type);
+        if (builtin.known()) {
+            text.append("\n\n字段说明：\n");
+            for (RecipeField field : builtin.fields()) {
+                text.append("- `").append(field.name()).append("`：")
+                        .append(field.doc().isBlank() ? field.kind().label() : field.doc())
+                        .append('\n');
             }
         }
         return text.toString();
