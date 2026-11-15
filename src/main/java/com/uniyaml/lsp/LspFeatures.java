@@ -1049,15 +1049,45 @@ public final class LspFeatures {
         return false;
     }
 
-    /** 在配方体里空行处给"同级新建配方"：把光标退到配方 id 的缩进。 */
+    /** 在配方体里空行处给"同级新建配方"：退到配方 id 缩进，并带上 type 行。 */
     private static Object newRecipeItem(List<String> lines, int typeIndex) {
         int indent = indentOf(typeIndex < lines.size() ? lines.get(typeIndex) : "").length();
         if (indent < 2) {
             return null;
         }
         String idIndent = " ".repeat(indent - 2);
-        return filtered(snippet("新建配方", "recipes · 同级",
-                "\n" + idIndent + "uniyaml:${1:new_recipe}:", "0new"), "");
+        String fieldIndent = " ".repeat(indent);
+        String id = nextRecipeId(lines);
+        String idText = id.contains(":") ? id.substring(id.indexOf(':') + 1) : id;
+        String type = valueOf(lines.get(typeIndex), "type");
+        if (type.isBlank()) {
+            type = "minecraft:crafting_shapeless";
+        }
+        String text = "\n" + idIndent + "uniyaml:${1:" + idText + "}:\n"
+                + fieldIndent + "type: ${2:" + type + "}";
+        return filtered(snippet("新建配方", "recipes · 同级", text, "0new"), "");
+    }
+
+    /** 已有同名 id 时给 _2/_3…，避免新配方一插就重复。 */
+    private static String nextRecipeId(List<String> lines) {
+        java.util.Set<String> used = new java.util.HashSet<>();
+        for (String text : lines) {
+            String trim = text.trim();
+            if (trim.matches("^[a-z0-9_.-]+:[a-z0-9_./-]+:\\s*$")) {
+                used.add(trim.substring(0, trim.length() - 1));
+            }
+        }
+        String base = "uniyaml:new_recipe";
+        if (!used.contains(base)) {
+            return base;
+        }
+        for (int i = 2; i < 1000; i++) {
+            String candidate = base + "_" + i;
+            if (!used.contains(candidate)) {
+                return candidate;
+            }
+        }
+        return base + "_" + System.currentTimeMillis();
     }
 
     /** 顶层的指令：已经写过的指令不再重复建议（避免 recipes: 反复出现）。 */
