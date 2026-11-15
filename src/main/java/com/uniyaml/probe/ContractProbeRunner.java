@@ -199,6 +199,12 @@ public final class ContractProbeRunner {
         if (!contract.notes().isEmpty()) {
             entry.put("x-notes", contract.notes());
         }
+        if (!contract.example().isEmpty()) {
+            entry.put("x-example", contract.example());
+            entry.put("x-verified", true);
+        } else {
+            entry.put("x-verified", false);
+        }
 
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("schema", "uniyaml/contracts@1");

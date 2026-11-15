@@ -33,18 +33,15 @@ public final class RecipeTemplateGenerator {
         if (entry == null || entry.fields().isEmpty()) {
             return null;
         }
+        // 只给"游戏 codec 实际接受过的示例"生成模板；没验证过的类型不提供模板
+        if (entry.example().isEmpty()) {
+            return null;
+        }
+        Map<String, Object> example = new LinkedHashMap<>(entry.example());
+        example.remove("type");
         List<String> lines = new ArrayList<>();
-        int[] counter = {start};
-        List<ContractLibrary.Field> fields = new ArrayList<>(entry.fields());
-        fields.sort((a, b) -> Boolean.compare(b.required(), a.required()));
-
-        int emitted = 0;
-        for (ContractLibrary.Field field : fields) {
-            if (!field.required() && emitted >= 6) {
-                continue;
-            }
-            emitField(lines, indent, field.name(), field.shape(), field.elementKeys(), snippet, counter);
-            emitted++;
+        for (String line : com.uniyaml.core.JsonToYaml.recipeBody(example)) {
+            lines.add(indent + line);
         }
         return lines;
     }

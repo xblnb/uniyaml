@@ -13,9 +13,6 @@ authors="${mod_authors}" #optional
 description='''${mod_description}'''
 
 # Mixin：声明后由 FML 自动加载，配置文件名与 src/main/resources 下的 json 对应
-[[mixins]]
-config="${mod_id}.mixins.json"
-
 [[dependencies.${mod_id}]] #optional
     modId="neoforge" #mandatory
     type="required" #mandatory

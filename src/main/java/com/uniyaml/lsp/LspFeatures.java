@@ -196,6 +196,9 @@ public final class LspFeatures {
         List<Object> items = new ArrayList<>();
         int order = 0;
         for (RecipeTemplate template : TEMPLATES) {
+            if (!templateUsable(template.type())) {
+                continue;
+            }
             String body = templateBody(template, 2);
             String text = "recipes:\n" + body;
             items.add(replaceLine(documented(filtered(snippet(template.type(),
@@ -208,7 +211,7 @@ public final class LspFeatures {
                 continue;
             }
             items.add(replaceLine(documented(filtered(snippet(type,
-                            "配方模板 · 契约", "recipes:\n" + body, "1" + order++), type),
+                            "配方模板 · 已验证示例", "recipes:\n" + body, "1" + order++), type),
                     generatedDocumentation(type))));
         }
         return items;
@@ -218,6 +221,9 @@ public final class LspFeatures {
         List<Object> items = new ArrayList<>();
         int order = 0;
         for (RecipeTemplate template : TEMPLATES) {
+            if (!templateUsable(template.type())) {
+                continue;
+            }
             items.add(replaceLine(documented(filtered(snippet(template.type(),
                             "配方模板 · " + template.display(), templateBodyWithId(template, indent, fullId),
                     "0" + order++), template.type() + " " + template.display()),
@@ -229,17 +235,29 @@ public final class LspFeatures {
                 continue;
             }
             items.add(replaceLine(documented(filtered(snippet(type,
-                            "配方模板 · 契约", body, "1" + order++), type),
+                            "配方模板 · 已验证示例", body, "1" + order++), type),
                     generatedDocumentation(type))));
         }
         return items;
     }
 
     /** 没有手写模板的类型：契约/内置 schema 覆盖到的都自动生成一份。 */
+    /** 内置类型直接用；模组类型必须是 codec 验证过的示例。 */
+    private static boolean templateUsable(String type) {
+        if (RecipeSchemas.get(type).known()) {
+            return true;
+        }
+        return ContractLibrary.INSTANCE.get(type)
+                .map(ContractLibrary.Entry::verified)
+                .orElse(false);
+    }
+
     private static List<String> generatedTypes() {
         Set<String> types = new LinkedHashSet<>();
         for (ContractLibrary.Entry entry : ContractLibrary.INSTANCE.all().values()) {
-            types.add(entry.typeId());
+            if (entry.verified()) {
+                types.add(entry.typeId());
+            }
         }
         for (RecipeType type : RecipeSchemas.all()) {
             types.add(type.id());
@@ -277,7 +295,7 @@ public final class LspFeatures {
             return null;
         }
         for (RecipeTemplate template : TEMPLATES) {
-            if (template.type().equals(type)) {
+            if (template.type().equals(type) && templateUsable(type)) {
                 StringBuilder text = new StringBuilder();
                 for (String line : template.fields()) {
                     if (text.length() > 0) {
@@ -1570,7 +1588,7 @@ public final class LspFeatures {
             if (body == null) {
                 continue;
             }
-            items.add(replaceLine(documented(filtered(snippet(type, "配方模板 · 契约",
+            items.add(replaceLine(documented(filtered(snippet(type, "配方模板 · 已验证示例",
                             body, "1" + order++), type), generatedDocumentation(type))));
         }
         return items;

@@ -29,7 +29,8 @@ public final class ContractLibrary {
         }
     }
 
-    public record Entry(String typeId, List<Field> fields) {
+    public record Entry(String typeId, List<Field> fields, Map<String, Object> example,
+                        boolean verified) {
 
         public Optional<Field> field(String name) {
             return fields.stream().filter(field -> field.name().equals(name)).findFirst();
@@ -128,7 +129,13 @@ public final class ContractLibrary {
             JsonShape shape = parseShape(field.get("shape"));
             parsed.add(new Field(name, shape, required, readStrings(field.get("x-element-keys"))));
         }
-        return Optional.of(new Entry(id, List.copyOf(parsed)));
+        Map<String, Object> example = new LinkedHashMap<>();
+        if (contract.get("x-example") instanceof Map<?, ?> map) {
+            map.forEach((key, value) -> example.put(String.valueOf(key), value));
+        }
+        boolean verified = Boolean.TRUE.equals(contract.get("x-verified"))
+                || !example.isEmpty();
+        return Optional.of(new Entry(id, List.copyOf(parsed), Map.copyOf(example), verified));
     }
 
     private static List<String> readStrings(Object value) {

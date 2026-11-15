@@ -85,6 +85,7 @@ public final class RecipeProbe {
         if (!complete) {
             return ProbedContract.of(typeId, fields, notes);
         }
+        Map<String, Object> requiredDoc = new LinkedHashMap<>(doc);
 
         // 可选字段：候选名逐个试
         for (String name : candidateNames) {
@@ -98,7 +99,11 @@ public final class RecipeProbe {
             });
         }
 
-        return ProbedContract.of(typeId, fields, notes);
+        Map<String, Object> example = requiredDoc;
+        if (oracle.probe(typeId, doc).accepted()) {
+            example = new LinkedHashMap<>(doc);
+        }
+        return ProbedContract.of(typeId, fields, notes, example);
     }
 
     /** 试探某个字段的合法取值：被接受，或错误不再是"类型不对"，就算找到了。 */
