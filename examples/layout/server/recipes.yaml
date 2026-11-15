@@ -1,0 +1,13 @@
+# 数据期：配方/标签/补丁，跟随资源重载，不需要重启。
+recipes:
+  uniyaml:layout_ruby_block:
+    type: minecraft:crafting_shaped
+    pattern: ["XX", "XX"]
+    key:
+      X: {item: uniyaml:layout_ruby}
+    result: {id: minecraft:diamond_block}
+
+tags:
+  item:
+    c:gems:
+      add: [uniyaml:layout_ruby]

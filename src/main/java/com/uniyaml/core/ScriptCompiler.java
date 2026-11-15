@@ -90,7 +90,21 @@ public final class ScriptCompiler {
             }
         }
 
+        // Phase mixing: startup-only directives and reloadable ones in one file means
+        // the user will edit items and expect a reload to apply them.
+        boolean hasStartup = instructions.stream()
+                .anyMatch(instruction -> Phase.of(instruction.directive()) == Phase.STARTUP);
+        boolean hasReloadable = instructions.stream()
+                .anyMatch(instruction -> Phase.of(instruction.directive()) != Phase.STARTUP);
+        if (hasStartup && hasReloadable) {
+            diagnostics.add(Diagnostic.warning("UY063", root.span(),
+                            "同一个文件里混了启动期指令（items/blocks）和可重载指令")
+                    .withHint("把 items/blocks 放到 scripts/startup/，其余放到 scripts/server/；"
+                            + "启动期指令改完需要重启游戏才会生效"));
+        }
+
         return new CompiledScript(source, List.copyOf(instructions), List.copyOf(diagnostics));
+
     }
 
     // ---------------------------------------------------------------- 指令层

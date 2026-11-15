@@ -34,6 +34,7 @@
 | 复合方块（7 种） | ✅ **真机注册 7 个；变体表取自官方 blockstate，自检 12/12** |
 | KubeJS 共存 API（只读查询） | ✅ **自检 5/5，示例 `examples/kubejs/coexist.js`** |
 | 物品组件（attributes/抗火/不可破坏/光效） | ✅ **真机注册：属性 2 条 + 抗火；自检 3/3** |
+| 阶段划分（startup/server + UY063） | ✅ **自检 4/4，示例 `examples/layout/`** |
 | DSL 边界（三条线 + 复杂度预算） | ✅ 已文档化 |
 | 拓扑工作流（删配方影响 / 循环例外） | ✅ **自检 6/6；UY042 挂到删除行** |
 | Fabric 客户端资源 | ✅ **真机：预生成命中缓存，无模型缺失告警** |
@@ -828,6 +829,18 @@ Uni.contractFields('create:crushing')    // 契约字段
 ```powershell
 .\tools\lsp-demo-check.ps1
 ```
+
+### 目录怎么放（和 KubeJS 的三个文件夹对齐）
+
+只有一个脚本根目录 `config/uniyaml/scripts/`，内部推荐分 `startup/` 与 `server/`：
+
+| KubeJS | UniYAML | 阶段 |
+| --- | --- | --- |
+| `startup_scripts/` | `scripts/startup/`（`items` / `blocks`） | 启动期，改完要重启 |
+| `server_scripts/` | `scripts/server/`（配方、标签、补丁、断言） | 数据期，热重载 |
+| `client_scripts/` | 不设 | 模型/语言自动生成；客户端行为不做 |
+
+**阶段由指令决定，不由目录决定**：放错目录不会静默失效；但把启动期和可重载指令混在一个文件里会报 `UY063`（因为改完 items 再 `/reload` 是无效的）。详见 [docs/folders.md](docs/folders.md)，示例见 `examples/layout/`。
 
 ### DSL 边界：三条不可越过的线
 

@@ -1,0 +1,7 @@
+# 启动期：注册物品/方块，改完需要重启游戏。
+items:
+  uniyaml:layout_ruby:
+    texture: minecraft:item/diamond
+    lang:
+      zh_cn: 布局示例红宝石
+      en_us: Layout Ruby

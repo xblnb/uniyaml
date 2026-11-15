@@ -61,6 +61,7 @@ public final class LintMain {
         boolean blocksCheck = false;
         boolean apiCheck = false;
         boolean itemsCheck = false;
+        boolean phaseCheck = false;
         boolean probeCheck = false;
         boolean contractsCheck = false;
         boolean conformanceCheck = false;
@@ -92,6 +93,7 @@ public final class LintMain {
                 case "--blocks-check" -> blocksCheck = true;
                 case "--api-check" -> apiCheck = true;
                 case "--items-check" -> itemsCheck = true;
+                case "--phase-check" -> phaseCheck = true;
                 case "--recipes" -> {
                     if (i + 1 >= args.length) {
                         System.err.println("--recipes 需要一个 recipes.json");
@@ -209,6 +211,11 @@ public final class LintMain {
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.typeCount(),
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.fileCount(),
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.skippedFiles());
+        }
+
+        if (phaseCheck) {
+            runPhaseCheck(out);
+            return;
         }
 
         if (itemsCheck) {
@@ -1017,6 +1024,50 @@ public final class LintMain {
             System.exit(1);
         }
     }
+    /** 目录/阶段自检：启动期与数据期指令混在一个文件里要告警。 */
+    private static void runPhaseCheck(PrintStream out) {
+        int failures = 0;
+        out.println("\n== 阶段划分自检 ==");
+
+        String mixed = "items:\n  uniyaml:phase_gem:\n    texture: minecraft:item/diamond\n"
+                + "recipes:\n  uniyaml:phase_gem_block:\n    type: minecraft:crafting_shaped\n"
+                + "    pattern: [\"XX\", \"XX\"]\n"
+                + "    key: {X: {item: uniyaml:phase_gem}}\n"
+                + "    result: {id: minecraft:diamond_block}\n";
+        var mixedCompiled = new com.uniyaml.core.ScriptCompiler(
+                com.uniyaml.core.DirectiveRegistry.builtin())
+                .compile(new com.uniyaml.core.SourceFile(java.nio.file.Path.of("mixed.yaml"), mixed));
+        failures += check(mixedCompiled.diagnostics().stream()
+                        .anyMatch(d -> d.code().equals("UY063")),
+                "启动期与数据期混用告警", out);
+
+        String startupOnly = "items:\n  uniyaml:phase_only:\n    texture: minecraft:item/diamond\n";
+        var startupCompiled = new com.uniyaml.core.ScriptCompiler(
+                com.uniyaml.core.DirectiveRegistry.builtin())
+                .compile(new com.uniyaml.core.SourceFile(java.nio.file.Path.of("startup.yaml"),
+                        startupOnly));
+        failures += check(startupCompiled.diagnostics().stream()
+                        .noneMatch(d -> d.code().equals("UY063")),
+                "纯启动期文件不告警", out);
+
+        String dataOnly = "tags:\n  item:\n    c:gems:\n      add: [minecraft:diamond]\n";
+        var dataCompiled = new com.uniyaml.core.ScriptCompiler(
+                com.uniyaml.core.DirectiveRegistry.builtin())
+                .compile(new com.uniyaml.core.SourceFile(java.nio.file.Path.of("data.yaml"), dataOnly));
+        failures += check(dataCompiled.diagnostics().stream()
+                        .noneMatch(d -> d.code().equals("UY063")),
+                "纯数据期文件不告警", out);
+
+        failures += check(com.uniyaml.core.Phase.of("items") == com.uniyaml.core.Phase.STARTUP
+                && com.uniyaml.core.Phase.of("recipes") == com.uniyaml.core.Phase.DATA
+                && com.uniyaml.core.Phase.of("on") == com.uniyaml.core.Phase.RUNTIME,
+                "指令到阶段的映射", out);
+
+        if (failures > 0) {
+            System.exit(1);
+        }
+    }
+
     /** 物品组件自检：属性修饰解析与默认值、非法 operation/slot 的拒绝。 */
     private static void runItemsCheck(PrintStream out) {
         int failures = 0;
