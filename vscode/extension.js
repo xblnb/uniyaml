@@ -1,6 +1,7 @@
 // UniYAML VS Code 扩展：零依赖，直接和 Java 语言服务器做 JSON-RPC。
 const vscode = require('vscode');
 const cp = require('child_process');
+const path = require('path');
 
 let server = null;
 let diagnostics = null;
@@ -12,13 +13,19 @@ function config() {
     return vscode.workspace.getConfiguration('uniyaml');
 }
 
-function rootPath() {
-    const configured = config().get('root');
-    if (configured) {
-        return configured;
-    }
+function workspaceRoot() {
     const folder = vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders[0];
     return folder ? folder.uri.fsPath : '';
+}
+
+/** 允许设置里写 ${workspaceFolder}，避免提交机器相关的绝对路径。 */
+function resolveSetting(value) {
+    if (!value) {
+        return value;
+    }
+    return String(value).replace(/\$\{workspaceFolder\}/g, workspaceRoot())
+        .split(path.delimiter)
+        .join(path.delimiter);
 }
 
 function send(message) {
@@ -39,19 +46,30 @@ function request(method, params) {
 }
 
 function start(context) {
-    const classpath = config().get('lspClasspath');
+    const classpath = resolveSetting(config().get('lspClasspath'));
     if (!classpath) {
         vscode.window.showWarningMessage('UniYAML: 请先设置 uniyaml.lspClasspath（见 README 的 VS Code 一节）');
         return;
     }
     const java = config().get('javaPath') || 'java';
-    const root = rootPath();
+    const root = resolveSetting(config().get('root')) || workspaceRoot();
     const args = ['-Dfile.encoding=UTF-8', '-cp', classpath, 'com.uniyaml.lsp.LspMain'];
     if (root) {
         args.push('--root', root);
     }
+    const recipes = resolveSetting(config().get('recipesPath'));
+    if (recipes) {
+        args.push('--recipes', recipes);
+    }
+    const contracts = resolveSetting(config().get('contractsPath'));
+    if (contracts) {
+        args.push('--contracts', contracts);
+    }
 
     server = cp.spawn(java, args, { stdio: ['pipe', 'pipe', 'pipe'] });
+    server.on('error', (error) => {
+        vscode.window.showErrorMessage(`UniYAML: 无法启动 Java 语言服务器（${java}）：${error.message}`);
+    });
     server.stderr.on('data', (chunk) => console.error('[uniyaml-lsp]', chunk.toString()));
     server.stdout.on('data', (chunk) => onData(chunk));
     server.on('exit', (code) => {
@@ -128,11 +146,36 @@ function toLspRange(range) {
 }
 
 function isUniYamlDocument(document) {
-    if (document.languageId !== 'yaml' && !document.fileName.endsWith('.uyaml')) {
+    const normalized = document.fileName.replace(/\\/g, '/').toLowerCase();
+    if (document.fileName.toLowerCase().endsWith('.uyaml')) {
+        return true;
+    }
+    if (normalized.includes('/uniyaml/')) {
+        return true;
+    }
+    if (!normalized.endsWith('.yaml') && !normalized.endsWith('.yml')) {
         return false;
     }
-    const normalized = document.fileName.replace(/\\/g, '/');
-    return normalized.includes('/uniyaml/') || normalized.endsWith('.uyaml');
+    return config().get('allYaml') === true;
+}
+
+function documentId(document) {
+    return document.uri.toString();
+}
+
+function openDocument(document) {
+    send({
+        jsonrpc: '2.0',
+        method: 'textDocument/didOpen',
+        params: {
+            textDocument: {
+                uri: documentId(document),
+                languageId: 'yaml',
+                version: document.version,
+                text: document.getText()
+            }
+        }
+    });
 }
 
 /** 把 UY042/UY043 变成"一键接受影响"的快速修复。 */
@@ -142,7 +185,7 @@ const codeActionProvider = {
             return [];
         }
         const result = await request('textDocument/codeAction', {
-            textDocument: { uri: document.uri.toString() },
+            textDocument: { uri: documentId(document) },
             range: toLspRange(range),
             context: {
                 diagnostics: context.diagnostics.map((diagnostic) => ({
@@ -188,7 +231,7 @@ function activate(context) {
             jsonrpc: '2.0',
             method: 'textDocument/didChange',
             params: {
-                textDocument: { uri: document.uri.toString() },
+                textDocument: { uri: documentId(document) },
                 contentChanges: [{ text: document.getText() }]
             }
         });
@@ -196,23 +239,19 @@ function activate(context) {
 
     vscode.workspace.onDidOpenTextDocument((document) => {
         if (server && isUniYamlDocument(document)) {
-            send({
-                jsonrpc: '2.0',
-                method: 'textDocument/didOpen',
-                params: {
-                    textDocument: {
-                        uri: document.uri.toString(),
-                        languageId: 'yaml',
-                        version: document.version,
-                        text: document.getText()
-                    }
-                }
-            });
+            openDocument(document);
         }
     }, null, context.subscriptions);
 
     vscode.workspace.onDidChangeTextDocument((event) => sync(event.document), null, context.subscriptions);
     vscode.workspace.onDidSaveTextDocument((document) => sync(document), null, context.subscriptions);
+
+    // 激活时已经打开的文档也要同步一次，否则第一次没有诊断
+    vscode.workspace.textDocuments.forEach((document) => {
+        if (isUniYamlDocument(document)) {
+            openDocument(document);
+        }
+    });
 }
 
 function deactivate() {

@@ -71,7 +71,7 @@ public final class LspMain {
             TopologyBaseline.INSTANCE.load(recipesFile);
         }
 
-        BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+        java.io.InputStream in = System.in;
         OutputStream out = System.out;
         while (true) {
             String body = readMessage(in);
@@ -87,31 +87,35 @@ public final class LspMain {
         }
     }
 
-    private static String readMessage(BufferedReader in) throws IOException {
+    private static String readMessage(java.io.InputStream in) throws IOException {
         int length = -1;
-        String header;
-        while ((header = in.readLine()) != null) {
-            if (header.isEmpty()) {
-                break;
+        StringBuilder header = new StringBuilder();
+        while (true) {
+            int b = in.read();
+            if (b < 0) {
+                return null;
             }
-            String lower = header.toLowerCase();
-            if (lower.startsWith("content-length:")) {
-                length = Integer.parseInt(header.substring(header.indexOf(':') + 1).trim());
+            if (b == '\n') {
+                String line = header.toString().replace("\r", "");
+                header.setLength(0);
+                if (line.isEmpty()) {
+                    break;
+                }
+                if (line.toLowerCase().startsWith("content-length:")) {
+                    length = Integer.parseInt(line.substring(line.indexOf(':') + 1).trim());
+                }
+            } else {
+                header.append((char) b);
             }
         }
         if (length < 0) {
             return null;
         }
-        char[] buffer = new char[length];
-        int read = 0;
-        while (read < length) {
-            int n = in.read(buffer, read, length - read);
-            if (n < 0) {
-                return null;
-            }
-            read += n;
+        byte[] buffer = in.readNBytes(length);
+        if (buffer.length < length) {
+            return null;
         }
-        return new String(buffer);
+        return new String(buffer, StandardCharsets.UTF_8);
     }
 
     private static void handle(String body, OutputStream out) throws IOException {
@@ -161,9 +165,23 @@ public final class LspMain {
         }
 
         DOCUMENTS.put(document.uri, document.text);
+        // 单文档内也可能定义 _templates，先收集再编译，否则 template: 会被当成未知字段
+        var templateStore = new com.uniyaml.core.template.TemplateStore();
+        var templateDiagnostics = new ArrayList<Diagnostic>();
+        try {
+            var parsed = com.uniyaml.core.YamlReader.read(
+                    new SourceFile(document.path, document.text));
+            if (parsed.root() != null) {
+                templateStore.collect(parsed.root(), templateDiagnostics);
+            }
+        } catch (Exception ignored) {
+            // 解析失败交给编译器报
+        }
         var compiled = new ScriptCompiler(REGISTRY)
+                .withTemplates(templateStore)
                 .compile(new SourceFile(document.path, document.text));
         List<Diagnostic> diagnostics = new ArrayList<>(compiled.diagnostics());
+        diagnostics.addAll(templateDiagnostics);
 
         List<Instruction> instructions = compiled.instructions();
         if (TopologyBaseline.INSTANCE.loaded()) {

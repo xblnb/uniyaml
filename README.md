@@ -811,6 +811,24 @@ Uni.contractFields('create:crushing')    // 契约字段
 
 全部只读查询，不注册、不改数据。KubeJS 的运行时配方对我们不可见，我们的数据包配方对 KubeJS 可见（可被它删改）。详见 [docs/kubejs-coexistence.md](docs/kubejs-coexistence.md)。
 
+### 在 VS Code 里试（一条命令）
+
+```powershell
+.\tools\vscode.ps1
+```
+
+它会编译语言服务器、把扩展装进本机 VS Code，并打开 `demo\uniyaml\playground.yaml`。你会看到：
+
+- `typo_field` 红波浪线（UY002，附带可用字段）；
+- `no_such_template` 红波浪线（UY044，提示可用模板）；
+- `recipe_remove` 那行的黄波浪线（UY042，说明删掉后谁失去来源），光标放上去有 **快速修复**：一键写 `allow_orphans: true`。
+
+不开 GUI 也能验证诊断：
+
+```powershell
+.\tools\lsp-demo-check.ps1
+```
+
 ### DSL 边界：三条不可越过的线
 
 YAML 的价值是"它是数据"。为了不滑向"用 YAML 写 JS"，明确三条硬线（详见 [docs/dsl-boundaries.md](docs/dsl-boundaries.md)）：

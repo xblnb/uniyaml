@@ -1,0 +1,7 @@
+{
+  "uniyaml.lspClasspath": "${workspaceFolder}/x-lint/lsp-classes;${workspaceFolder}/.tools/snakeyaml-2.2.jar",
+  "uniyaml.root": "${workspaceFolder}",
+  "uniyaml.recipesPath": "${workspaceFolder}/runs/server/config/uniyaml/recipes.json",
+  "uniyaml.contractsPath": "${workspaceFolder}/runs/server/config/uniyaml/contracts",
+  "uniyaml.allYaml": false
+}
