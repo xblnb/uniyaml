@@ -32,6 +32,14 @@ $hoverDirective = '{"jsonrpc":"2.0","id":5,"method":"textDocument/hover","params
 $hoverType = '{"jsonrpc":"2.0","id":6,"method":"textDocument/hover","params":{"textDocument":{"uri":"' + $uri + '"},"position":{"line":2,"character":20}}}'
 $definition = '{"jsonrpc":"2.0","id":7,"method":"textDocument/definition","params":{"textDocument":{"uri":"' + $uri + '"},"position":{"line":13,"character":24}}}'
 
+# Cross-file template: templates.yaml defines cross_tpl, use.yaml references it.
+$tplUri = 'file:///E:/Uniyaml/x-lint/lsp-fixtures/templates.yaml'
+$useUri = 'file:///E:/Uniyaml/x-lint/lsp-fixtures/use.yaml'
+$tplText = '_templates:\n  cross_tpl:\n    type: minecraft:smelting\n'
+$useText = 'recipes:\n  uniyaml:cross:\n    template: cross_tpl\n    ingredient: {item: minecraft:iron_ore}\n    result: {id: minecraft:iron_ingot}\n'
+$openTpl = '{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"' + $tplUri + '","languageId":"yaml","version":1,"text":"' + $tplText + '"}}}'
+$openUse = '{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"' + $useUri + '","languageId":"yaml","version":1,"text":"' + $useText + '"}}}'
+$crossDefinition = '{"jsonrpc":"2.0","id":8,"method":"textDocument/definition","params":{"textDocument":{"uri":"' + $useUri + '"},"position":{"line":2,"character":20}}}'
 $messages = @()
 $messages += Frame '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
 $messages += Frame $didOpen
@@ -40,6 +48,9 @@ $messages += Frame $templateCompletion
 $messages += Frame $hoverDirective
 $messages += Frame $hoverType
 $messages += Frame $definition
+$messages += Frame $openTpl
+$messages += Frame $openUse
+$messages += Frame $crossDefinition
 $messages += Frame '{"jsonrpc":"2.0","id":2,"method":"shutdown"}'
 $messages += Frame '{"jsonrpc":"2.0","method":"exit"}'
 
@@ -63,6 +74,7 @@ $checks = [ordered]@{
     'hover: directive doc' = $output.Contains('**recipes**')
     'hover: recipe type' = $output.Contains('smelting')
     'definition: template location' = $output.Contains('"line":1') -and $output.Contains($uri)
+    'definition: cross-file template' = $output.Contains('lsp-fixtures/templates.yaml')
 }
 $failed = $false
 foreach ($key in $checks.Keys) {

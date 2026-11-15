@@ -847,6 +847,8 @@ Uni.contractFields('create:crushing')    // 契约字段
 
 **阶段由指令决定，不由目录决定**：放错目录不会静默失效；但把启动期和可重载指令混在一个文件里会报 `UY063`（因为改完 items 再 `/reload` 是无效的）。详见 [docs/folders.md](docs/folders.md)，示例见 `examples/layout/`。
 
+每次重载还会写 `config/uniyaml/phases.json`（文件 → startup/data/runtime/mixed，附计数），离线可用 `.\tools\lint.ps1 --phases <目录>` 查看。
+
 ### DSL 边界：三条不可越过的线
 
 YAML 的价值是"它是数据"。为了不滑向"用 YAML 写 JS"，明确三条硬线（详见 [docs/dsl-boundaries.md](docs/dsl-boundaries.md)）：
