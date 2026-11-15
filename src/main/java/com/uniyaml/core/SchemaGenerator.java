@@ -162,6 +162,18 @@ public final class SchemaGenerator {
             case ANY -> {
                 // 空 schema：任意值
             }
+            case LOOT -> {
+                schema.put("type", "object");
+                schema.put("description", "键是战利品表 id；不带 `/` 视为方块掉落，带 `/` 视为完整表路径");
+                schema.put("additionalProperties", Map.of("type", "object"));
+                schema.put("propertyNames", Map.of("pattern", "^[a-z0-9_.-]+:[a-z0-9_./-]+$"));
+            }
+            case WORLDGEN -> {
+                schema.put("type", "object");
+                schema.put("description", "键是世界生成特征 id；生成 configured_feature、placed_feature 与 biome_modifier");
+                schema.put("additionalProperties", Map.of("type", "object"));
+                schema.put("propertyNames", Map.of("pattern", "^[a-z0-9_.-]+:[a-z0-9_./-]+$"));
+            }
         }
         return schema;
     }

@@ -407,8 +407,18 @@ public final class ScriptManager {
     private static void warnOnContentDrift(List<Instruction> instructions, Path dir, List<Diagnostic> diagnostics) {
         Set<String> items = new LinkedHashSet<>();
         Set<String> blocks = new LinkedHashSet<>();
+        Set<String> worldgen = new LinkedHashSet<>();
 
         for (Instruction instruction : instructions) {
+            if (instruction.directive().equals("worldgen")
+                    && instruction.value() instanceof List<?> features) {
+                for (Object value : features) {
+                    if (value instanceof com.uniyaml.core.worldgen.WorldgenFeature feature) {
+                        worldgen.add(feature.id());
+                    }
+                }
+                continue;
+            }
             if (!(instruction.value() instanceof Map<?, ?> values)) {
                 continue;
             }
@@ -433,6 +443,12 @@ public final class ScriptManager {
             diagnostics.add(Diagnostic.warning("UY029", SourceSpan.point(dir, 1, 1),
                             "物品/方块定义与启动时不一致，需要重启游戏才能生效")
                     .withHint("/uniyaml reload 只重载数据包内容（配方、标签、模型等），不重新注册物品"));
+        }
+        if (!worldgen.equals(new LinkedHashSet<>(startup.worldgenIds()))) {
+            diagnostics.add(Diagnostic.warning("UY064", SourceSpan.point(dir, 1, 1),
+                            "世界生成定义与启动时不一致，需要重启服务器才生效")
+                    .withHint("世界生成注册表在服务器构造前就读完了，/reload 不会重读；"
+                            + "重启后也只影响尚未生成的区块"));
         }
     }
 

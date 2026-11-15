@@ -162,6 +162,33 @@ public final class DirectiveRegistry {
                                     name: uniyaml:ruby
                         """));
 
+        registry.register(Directive.scalar("loot", ValueKind.LOOT,
+                "声明战利品表：drops 简写描述掉落，或 table 完整表原样写入。不带 `/` 的 id 视为方块掉落。",
+                """
+                        loot:
+                          uniyaml:ruby_ore:
+                            drops:
+                              - item: uniyaml:ruby
+                                count: 1..3
+                                fortune: true
+                              - item: uniyaml:ruby_ore
+                                silk_touch_only: true
+                        """));
+
+        registry.register(Directive.scalar("worldgen", ValueKind.WORLDGEN,
+                "声明世界生成（目前支持矿石）：一次生成 configured_feature、placed_feature、biome_modifier。改完需重启。",
+                """
+                        worldgen:
+                          uniyaml:ruby_ore:
+                            ore:
+                              block: uniyaml:ruby_ore
+                              size: 9
+                              count: 4
+                              height: {min: -16, max: 48}
+                              targets: [stone_ore_replaceables, deepslate_ore_replaceables]
+                              biomes: "#minecraft:is_overworld"
+                        """));
+
         return registry;
     }
 

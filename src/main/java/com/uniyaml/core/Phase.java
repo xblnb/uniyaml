@@ -10,16 +10,20 @@ import java.util.List;
  */
 public enum Phase {
 
-    /** 注册期：需要重启游戏（items / blocks）。 */
+    /** 注册期：需要重启游戏（items / blocks / worldgen）。 */
     STARTUP,
     /** 数据期：跟随资源重载（配方、标签、补丁、断言）。 */
     DATA,
     /** 运行期：热重载即可生效，但只产生游戏内副作用（事件、日志）。 */
     RUNTIME;
 
-    public static final List<String> STARTUP_DIRECTIVES = List.of("items", "blocks");
+    /**
+     * 启动期指令：注册要在模组构造期完成（items/blocks）；
+     * worldgen 更严格——世界生成注册表在服务器对象构造之前就加载完了，改完必须重启。
+     */
+    public static final List<String> STARTUP_DIRECTIVES = List.of("items", "blocks", "worldgen");
     public static final List<String> DATA_DIRECTIVES = List.of("recipes", "recipe_remove",
-            "recipes_patch", "tags", "datapack", "generate", "assert", "topology");
+            "recipes_patch", "tags", "datapack", "generate", "assert", "topology", "loot");
 
     public static Phase of(String directive) {
         if (STARTUP_DIRECTIVES.contains(directive)) {

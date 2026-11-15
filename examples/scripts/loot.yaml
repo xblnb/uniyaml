@@ -1,0 +1,28 @@
+# 战利品表：不带 `/` 的 id 按方块掉落处理（loot_table/blocks/<path>.json），
+# 带 `/` 的 id 直接当表路径（例如 uniyaml:chests/cache）。
+# 改完 /uniyaml reload 即可生效——战利品表跟着资源重载走。
+loot:
+  # 和原版矿石同构：精准采集掉方块本身，否则掉红宝石并受时运影响
+  uniyaml:ruby_ore:
+    drops:
+      - item: uniyaml:ruby
+        count: 1..3
+        fortune: true
+        no_silk_touch: true
+      - item: uniyaml:ruby_ore
+        silk_touch_only: true
+        explosion_decay: false
+
+  # 复杂表不需要先写 datapack 再抄路径：table 原样透传
+  uniyaml:chests/ruby_cache:
+    table:
+      type: minecraft:chest
+      pools:
+        - rolls: 1
+          entries:
+            - type: minecraft:item
+              name: uniyaml:ruby
+              weight: 3
+            - type: minecraft:item
+              name: minecraft:gold_ingot
+              weight: 1

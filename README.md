@@ -53,6 +53,8 @@
 | 持久变量（跨事件/重载/重启） | ✅ **真机：boots 1 → 2，落盘确认** |
 | 文本模板（`${vars.x}` / `${player.name}` / `${pvar.x}`） | ✅ **真机渲染“启动第 1 次”；未知名编译期 UY037** |
 | 玩家级变量（按 UUID） | ✅ **自检 15/15；真机确认落盘文件与绑定注册** |
+| 战利品表（`loot:` drops / table） | ✅ **自检 14/14；原版 `ReloadableServerRegistries` 校验通过** |
+| 世界生成（`worldgen:` 矿石三件套） | ✅ **自检 11/11；启动期预装载，真机注册表装载确认** |
 
 ## 已实现的东西（这一轮）
 
@@ -84,7 +86,7 @@ error[UY004]: 字段 `name` 期望字符串，实际是整数 123
   = 提示: 没加引号的值会被 YAML 解析成数字/布尔；要当字符串用就加引号，例如 "123"
 ```
 
-错误码：`UY001` 未知指令、`UY002` 未知字段、`UY003` 缺必填、`UY004` 类型不符、`UY005` 语法错误、`UY006` 枚举非法、`UY007` 根节点非映射、`UY008` 重复键、`UY009` IO、`UY010` 执行失败、`UY020` 未收录的配方类型、`UY021` 配方 id 非法、`UY023` pattern 不合法、`UY024` 原料/物品堆不合法、`UY025` 数据包路径非法、`UY026` 不支持的值类型、`UY027` 合并键非法。
+错误码：`UY001` 未知指令、`UY002` 未知字段、`UY003` 缺必填、`UY004` 类型不符、`UY005` 语法错误、`UY006` 枚举非法、`UY007` 根节点非映射、`UY008` 重复键、`UY009` IO、`UY010` 执行失败、`UY020` 未收录的配方类型、`UY021` 配方 id 非法、`UY023` pattern 不合法、`UY024` 原料/物品堆不合法、`UY025` 数据包路径非法、`UY026` 不支持的值类型、`UY027` 合并键非法。战利品表：`UY070`–`UY074`（id、形状、item/tag、count、选项）；世界生成：`UY064`（改了要重启）、`UY080`–`UY084`（id、结构、ore 字段、height、biomes/step）。
 
 **文件级隔离**：一个文件有错，整份不生效；其余文件照常执行。
 
@@ -215,6 +217,94 @@ $ .\tools\lint.ps1 --filters
 ```powershell
 .\tools\lint.ps1 --emit build\datapack examples\scripts
 ```
+
+### 7.2 战利品表：`loot:`
+
+原版战利品表是嵌套很深的 JSON（一池一池、条件套函数）。常见需求其实只有一句"这个方块掉什么"，所以 `loot:` 提供两层：
+
+```yaml
+loot:
+  uniyaml:ruby_ore:            # 不带 `/`：按方块掉落写进 loot_table/blocks/ruby_ore.json
+    drops:
+      - item: uniyaml:ruby
+        count: 1..3
+        fortune: true
+        no_silk_touch: true    # 和原版矿石同构：精准采集时改掉方块本身
+      - item: uniyaml:ruby_ore
+        silk_touch_only: true
+        explosion_decay: false
+
+  uniyaml:chests/ruby_cache:   # 带 `/`：直接按表路径写
+    table: { type: minecraft:chest, pools: [...] }   # 完整表原样透传
+```
+
+支持的掉落选项：`item` / `tag`（二选一）、`count`（整数、`"1..3"`、`{min,max}` 或完整数量提供器）、
+`chance`（0–1）、`weight`、`fortune`、`smelt`、`silk_touch_only`、`no_silk_touch`、`explosion_decay`、`expand`（tag 条目）。
+
+编译产物就是原版格式，**字段与 1.21.1 原版数据包逐项对齐**（`match_tool` 的 `predicates.minecraft:enchantments`、
+`apply_bonus` 的 `uniform_bonus_count`、`explosion_decay` 函数等），不是自造格式：
+
+```json
+{
+  "type": "minecraft:block",
+  "pools": [{ "rolls": 1.0, "entries": [{ "type": "minecraft:item", "name": "uniyaml:ruby",
+    "conditions": [{ "condition": "minecraft:inverted", "term": { "condition": "minecraft:match_tool", ... } }],
+    "functions": [{ "function": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 1, "max": 3 } },
+                  { "function": "minecraft:apply_bonus", "enchantment": "minecraft:fortune", ... }] }] }],
+  "random_sequence": "uniyaml:ruby_ore"
+}
+```
+
+战利品表是**数据期**内容：`/uniyaml reload` 后原版会重新读注册表并校验（`LootDataType`），
+改错会在日志里出现 `Found loot table element validation problem`，不会静默生效。
+
+自检 14/14：`--loot-check`（路径推断、区间→`uniform`、精准采集取反、`explosion_decay` 逐条可控、
+`table` 透传、两次编译逐字节一致、四个错误码、坏表整张不产出）。
+
+### 7.3 世界生成：`worldgen:`
+
+写一段矿石配置，一次生成三份文件：
+
+```yaml
+worldgen:
+  uniyaml:ruby_ore:
+    ore:
+      block: uniyaml:ruby_ore
+      size: 9
+      count: 4
+      height: {min: -16, max: 48}
+      targets:
+        - stone_ore_replaceables
+        - {tag: deepslate_ore_replaceables, block: uniyaml:deepslate_ruby_ore}
+      biomes: "#minecraft:is_overworld"
+```
+
+产出：
+
+| 文件 | 内容 |
+| --- | --- |
+| `worldgen/configured_feature/<路径>.json` | `minecraft:ore` + 按标签替换的 `targets` |
+| `worldgen/placed_feature/<路径>.json` | `count` / `in_square` / `height_range` / `biome` |
+| `worldgen/biome_modifier/<路径>.json` | `neoforge:add_features`（`biomes` 写成 `false` 可关闭） |
+
+**这里有一条必须说清楚的边界**：世界生成注册表是在**服务器对象构造之前**由 `WorldLoader.load`
+读取的（比 `ServerAboutToStartEvent` 还早），`/reload` 不会重读。所以：
+
+- 脚本内容在**模组构造期**就编译并塞进虚拟数据包（和 `items`/`blocks` 同一个时机），这样首次启动就能被读到；
+- 改完 `worldgen` **必须重启服务器**，`/uniyaml reload` 会报 `UY064` 提示；
+- 重启也只影响**尚未生成的区块**，已生成的地形不会重写；
+- Fabric 不读 `neoforge:add_features`，所以那边只生成特征、不会自动加入生物群系——
+  启动日志会明确告警，而不是让你以为生效了。
+
+启动后会打一行真实装载结果（读的是注册表，不是"我写出了几个文件"）：
+
+```
+UniYAML: 世界生成已装载 configured_feature 1/1、placed_feature 1/1
+```
+
+自检 11/11：`--worldgen-check`（三份文件、深板岩变体、放置顺序、`height` 原样透传、
+`biomes: false`、四个错误码）。完整字段表、阶段时序与 Fabric 差异见
+[docs/loot-worldgen.md](docs/loot-worldgen.md)。
 
 ### 8. 数据包直写：YAML 就是 JSON
 
@@ -1002,7 +1092,8 @@ UniYAML: 移除 1526 条配方（原 2819 条，剩余 1293 条）
 
 ## 下一步
 
-1. `runClient` 验证客户端侧（模型、语言、资源包）；
-2. 事件运行时的真机验证（右键方块、进服消息）；
-3. Fabric / Forge 适配器（见 [docs/loaders.md](docs/loaders.md)）；
-4. 契约探测的 `OracleMessage` 真机校准。
+1. **Fabric 世界生成接线**：现在 `worldgen:` 只自动接 NeoForge 的 `neoforge:add_features`；
+   Fabric 上会明确告警但不会生成矿石。补一个 Fabric 侧桥，或把 `biomes: false` 的迁移路径做成一键命令。
+2. **战利品表进阶**：`append`（往原版箱子表追加而不是覆盖）、条件简写、多池权重简写。
+3. **世界生成更多形状**：树/植被/喷泉等（按 `type` 分派），目前只支持 `ore`。
+4. **发布准备**：打包、元数据、license、发布说明。

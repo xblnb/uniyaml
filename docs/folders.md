@@ -37,7 +37,8 @@ KubeJS 的脚本是**程序**，它无法静态判断一段 JS 是注册物品�
 | 指令 | 阶段 | 改完要重启吗 |
 | --- | --- | --- |
 | `items` / `blocks` | 启动期 | 要 |
-| `recipes` / `recipe_remove` / `recipes_patch` | 数据期 | 不要 |
+| `worldgen` | 启动期 | 要，且只影响未生成区块 |
+| `recipes` / `recipe_remove` / `recipes_patch` / `loot` | 数据期 | 不要 |
 | `tags` / `datapack` / `assert` / `topology` | 数据期 | 不要 |
 | `generate` | 跟随它生成的指令 | 看生成物 |
 | `on` / `log` / `debug` | 运行期 | 不要 |
@@ -46,6 +47,8 @@ KubeJS 的脚本是**程序**，它无法静态判断一段 JS 是注册物品�
 
 - **放错目录不会失效**：`items:` 放进 `server/` 照样在启动期注册（目录不参与语义）；
 - **混在一个文件里会告警**：出现 `UY063`，提示你把启动期指令拆出去，因为"改完 items 再 `/reload`"是无效的；
+- `worldgen` 更严格：世界生成注册表在服务器对象构造前就读完了，`/reload` 之后还会报 `UY064`
+  （见 [loot-worldgen.md](loot-worldgen.md)）；
 - 你仍然可以按 `startup/`、`server/` 分组，纯粹为了人看。
 
 ## 迁移 KubeJS 工程

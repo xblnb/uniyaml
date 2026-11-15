@@ -11,7 +11,8 @@ import com.uniyaml.core.content.ContentBootstrap;
 public final class StartupContent {
 
     private static ContentBootstrap.Content content =
-            new ContentBootstrap.Content(java.util.Map.of(), java.util.Map.of(), java.util.List.of());
+            new ContentBootstrap.Content(java.util.Map.of(), java.util.Map.of(), java.util.List.of(),
+                    java.util.List.of());
 
     private StartupContent() {
     }

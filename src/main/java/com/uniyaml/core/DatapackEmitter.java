@@ -20,7 +20,8 @@ public final class DatapackEmitter {
 
     /** 这些指令产出数据包内容，不交给运行时 handler 执行。 */
     public static final Set<String> DATA_DIRECTIVES =
-            Set.of("recipes", "datapack", "items", "blocks", "recipe_remove", "tags", "recipes_patch");
+            Set.of("recipes", "datapack", "items", "blocks", "recipe_remove", "tags", "recipes_patch",
+                    "loot", "worldgen");
 
     private DatapackEmitter() {
     }
@@ -29,12 +30,38 @@ public final class DatapackEmitter {
         Map<String, String> files = new LinkedHashMap<>();
         Map<String, ItemDef> items = new LinkedHashMap<>();
         Map<String, BlockDef> blocks = new LinkedHashMap<>();
+        Map<String, com.uniyaml.core.loot.LootTable> lootTables = new LinkedHashMap<>();
+        Map<String, com.uniyaml.core.worldgen.WorldgenFeature> worldgen = new LinkedHashMap<>();
 
         for (Instruction instruction : instructions) {
             switch (instruction.directive()) {
                 case "recipes", "datapack" -> {
                     if (instruction.value() instanceof Map<?, ?> emitted) {
                         emitted.forEach((path, json) -> files.put(String.valueOf(path), String.valueOf(json)));
+                    }
+                }
+                case "loot" -> {
+                    if (instruction.value() instanceof List<?> tables) {
+                        for (Object item : tables) {
+                            if (item instanceof com.uniyaml.core.loot.LootTable table) {
+                                var previous = lootTables.putIfAbsent(table.path(), table);
+                                if (previous != null) {
+                                    diagnostics.add(duplicate("战利品表", table.id(), table.span(), previous.span()));
+                                }
+                            }
+                        }
+                    }
+                }
+                case "worldgen" -> {
+                    if (instruction.value() instanceof List<?> features) {
+                        for (Object item : features) {
+                            if (item instanceof com.uniyaml.core.worldgen.WorldgenFeature feature) {
+                                var previous = worldgen.putIfAbsent(feature.id(), feature);
+                                if (previous != null) {
+                                    diagnostics.add(duplicate("世界生成", feature.id(), feature.span(), previous.span()));
+                                }
+                            }
+                        }
                     }
                 }
                 case "items" -> {
@@ -68,6 +95,12 @@ public final class DatapackEmitter {
         }
 
         files.putAll(ContentCollector.emit(items.values(), blocks.values()));
+
+        // 战利品表：一张表一个文件，重复定义保留第一份并告警
+        lootTables.values().forEach(table -> files.put(table.path(), table.json()));
+
+        // 世界生成：一个特征产出 configured_feature / placed_feature / biome_modifier 三份
+        worldgen.values().forEach(feature -> files.putAll(feature.files()));
 
         // 标签编辑（跨文件聚合）
         java.util.List<com.uniyaml.core.tags.TagCollector.TagDef> tagDefs = new java.util.ArrayList<>();

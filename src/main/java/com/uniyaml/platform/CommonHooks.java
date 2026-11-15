@@ -62,6 +62,59 @@ public final class CommonHooks {
         }
 
         com.uniyaml.runtime.EventRuntime.dispatch("server.started", java.util.Map.of(), null, null);
+
+        verifyWorldgen(server);
+    }
+
+    /**
+     * 世界生成在服务器构造前就已读取，这里只做一件事：确认生成的特征真的进了注册表。
+     *
+     * <p>JSON 写错时原版只在启动日志里打一条解析错误，然后这个特征就静默不存在；
+     * 把"应有几个 / 实际几个"直接打出来，避免以为生效了其实没生效。</p>
+     */
+    private static void verifyWorldgen(MinecraftServer server) {
+        java.util.List<String> ids = com.uniyaml.script.StartupContent.get().worldgenIds();
+        if (ids.isEmpty()) {
+            return;
+        }
+
+        int configured = countRegistered(server, net.minecraft.core.registries.Registries.CONFIGURED_FEATURE, ids);
+        int placed = countRegistered(server, net.minecraft.core.registries.Registries.PLACED_FEATURE, ids);
+        com.uniyaml.UniYamlCommon.LOGGER.info(
+                "UniYAML: 世界生成已装载 configured_feature {}/{}、placed_feature {}/{}",
+                configured, ids.size(), placed, ids.size());
+
+        if (configured < ids.size() || placed < ids.size()) {
+            com.uniyaml.UniYamlCommon.LOGGER.warn(
+                    "UniYAML: 有世界生成特征没有进注册表，它们不会生成；"
+                            + "先看启动日志里有没有 `Couldn't parse element` / `Unknown block` 之类的报错");
+        }
+
+        if ("fabric".equals(com.uniyaml.platform.Platforms.get().loaderId())) {
+            com.uniyaml.UniYamlCommon.LOGGER.warn(
+                    "UniYAML: Fabric 不读取 neoforge:add_features；世界生成特征已生成，"
+                            + "但不会自动加入生物群系。可把 biomes 设为 false，再用 datapack: 自行接线");
+        }
+    }
+
+    private static <T> int countRegistered(MinecraftServer server,
+                                           net.minecraft.resources.ResourceKey<net.minecraft.core.Registry<T>> key,
+                                           java.util.List<String> ids) {
+        var registry = server.registryAccess().registry(key);
+        if (registry.isEmpty()) {
+            return 0;
+        }
+        int found = 0;
+        for (String id : ids) {
+            try {
+                if (registry.get().containsKey(net.minecraft.resources.ResourceLocation.parse(id))) {
+                    found++;
+                }
+            } catch (Exception ignored) {
+                // id 非法在编译期已经拦过，这里只做统计
+            }
+        }
+        return found;
     }
 
     /** 资源重载监听器实例；各平台把它挂到自己的重载流程里。 */

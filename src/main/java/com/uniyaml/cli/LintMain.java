@@ -59,6 +59,8 @@ public final class LintMain {
         boolean patchCheck = false;
         boolean tagsCheck = false;
         boolean blocksCheck = false;
+        boolean lootCheck = false;
+        boolean worldgenCheck = false;
         boolean apiCheck = false;
         boolean itemsCheck = false;
         boolean phaseCheck = false;
@@ -92,6 +94,8 @@ public final class LintMain {
                 case "--patch-check" -> patchCheck = true;
                 case "--tags-check" -> tagsCheck = true;
                 case "--blocks-check" -> blocksCheck = true;
+                case "--loot-check" -> lootCheck = true;
+                case "--worldgen-check" -> worldgenCheck = true;
                 case "--api-check" -> apiCheck = true;
                 case "--items-check" -> itemsCheck = true;
                 case "--phase-check" -> phaseCheck = true;
@@ -237,6 +241,16 @@ public final class LintMain {
 
         if (blocksCheck) {
             runBlocksCheck(out);
+            return;
+        }
+
+        if (lootCheck) {
+            runLootCheck(out);
+            return;
+        }
+
+        if (worldgenCheck) {
+            runWorldgenCheck(out);
             return;
         }
 
@@ -1277,6 +1291,197 @@ public final class LintMain {
             System.exit(1);
         }
     }
+    /** 战利品表自检：路径推断、drops 编译、table 透传、错误码与确定性。 */
+    private static void runLootCheck(PrintStream out) {
+        int failures = 0;
+        out.println("\n== 战利品表自检 ==");
+
+        String script = String.join("\n",
+                "loot:",
+                "  uniyaml:ruby_ore:",
+                "    drops:",
+                "      - item: uniyaml:ruby",
+                "        count: 1..3",
+                "        fortune: true",
+                "        no_silk_touch: true",
+                "      - item: uniyaml:ruby_ore",
+                "        silk_touch_only: true",
+                "        explosion_decay: false",
+                "  uniyaml:chests/cache:",
+                "    table:",
+                "      type: minecraft:chest",
+                "      pools: []",
+                "") + "\n";
+
+        var compiled = compileYaml("loot.yaml", script);
+        var diagnostics = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        var generated = com.uniyaml.core.DatapackEmitter.emit(compiled.instructions(), diagnostics);
+
+        String block = generated.getOrDefault("data/uniyaml/loot_table/blocks/ruby_ore.json", "");
+        String chest = generated.getOrDefault("data/uniyaml/loot_table/chests/cache.json", "");
+
+        failures += check(!block.isEmpty(), "方块掉落路径 loot_table/blocks/ruby_ore.json", out);
+        failures += check(!chest.isEmpty(), "带 `/` 的 id 直接当表路径", out);
+        failures += check(block.contains("\"type\": \"minecraft:block\"")
+                && block.contains("\"random_sequence\": \"uniyaml:ruby_ore\""), "表头与 random_sequence", out);
+        failures += check(block.contains("\"function\": \"minecraft:set_count\"")
+                && block.contains("\"type\": \"minecraft:uniform\"")
+                && block.contains("\"min\": 1") && block.contains("\"max\": 3"), "count 区间编译成 uniform", out);
+        failures += check(block.contains("\"function\": \"minecraft:apply_bonus\"")
+                && block.contains("\"enchantment\": \"minecraft:fortune\""), "fortune 转 apply_bonus", out);
+        failures += check(block.contains("\"enchantments\": \"minecraft:silk_touch\"")
+                && block.contains("\"condition\": \"minecraft:inverted\""), "精准采集及其取反条件", out);
+        failures += check(countMatches(block, "\"minecraft:explosion_decay\"") == 1,
+                "explosion_decay 逐条可控（只出现 1 次）", out);
+        failures += check(chest.contains("\"type\": \"minecraft:chest\""), "table 原样透传", out);
+
+        var again = com.uniyaml.core.DatapackEmitter.emit(
+                compileYaml("loot.yaml", script).instructions(), new java.util.ArrayList<>());
+        failures += check(again.equals(generated), "两次编译产物逐字节一致", out);
+
+        String bad = String.join("\n",
+                "loot:",
+                "  uniyaml:both:",
+                "    drops: []",
+                "    table: {type: minecraft:chest}",
+                "  uniyaml:mixed:",
+                "    drops:",
+                "      - item: uniyaml:ruby",
+                "        tag: c:gems",
+                "  uniyaml:bad_count:",
+                "    drops:",
+                "      - item: uniyaml:ruby",
+                "        count: -1",
+                "  uniyaml:typo:",
+                "    drops:",
+                "      - item: uniyaml:ruby",
+                "        fortunez: true",
+                "") + "\n";
+        var badCompiled = compileYaml("bad-loot.yaml", bad);
+        var badDiagnostics = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        var badGenerated = com.uniyaml.core.DatapackEmitter.emit(
+                badCompiled.instructions(), badDiagnostics);
+
+        java.util.List<com.uniyaml.core.Diagnostic> all = new java.util.ArrayList<>(badCompiled.diagnostics());
+        all.addAll(badDiagnostics);
+        failures += check(hasCode(all, "UY071"), "drops 与 table 混用报 UY071", out);
+        failures += check(hasCode(all, "UY072"), "item 与 tag 混用报 UY072", out);
+        failures += check(hasCode(all, "UY073"), "count 为负报 UY073", out);
+        failures += check(hasCode(all, "UY002"), "未知掉落字段报 UY002", out);
+        failures += check(!badGenerated.containsKey("data/uniyaml/loot_table/blocks/typo.json"),
+                "有错误的表整张不产出", out);
+
+        if (failures > 0) {
+            System.exit(1);
+        }
+    }
+
+    /** 世界生成自检：三份文件、矿石配置、height 透传、biomes: false 与错误码。 */
+    private static void runWorldgenCheck(PrintStream out) {
+        int failures = 0;
+        out.println("\n== 世界生成自检 ==");
+
+        String script = String.join("\n",
+                "worldgen:",
+                "  uniyaml:ruby_ore:",
+                "    ore:",
+                "      block: uniyaml:ruby_ore",
+                "      size: 9",
+                "      count: 4",
+                "      height: {min: -16, max: 48}",
+                "      targets:",
+                "        - stone_ore_replaceables",
+                "        - {tag: deepslate_ore_replaceables, block: uniyaml:deepslate_ruby_ore}",
+                "      biomes: \"#minecraft:is_overworld\"",
+                "  uniyaml:nether_ruby:",
+                "    ore:",
+                "      block: uniyaml:ruby_ore",
+                "      size: 4",
+                "      count: 1",
+                "      height: {type: minecraft:trapezoid, min_inclusive: {above_bottom: -64},"
+                        + " max_inclusive: {above_bottom: 0}}",
+                "      biomes: false",
+                "") + "\n";
+
+        var compiled = compileYaml("worldgen.yaml", script);
+        var generated = com.uniyaml.core.DatapackEmitter.emit(
+                compiled.instructions(), new java.util.ArrayList<>());
+
+        String configured = generated.getOrDefault(
+                "data/uniyaml/worldgen/configured_feature/ruby_ore.json", "");
+        String placed = generated.getOrDefault(
+                "data/uniyaml/worldgen/placed_feature/ruby_ore.json", "");
+        String modifier = generated.getOrDefault(
+                "data/uniyaml/worldgen/biome_modifier/ruby_ore.json", "");
+
+        failures += check(!configured.isEmpty() && !placed.isEmpty() && !modifier.isEmpty(),
+                "一次生成三份文件", out);
+        failures += check(configured.contains("\"type\": \"minecraft:ore\"")
+                && configured.contains("\"size\": 9")
+                && configured.contains("\"Name\": \"uniyaml:ruby_ore\"")
+                && configured.contains("\"Name\": \"uniyaml:deepslate_ruby_ore\""),
+                "configured_feature 的矿石与深板岩变体", out);
+        failures += check(configured.contains("\"predicate_type\": \"minecraft:tag_match\"")
+                && configured.contains("\"tag\": \"minecraft:stone_ore_replaceables\""),
+                "替换目标用方块标签", out);
+        failures += check(placed.contains("\"type\": \"minecraft:count\"")
+                && placed.contains("\"count\": 4")
+                && placed.contains("\"type\": \"minecraft:in_square\"")
+                && placed.contains("\"type\": \"minecraft:height_range\"")
+                && placed.contains("\"type\": \"minecraft:uniform\"")
+                && placed.contains("\"absolute\": -16"), "placed_feature 的放置顺序与高度", out);
+        failures += check(modifier.contains("\"type\": \"neoforge:add_features\"")
+                && modifier.contains("\"biomes\": \"#minecraft:is_overworld\"")
+                && modifier.contains("\"step\": \"underground_ores\""), "biome_modifier 接线", out);
+
+        String netherModifier = generated.getOrDefault(
+                "data/uniyaml/worldgen/biome_modifier/nether_ruby.json", "");
+        failures += check(netherModifier.isEmpty(), "biomes: false 时不生成 biome_modifier", out);
+        String netherPlaced = generated.getOrDefault(
+                "data/uniyaml/worldgen/placed_feature/nether_ruby.json", "");
+        failures += check(netherPlaced.contains("\"type\": \"minecraft:trapezoid\"")
+                && netherPlaced.contains("\"above_bottom\": -64"), "完整 height 提供器原样透传", out);
+
+        String bad = String.join("\n",
+                "worldgen:",
+                "  uniyaml:no_block:",
+                "    ore:",
+                "      size: 4",
+                "  uniyaml:bad_step:",
+                "    ore:",
+                "      block: uniyaml:ruby_ore",
+                "      height: {min: 0, max: 10}",
+                "      step: underground_orez",
+                "  uniyaml:bad_height:",
+                "    ore:",
+                "      block: uniyaml:ruby_ore",
+                "      height: {min: 20, max: 10}",
+                "  uniyaml:typo:",
+                "    ore:",
+                "      block: uniyaml:ruby_ore",
+                "      height: {min: 0, max: 10}",
+                "      sise: 3",
+                "") + "\n";
+        var badCompiled = compileYaml("bad-worldgen.yaml", bad);
+        failures += check(hasCode(badCompiled.diagnostics(), "UY082"), "缺少 block 报 UY082", out);
+        failures += check(hasCode(badCompiled.diagnostics(), "UY084"), "step 拼错报 UY084", out);
+        failures += check(hasCode(badCompiled.diagnostics(), "UY083"), "height min > max 报 UY083", out);
+        failures += check(hasCode(badCompiled.diagnostics(), "UY002"), "未知 ore 字段报 UY002", out);
+
+        if (failures > 0) {
+            System.exit(1);
+        }
+    }
+
+    private static com.uniyaml.core.CompiledScript compileYaml(String name, String text) {
+        return new com.uniyaml.core.ScriptCompiler(com.uniyaml.core.DirectiveRegistry.builtin())
+                .compile(new com.uniyaml.core.SourceFile(java.nio.file.Path.of(name), text));
+    }
+
+    private static boolean hasCode(java.util.List<com.uniyaml.core.Diagnostic> diagnostics, String code) {
+        return diagnostics.stream().anyMatch(diagnostic -> diagnostic.code().equals(code));
+    }
+
     /** 标签自检：追加聚合、整表替换、以及"删除单个条目"的明确拒绝。 */
     private static void runTagsCheck(PrintStream out) {
         int failures = 0;

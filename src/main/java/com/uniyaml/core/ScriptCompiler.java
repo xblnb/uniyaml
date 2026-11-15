@@ -98,8 +98,8 @@ public final class ScriptCompiler {
                 .anyMatch(instruction -> Phase.of(instruction.directive()) != Phase.STARTUP);
         if (hasStartup && hasReloadable) {
             diagnostics.add(Diagnostic.warning("UY063", root.span(),
-                            "同一个文件里混了启动期指令（items/blocks）和可重载指令")
-                    .withHint("把 items/blocks 放到 scripts/startup/，其余放到 scripts/server/；"
+                            "同一个文件里混了启动期指令（items / blocks / worldgen）和可重载指令")
+                    .withHint("把启动期指令放到 scripts/startup/，其余放到 scripts/server/；"
                             + "启动期指令改完需要重启游戏才会生效"));
         }
 
@@ -225,6 +225,12 @@ public final class ScriptCompiler {
             case TAGS -> node instanceof YamlMap map
                     ? new Validated(true, com.uniyaml.core.tags.TagCollector.parse(map, diagnostics))
                     : fail(typeMismatch(ValueKind.TAGS, context, node, diagnostics));
+            case LOOT -> node instanceof YamlMap map
+                    ? new Validated(true, com.uniyaml.core.loot.LootCompiler.compile(map, diagnostics))
+                    : fail(typeMismatch(ValueKind.LOOT, context, node, diagnostics));
+            case WORLDGEN -> node instanceof YamlMap map
+                    ? new Validated(true, com.uniyaml.core.worldgen.WorldgenCompiler.compile(map, diagnostics))
+                    : fail(typeMismatch(ValueKind.WORLDGEN, context, node, diagnostics));
             case TOPOLOGY -> node instanceof YamlMap map
                     ? new Validated(true, com.uniyaml.core.topology.TopologyParser.parse(map, diagnostics))
                     : fail(typeMismatch(ValueKind.TOPOLOGY, context, node, diagnostics));

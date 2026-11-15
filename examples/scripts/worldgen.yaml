@@ -1,0 +1,15 @@
+# 世界生成：一次生成 configured_feature、placed_feature、biome_modifier 三份文件。
+#
+# 注意：世界生成注册表在服务器对象构造之前就读完了，/uniyaml reload 不会重读。
+# 改完 worldgen 必须重启服务器；而且只影响尚未生成的区块。
+worldgen:
+  uniyaml:ruby_ore:
+    ore:
+      block: uniyaml:ruby_ore
+      size: 9
+      count: 4
+      height: {min: -16, max: 48}
+      targets:
+        - stone_ore_replaceables
+        - {tag: deepslate_ore_replaceables, block: uniyaml:deepslate_ruby_ore}
+      biomes: "#minecraft:is_overworld"

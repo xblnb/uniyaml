@@ -43,3 +43,26 @@ blocks:
       zh_cn: 红宝石块
     tags: [uniyaml:ruby_blocks]
     item_tags: [uniyaml:gems]
+
+  # 矿石：掉落见 loot.yaml，生成见 worldgen.yaml
+  uniyaml:ruby_ore:
+    texture: minecraft:block/redstone_ore
+    hardness: 3.0
+    resistance: 3.0
+    requires_tool: true
+    sound: stone
+    lang:
+      en_us: Ruby Ore
+      zh_cn: 红宝石矿石
+    tags: [uniyaml:ruby_ores]
+
+  uniyaml:deepslate_ruby_ore:
+    texture: minecraft:block/deepslate_redstone_ore
+    hardness: 4.5
+    resistance: 3.0
+    requires_tool: true
+    sound: deepslate
+    lang:
+      en_us: Deepslate Ruby Ore
+      zh_cn: 深层红宝石矿石
+    tags: [uniyaml:ruby_ores]

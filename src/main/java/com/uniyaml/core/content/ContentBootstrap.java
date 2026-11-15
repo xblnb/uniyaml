@@ -31,6 +31,7 @@ public final class ContentBootstrap {
     }
 
     public record Content(Map<String, ItemDef> items, Map<String, BlockDef> blocks,
+                          List<com.uniyaml.core.worldgen.WorldgenFeature> worldgen,
                           List<Diagnostic> diagnostics) {
 
         public List<String> itemIds() {
@@ -41,6 +42,10 @@ public final class ContentBootstrap {
             return List.copyOf(blocks.keySet());
         }
 
+        public List<String> worldgenIds() {
+            return worldgen.stream().map(com.uniyaml.core.worldgen.WorldgenFeature::id).toList();
+        }
+
         public boolean hasErrors() {
             return diagnostics.stream().anyMatch(Diagnostic::isError);
         }
@@ -49,10 +54,11 @@ public final class ContentBootstrap {
     public static Content load(Path scriptsDir) {
         Map<String, ItemDef> items = new LinkedHashMap<>();
         Map<String, BlockDef> blocks = new LinkedHashMap<>();
+        List<com.uniyaml.core.worldgen.WorldgenFeature> worldgen = new ArrayList<>();
         List<Diagnostic> diagnostics = new ArrayList<>();
 
         if (!Files.isDirectory(scriptsDir)) {
-            return new Content(items, blocks, diagnostics);
+            return new Content(items, blocks, worldgen, diagnostics);
         }
 
         // 模板可以跨文件引用：先收集所有文件的 _templates，再编译
@@ -65,7 +71,7 @@ public final class ContentBootstrap {
         } catch (IOException e) {
             diagnostics.add(Diagnostic.error("UY009", com.uniyaml.core.SourceSpan.point(scriptsDir, 1, 1),
                     "无法遍历脚本目录: " + e.getMessage()));
-            return new Content(items, blocks, diagnostics);
+            return new Content(items, blocks, worldgen, diagnostics);
         }
 
         com.uniyaml.core.template.TemplateStore templates =
@@ -100,15 +106,42 @@ public final class ContentBootstrap {
             }
 
             for (Instruction instruction : compiled.instructions()) {
-                collect(instruction, items, blocks, diagnostics);
+                collect(instruction, items, blocks, worldgen, diagnostics);
             }
         }
 
-        return new Content(items, blocks, diagnostics);
+        // worldgen 必须在模组构造期就进虚拟数据包：世界生成注册表在服务器对象
+        // 构造之前（WorldLoader.load）就读取完了，/reload 不会重读。
+        publishWorldgen(worldgen);
+
+        return new Content(items, blocks, worldgen, diagnostics);
+    }
+
+    /** 把启动期世界生成文件放进 {@link com.uniyaml.core.ScriptData}，供数据包读取。 */
+    private static void publishWorldgen(List<com.uniyaml.core.worldgen.WorldgenFeature> worldgen) {
+        for (com.uniyaml.core.worldgen.WorldgenFeature feature : worldgen) {
+            feature.files().forEach(com.uniyaml.core.ScriptData.INSTANCE::putGenerated);
+        }
     }
 
     private static void collect(Instruction instruction, Map<String, ItemDef> items,
-                                Map<String, BlockDef> blocks, List<Diagnostic> diagnostics) {
+                                Map<String, BlockDef> blocks,
+                                List<com.uniyaml.core.worldgen.WorldgenFeature> worldgen,
+                                List<Diagnostic> diagnostics) {
+        if (instruction.directive().equals("worldgen")) {
+            if (instruction.value() instanceof List<?> features) {
+                for (Object value : features) {
+                    if (value instanceof com.uniyaml.core.worldgen.WorldgenFeature feature) {
+                        boolean seen = worldgen.stream().anyMatch(existing -> existing.id().equals(feature.id()));
+                        if (!seen) {
+                            worldgen.add(feature);
+                        }
+                    }
+                }
+            }
+            return;
+        }
+
         if (!(instruction.value() instanceof Map<?, ?> values)) {
             return;
         }

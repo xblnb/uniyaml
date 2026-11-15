@@ -28,6 +28,10 @@ public enum ValueKind {
     TAGS("标签定义"),
     /** 拓扑分析例外配置，解析见 {@link com.uniyaml.core.topology.TopologyParser}。 */
     TOPOLOGY("拓扑例外配置"),
+    /** 战利品表：键是表 id，值是 drops 简写或 table 完整表。 */
+    LOOT("战利品表映射"),
+    /** 世界生成：键是特征 id，值是 ore 配置（configured/placed/biome_modifier 一次生成）。 */
+    WORLDGEN("世界生成映射"),
     /** 断言列表，解析见 {@link com.uniyaml.core.assertion.Assertion}。 */
     ASSERT("断言列表"),
     /** 生成器：按数据源批量展开，只做 ${变量} 替换。 */
