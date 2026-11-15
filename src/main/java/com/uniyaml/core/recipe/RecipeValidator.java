@@ -88,12 +88,7 @@ public final class RecipeValidator {
             RecipeType type = RecipeSchemas.get(typeId);
             if (!type.known()) {
                 var library = com.uniyaml.core.contract.ContractLibrary.INSTANCE.get(typeId);
-                if (library.isPresent()) {
-                    diagnostics.add(Diagnostic.warning("UY020", typeEntry.value().span(),
-                                    "配方类型 `" + typeId + "` 未内置，按自动契约校验（"
-                                            + library.get().fields().size() + " 个字段）")
-                            .withHint("契约字段: " + String.join(", ", library.get().fieldNames())));
-                } else {
+                if (library.isEmpty()) {
                     diagnostics.add(Diagnostic.warning("UY020", typeEntry.value().span(),
                                     "配方类型 `" + typeId + "` 未收录，字段不做校验，原样写入数据包")
                             .withHint("内置类型: " + RecipeSchemas.knownCount()

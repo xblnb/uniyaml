@@ -1049,7 +1049,7 @@ public final class LspFeatures {
         return false;
     }
 
-    /** 在配方体里空行处给"同级新建配方"：退到配方 id 缩进，并带上 type 行。 */
+    /** 在配方体里空行处给"同级新建配方"：唯一 id + 继承 type + 完整字段骨架。 */
     private static Object newRecipeItem(List<String> lines, int typeIndex) {
         int indent = indentOf(typeIndex < lines.size() ? lines.get(typeIndex) : "").length();
         if (indent < 2) {
@@ -1063,9 +1063,17 @@ public final class LspFeatures {
         if (type.isBlank()) {
             type = "minecraft:crafting_shapeless";
         }
-        String text = "\n" + idIndent + "uniyaml:${1:" + idText + "}:\n"
-                + fieldIndent + "type: ${2:" + type + "}";
-        return filtered(snippet("新建配方", "recipes · 同级", text, "0new"), "");
+        StringBuilder text = new StringBuilder();
+        text.append('\n').append(idIndent).append("uniyaml:${1:").append(idText).append("}:\n");
+        text.append(fieldIndent).append("type: ${2:").append(type).append('}');
+        List<String> fields = com.uniyaml.core.recipe.RecipeTemplateGenerator
+                .bodyLines(type, fieldIndent, true, 3);
+        if (fields != null) {
+            for (String line : fields) {
+                text.append('\n').append(line);
+            }
+        }
+        return filtered(snippet("新建配方", "recipes · 同级（含字段）", text.toString(), "0new"), "");
     }
 
     /** 已有同名 id 时给 _2/_3…，避免新配方一插就重复。 */

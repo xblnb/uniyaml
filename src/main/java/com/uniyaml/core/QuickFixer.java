@@ -40,6 +40,7 @@ public final class QuickFixer {
             case "UY026" -> quoteFix(fixes, sl, sc, el, ec, spanText);
             case "UY038" -> deleteLineFix(fixes, lines, sl);
             case "UY008" -> duplicateKeyFix(fixes, lines, sl, spanText);
+            case "UY004" -> typeValueFix(fixes, message, sl, sc, el, ec, spanText);
             default -> {
             }
         }
@@ -152,6 +153,15 @@ public final class QuickFixer {
             return;
         }
         fixes.add(new Fix("加引号，按字符串处理", sl, sc, el, ec, "\"" + spanText + "\""));
+    }
+
+    private static void typeValueFix(List<Fix> fixes, String message, int sl, int sc, int el,
+                                     int ec, String spanText) {
+        if (!message.contains("type") && !message.contains("`type`")) {
+            return;
+        }
+        String value = spanText.isBlank() ? "minecraft:crafting_shapeless" : spanText;
+        fixes.add(new Fix("补全为 `" + value + "`", sl, sc, el, ec, value));
     }
 
     private static void duplicateKeyFix(List<Fix> fixes, List<String> lines, int sl,
