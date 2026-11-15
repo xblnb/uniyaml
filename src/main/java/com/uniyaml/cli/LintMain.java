@@ -62,6 +62,7 @@ public final class LintMain {
         boolean apiCheck = false;
         boolean itemsCheck = false;
         boolean phaseCheck = false;
+        boolean phasesReport = false;
         boolean probeCheck = false;
         boolean contractsCheck = false;
         boolean conformanceCheck = false;
@@ -94,6 +95,7 @@ public final class LintMain {
                 case "--api-check" -> apiCheck = true;
                 case "--items-check" -> itemsCheck = true;
                 case "--phase-check" -> phaseCheck = true;
+                case "--phases" -> phasesReport = true;
                 case "--recipes" -> {
                     if (i + 1 >= args.length) {
                         System.err.println("--recipes 需要一个 recipes.json");
@@ -211,6 +213,11 @@ public final class LintMain {
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.typeCount(),
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.fileCount(),
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.skippedFiles());
+        }
+
+        if (phasesReport) {
+            runPhases(collect(targets), out);
+            return;
         }
 
         if (phaseCheck) {
@@ -1023,6 +1030,35 @@ public final class LintMain {
         if (failures > 0) {
             System.exit(1);
         }
+    }
+    /** 输出阶段清单（与 config/uniyaml/phases.json 同格式）。 */
+    private static void runPhases(java.util.List<Path> files, PrintStream out) {
+        var store = new com.uniyaml.core.template.TemplateStore();
+        var ignored = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        for (Path file : files) {
+            try {
+                var read = com.uniyaml.core.YamlReader.read(
+                        com.uniyaml.core.SourceFile.read(file));
+                if (read.root() != null) {
+                    store.collect(read.root(), ignored);
+                }
+            } catch (IOException e) {
+                // 编译阶段会报
+            }
+        }
+        var compiler = new com.uniyaml.core.ScriptCompiler(
+                com.uniyaml.core.DirectiveRegistry.builtin()).withTemplates(store);
+        java.util.Map<String, String> phases = new java.util.TreeMap<>();
+        for (Path file : files) {
+            try {
+                phases.put(file.toString(),
+                        com.uniyaml.core.PhaseReport.classify(
+                                compiler.compile(com.uniyaml.core.SourceFile.read(file))));
+            } catch (IOException e) {
+                phases.put(file.toString(), "unreadable");
+            }
+        }
+        out.print(com.uniyaml.core.PhaseReport.of(phases));
     }
     /** 目录/阶段自检：启动期与数据期指令混在一个文件里要告警。 */
     private static void runPhaseCheck(PrintStream out) {

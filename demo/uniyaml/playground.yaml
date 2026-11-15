@@ -1,19 +1,25 @@
-# 编辑器体验演示：这些是**故意写错**的内容，用来观察诊断与快速修复。
-recipe_remove:
-  - id: minecraft:torch
+_templates:
+  base_smelt:
+    type: minecraft:smelting
+    cookingtime: 100
 
 recipes:
   uniyaml:demo_smelt:
     type: minecraft:smelting
     ingredient: {item: minecraft:iron_ore}
     result: {id: minecraft:iron_ingot}
-    cookingtime: 100
-    experience: 0.1
     typo_field: true
 
   uniyaml:demo_template:
-    template: no_such_template
-    type: minecraft:smelting
+    template: base_smelt
     ingredient: {item: minecraft:gold_ore}
     result: {id: minecraft:gold_ingot}
-    cookingtime: 100
+
+  uniyaml:demo_missing:
+    template: no_such_template
+    type: minecraft:smelting
+    ingredient: {item: minecraft:copper_ore}
+    result: {id: minecraft:copper_ingot}
+
+recipe_remove:
+  - id: minecraft:torch

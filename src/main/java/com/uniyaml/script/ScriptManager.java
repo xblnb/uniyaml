@@ -360,6 +360,7 @@ public final class ScriptManager {
         boolean contentChanged = !hash.equals(contentHash);
         contentHash = hash;
         writeManifest(dir, generated);
+        writePhases(dir, scripts);
         loaded = true;
 
         lastDiagnostics = List.copyOf(diagnostics);
@@ -385,6 +386,21 @@ public final class ScriptManager {
                     StandardCharsets.UTF_8);
         } catch (Exception e) {
             LOGGER.warn("UniYAML: 写出内容清单失败", e);
+        }
+    }
+    /** 阶段清单：文件 -> startup/data/runtime/mixed，供团队看出"改了要不要重启"。 */
+    private static void writePhases(Path scriptsDir, Map<Path, CompiledScript> scripts) {
+        try {
+            Map<String, String> phases = new java.util.TreeMap<>();
+            scripts.forEach((file, compiled) -> phases.put(
+                    scriptsDir.relativize(file).toString().replace('\\', '/'),
+                    com.uniyaml.core.PhaseReport.classify(compiled)));
+            Path target = scriptsDir.getParent().resolve("phases.json");
+            Files.createDirectories(target.getParent());
+            Files.writeString(target, com.uniyaml.core.PhaseReport.of(phases),
+                    StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            LOGGER.warn("UniYAML: 写出阶段清单失败", e);
         }
     }
     /** 物品/方块只能在启动期注册，重载后如果 id 集合变了，提示需要重启。 */

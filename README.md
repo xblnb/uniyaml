@@ -35,6 +35,8 @@
 | KubeJS 共存 API（只读查询） | ✅ **自检 5/5，示例 `examples/kubejs/coexist.js`** |
 | 物品组件（attributes/抗火/不可破坏/光效） | ✅ **真机注册：属性 2 条 + 抗火；自检 3/3** |
 | 阶段划分（startup/server + UY063） | ✅ **自检 4/4，示例 `examples/layout/`** |
+| LSP 补全/悬停/跳转 | ✅ **真实会话验证 5/5（`tools/lsp-features-check.ps1`）** |
+| 阶段清单 `phases.json` | ✅ **重载时写出，CLI `--phases` 可查** |
 | DSL 边界（三条线 + 复杂度预算） | ✅ 已文档化 |
 | 拓扑工作流（删配方影响 / 循环例外） | ✅ **自检 6/6；UY042 挂到删除行** |
 | Fabric 客户端资源 | ✅ **真机：预生成命中缓存，无模型缺失告警** |
@@ -823,6 +825,9 @@ Uni.contractFields('create:crushing')    // 契约字段
 - `typo_field` 红波浪线（UY002，附带可用字段）；
 - `no_such_template` 红波浪线（UY044，提示可用模板）；
 - `recipe_remove` 那行的黄波浪线（UY042，说明删掉后谁失去来源），光标放上去有 **快速修复**：一键写 `allow_orphans: true`。
+- 补全：在配方体里按 `Ctrl+Space` 会按当前 `type` 给字段（必填/可选、可选值）；`template:` 处给模板名；
+- 悬停：指令显示阶段（启动期/数据期/运行期），配方类型显示字段表，`template:` 显示定义位置；
+- 跳转：`template:` 上 `Ctrl+Click` 跳到 `_templates` 定义（支持跨文件）。
 
 不开 GUI 也能验证诊断：
 

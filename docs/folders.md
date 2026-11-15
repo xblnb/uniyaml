@@ -58,4 +58,5 @@ KubeJS 的脚本是**程序**，它无法静态判断一段 JS 是注册物品�
 
 - 不做 `client/` 目录：我们没有客户端脚本语义（生成的是资源，不是行为）。
 - 不做"目录决定阶段"：那会把静态可判的东西变成约定，放错就静默失效。
-- 阶段信息会进入 manifest（规划中），便于审计"哪些文件改了必须重启"。
+- 每次重载会写 `config/uniyaml/phases.json`：`{files: {相对路径: startup|data|runtime|mixed}, counts, mixed}`；
+  它与 `manifest.json` 分开，避免阶段信息改变 manifest 的跨加载器字节一致性。

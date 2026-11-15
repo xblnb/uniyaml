@@ -38,7 +38,8 @@ import com.uniyaml.core.topology.TopologyConfig;
 public final class LspMain {
 
     private static Path recipesFile;
-    private static final Map<String, String> DOCUMENTS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static Path ROOT;
+    private static final Map<String, String> DOCUMENTS = com.uniyaml.lsp.LspDocuments.ALL;
     private static final DirectiveRegistry REGISTRY = DirectiveRegistry.builtin();
 
     private LspMain() {
@@ -56,6 +57,7 @@ public final class LspMain {
                 }
             }
         }
+        ROOT = root;
         if (root != null) {
             if (recipesFile == null) {
                 recipesFile = root.resolve("config/uniyaml/recipes.json");
@@ -131,7 +133,9 @@ public final class LspMain {
             case "initialize" -> respond(out, id, Map.of(
                     "capabilities", Map.of(
                             "textDocumentSync", 1,
-                            "completionProvider", Map.of("triggerCharacters", List.of(" ", ":"))),
+                            "completionProvider", Map.of("triggerCharacters", List.of(" ", ":")),
+                            "hoverProvider", true,
+                            "definitionProvider", true),
                     "serverInfo", Map.of("name", "uniyaml-lsp", "version", "0.1.0")));
             case "initialized" -> {
             }
@@ -140,6 +144,8 @@ public final class LspMain {
             case "textDocument/didOpen", "textDocument/didChange", "textDocument/didSave" ->
                     publish(out, params);
             case "textDocument/completion" -> complete(out, id, params);
+            case "textDocument/hover" -> hoverRequest(out, id, params);
+            case "textDocument/definition" -> definitionRequest(out, id, params);
             case "textDocument/codeAction" -> {
                 try {
                     codeActions(out, id, params);
@@ -391,21 +397,74 @@ public final class LspMain {
     // ---------------------------------------------------------------- 补全
 
     private static void complete(OutputStream out, Object id, Map<?, ?> params) throws IOException {
-        List<Object> items = new ArrayList<>();
-        for (Directive directive : REGISTRY.all()) {
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("label", directive.id());
-            item.put("kind", 9);
-            item.put("detail", directive.kind().label());
-            item.put("documentation", Map.of("kind", "markdown",
-                    "value", directive.doc() + (directive.example().isBlank() ? ""
-                            : "\n\n```yaml\n" + directive.example() + "\n```")));
-            items.add(item);
+        LspFeatures.Doc doc = featureDoc(params);
+        if (doc == null) {
+            respond(out, id, List.of());
+            return;
         }
-        respond(out, id, Map.of("isIncomplete", false, "items", items));
+        int[] position = positionOf(params);
+        respond(out, id, Map.of("isIncomplete", false,
+                "items", LspFeatures.completion(doc, position[0], position[1], ROOT)));
     }
 
-    // ---------------------------------------------------------------- 传输
+    private static void hoverRequest(OutputStream out, Object id, Map<?, ?> params)
+            throws IOException {
+        try {
+            LspFeatures.Doc doc = featureDoc(params);
+            if (doc == null) {
+                respond(out, id, null);
+                return;
+            }
+            int[] position = positionOf(params);
+            respond(out, id, LspFeatures.hover(doc, position[0], position[1], ROOT));
+        } catch (Exception e) {
+            System.err.println("uniyaml-lsp hover: " + e);
+            respond(out, id, null);
+        }
+    }
+
+    private static void definitionRequest(OutputStream out, Object id, Map<?, ?> params)
+            throws IOException {
+        try {
+            LspFeatures.Doc doc = featureDoc(params);
+            if (doc == null) {
+                respond(out, id, List.of());
+                return;
+            }
+            int[] position = positionOf(params);
+            respond(out, id, LspFeatures.definition(doc, position[0], position[1], ROOT));
+        } catch (Exception e) {
+            System.err.println("uniyaml-lsp definition: " + e);
+            respond(out, id, List.of());
+        }
+    }
+
+    private static LspFeatures.Doc featureDoc(Map<?, ?> params) {
+        Document document = document(params);
+        if (document != null) {
+            return new LspFeatures.Doc(document.uri, document.path, document.text);
+        }
+        // completion/hover/definition 不带文本，从已打开文档里取
+        if (params.get("textDocument") instanceof Map<?, ?> textDocument
+                && textDocument.get("uri") instanceof String uri) {
+            String text = DOCUMENTS.get(uri);
+            if (text == null) {
+                return null;
+            }
+            return new LspFeatures.Doc(uri, pathOf(uri), text);
+        }
+        return null;
+    }
+
+    private static int[] positionOf(Map<?, ?> params) {
+        if (params.get("position") instanceof Map<?, ?> position) {
+            int line = position.get("line") instanceof Number number ? number.intValue() : 0;
+            int character = position.get("character") instanceof Number number
+                    ? number.intValue() : 0;
+            return new int[]{line, character};
+        }
+        return new int[]{0, 0};
+    }
 
     private static void respond(OutputStream out, Object id, Object result) throws IOException {
         Map<String, Object> message = new LinkedHashMap<>();
