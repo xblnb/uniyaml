@@ -60,6 +60,7 @@ public final class LintMain {
         boolean tagsCheck = false;
         boolean blocksCheck = false;
         boolean apiCheck = false;
+        boolean itemsCheck = false;
         boolean probeCheck = false;
         boolean contractsCheck = false;
         boolean conformanceCheck = false;
@@ -90,6 +91,7 @@ public final class LintMain {
                 case "--tags-check" -> tagsCheck = true;
                 case "--blocks-check" -> blocksCheck = true;
                 case "--api-check" -> apiCheck = true;
+                case "--items-check" -> itemsCheck = true;
                 case "--recipes" -> {
                     if (i + 1 >= args.length) {
                         System.err.println("--recipes 需要一个 recipes.json");
@@ -207,6 +209,11 @@ public final class LintMain {
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.typeCount(),
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.fileCount(),
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.skippedFiles());
+        }
+
+        if (itemsCheck) {
+            runItemsCheck(out);
+            return;
         }
 
         if (apiCheck) {
@@ -1010,6 +1017,56 @@ public final class LintMain {
             System.exit(1);
         }
     }
+    /** 物品组件自检：属性修饰解析与默认值、非法 operation/slot 的拒绝。 */
+    private static void runItemsCheck(PrintStream out) {
+        int failures = 0;
+        out.println("\n== 物品组件自检 ==");
+
+        try {
+            java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("uniyaml-items");
+            String yaml = "items:\n"
+                    + "  uniyaml:ruby_charm:\n"
+                    + "    texture: minecraft:item/diamond\n"
+                    + "    fire_resistant: true\n"
+                    + "    unbreakable: true\n"
+                    + "    attributes:\n"
+                    + "      - attribute: minecraft:generic.armor\n"
+                    + "        amount: 4\n"
+                    + "        slot: head\n"
+                    + "      - attribute: minecraft:generic.luck\n"
+                    + "        amount: 1\n"
+                    + "        operation: add_multiplied_base\n";
+            java.nio.file.Files.writeString(dir.resolve("items.yaml"), yaml);
+            var content = com.uniyaml.core.content.ContentBootstrap.load(dir);
+            var def = content.items().get("uniyaml:ruby_charm");
+            failures += check(def != null && def.attributes().size() == 2
+                    && def.attributes().get(0).slot().equals("head")
+                    && def.attributes().get(1).operation().equals("add_multiplied_base"),
+                    "属性修饰解析与默认值", out);
+            failures += check(def != null && Boolean.TRUE.equals(def.fireResistant())
+                    && Boolean.TRUE.equals(def.unbreakable()), "组件布尔字段", out);
+
+            String bad = "items:\n  uniyaml:bad_charm:\n    texture: minecraft:item/diamond\n"
+                    + "    attributes:\n      - attribute: minecraft:generic.armor\n"
+                    + "        amount: 1\n        operation: explode\n";
+            java.nio.file.Files.writeString(dir.resolve("bad.yaml"), bad);
+            var badContent = com.uniyaml.core.content.ContentBootstrap.load(dir);
+            failures += check(badContent.diagnostics().stream()
+                            .anyMatch(d -> d.code().equals("UY002")),
+                    "非法 operation 被拒绝", out);
+
+            java.nio.file.Files.deleteIfExists(dir.resolve("items.yaml"));
+            java.nio.file.Files.deleteIfExists(dir.resolve("bad.yaml"));
+            java.nio.file.Files.deleteIfExists(dir);
+        } catch (Exception e) {
+            failures += check(false, "物品组件自检异常: " + e.getMessage(), out);
+        }
+
+        if (failures > 0) {
+            System.exit(1);
+        }
+    }
+
     /** 对外 API 自检：KubeJS 侧能查到的数据面。 */
     private static void runApiCheck(PrintStream out) {
         int failures = 0;

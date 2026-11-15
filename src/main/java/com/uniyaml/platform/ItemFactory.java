@@ -1,0 +1,77 @@
+package com.uniyaml.platform;
+
+import com.uniyaml.core.content.AttrMod;
+import com.uniyaml.core.content.ItemDef;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EquipmentSlotGroup;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
+import net.minecraft.world.item.component.Unbreakable;
+
+/**
+ * 把 YAML 里的物品组件字段落到 {@link Item.Properties} 上。
+ *
+ * <p>只处理"数据能表达"的组件（属性修饰、不可破坏、附魔光效、抗火）；
+ * 行为类（右键能力、穿上触发）不在这里。</p>
+ */
+public final class ItemFactory {
+
+    private ItemFactory() {
+    }
+
+    public static Item.Properties decorate(Item.Properties properties, ItemDef def) {
+        if (Boolean.TRUE.equals(def.fireResistant())) {
+            properties.fireResistant();
+        }
+        if (Boolean.TRUE.equals(def.unbreakable())) {
+            properties.component(DataComponents.UNBREAKABLE, new Unbreakable(true));
+        }
+        if (Boolean.TRUE.equals(def.glint())) {
+            properties.component(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+        }
+        if (def.attributes() != null && !def.attributes().isEmpty()) {
+            ItemAttributeModifiers.Builder builder = ItemAttributeModifiers.builder();
+            int index = 0;
+            for (AttrMod mod : def.attributes()) {
+                index++;
+                var holder = BuiltInRegistries.ATTRIBUTE.getHolder(
+                        ResourceLocation.parse(mod.attribute()));
+                if (holder.isEmpty()) {
+                    continue;
+                }
+                builder.add(holder.get(), new AttributeModifier(
+                                ResourceLocation.fromNamespaceAndPath(def.namespace(),
+                                        "attr_" + def.path() + "_" + index),
+                                mod.amount(), operation(mod.operation())),
+                        slot(mod.slot()));
+            }
+            properties.component(DataComponents.ATTRIBUTE_MODIFIERS, builder.build());
+        }
+        return properties;
+    }
+
+    private static AttributeModifier.Operation operation(String name) {
+        return switch (name) {
+            case "add_multiplied_base" -> AttributeModifier.Operation.ADD_MULTIPLIED_BASE;
+            case "add_multiplied_total" -> AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL;
+            default -> AttributeModifier.Operation.ADD_VALUE;
+        };
+    }
+
+    private static EquipmentSlotGroup slot(String name) {
+        return switch (name) {
+            case "hand" -> EquipmentSlotGroup.HAND;
+            case "mainhand" -> EquipmentSlotGroup.MAINHAND;
+            case "offhand" -> EquipmentSlotGroup.OFFHAND;
+            case "head" -> EquipmentSlotGroup.HEAD;
+            case "chest" -> EquipmentSlotGroup.CHEST;
+            case "legs" -> EquipmentSlotGroup.LEGS;
+            case "feet" -> EquipmentSlotGroup.FEET;
+            case "body" -> EquipmentSlotGroup.BODY;
+            default -> EquipmentSlotGroup.ANY;
+        };
+    }
+}

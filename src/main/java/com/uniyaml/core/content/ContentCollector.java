@@ -35,7 +35,8 @@ public final class ContentCollector {
     private static final List<String> RARITIES = List.of("common", "uncommon", "rare", "epic");
 
     private static final Set<String> ITEM_FIELDS = Set.of("model", "texture", "stack", "rarity",
-            "durability", "food", "tool", "tier", "lang", "tags");
+            "durability", "food", "tool", "tier", "fire_resistant", "unbreakable", "glint",
+            "attributes", "lang", "tags");
     private static final Set<String> BLOCK_FIELDS = Set.of("model", "texture", "model_type", "block_type",
             "hardness", "resistance", "light", "sound", "requires_tool", "lang", "tags", "item_tags");
 
@@ -107,8 +108,14 @@ public final class ContentCollector {
                 continue;
             }
 
+            Boolean fireResistant = fields.bool("fire_resistant").orElse(null);
+            Boolean unbreakable = fields.bool("unbreakable").orElse(null);
+            Boolean glint = fields.bool("glint").orElse(null);
+            List<AttrMod> attributes = parseAttributes(body, diagnostics);
+
             items.put(entry.key(), new ItemDef(entry.key(), model, texture, stack, rarity,
-                    durability, food, tool, tier, lang, tags, entry.value().span()));
+                    durability, food, tool, tier, fireResistant, unbreakable, glint, attributes,
+                    lang, tags, entry.value().span()));
         }
 
         return items;
@@ -413,6 +420,77 @@ public final class ContentCollector {
         model.put("textures", textures);
         return model;
     }
+    /** 解析物品的 `attributes`（映射到 1.21 的 attribute_modifiers 组件）。 */
+    private static List<AttrMod> parseAttributes(YamlMap body, List<Diagnostic> diagnostics) {
+        List<AttrMod> result = new ArrayList<>();
+        YamlEntry entry = body.entry("attributes").orElse(null);
+        if (entry == null) {
+            return result;
+        }
+        if (!(entry.value() instanceof com.uniyaml.core.YamlSeq seq)) {
+            diagnostics.add(Diagnostic.error("UY004", entry.value().span(),
+                    "`attributes` 期望列表"));
+            return result;
+        }
+
+        int index = 0;
+        for (com.uniyaml.core.YamlNode node : seq.items()) {
+            index++;
+            if (!(node instanceof YamlMap map)) {
+                diagnostics.add(Diagnostic.error("UY004", node.span(),
+                        "`attributes` 的第 " + index + " 项期望映射"));
+                continue;
+            }
+            String attribute = stringValue(map, "attribute");
+            Double amount = numberValue(map, "amount");
+            if (attribute == null || amount == null) {
+                diagnostics.add(Diagnostic.error("UY003", map.span(),
+                        "第 " + index + " 条属性需要 `attribute` 与 `amount`"));
+                continue;
+            }
+            if (!attribute.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) {
+                diagnostics.add(Diagnostic.error("UY021", map.span(),
+                        "属性 id `" + attribute + "` 不合法（应为 namespace:path）"));
+                continue;
+            }
+            String operation = stringValue(map, "operation");
+            operation = operation == null ? "add_value" : operation;
+            if (!AttrMod.OPERATIONS.contains(operation)) {
+                diagnostics.add(Diagnostic.error("UY002", map.span(),
+                                "`operation: " + operation + "` 不支持")
+                        .withHint("可用: " + String.join(", ", AttrMod.OPERATIONS)));
+                continue;
+            }
+            String slot = stringValue(map, "slot");
+            slot = slot == null ? "any" : slot;
+            if (!AttrMod.SLOTS.contains(slot)) {
+                diagnostics.add(Diagnostic.error("UY002", map.span(),
+                                "`slot: " + slot + "` 不支持")
+                        .withHint("可用: " + String.join(", ", AttrMod.SLOTS)));
+                continue;
+            }
+            result.add(new AttrMod(attribute, amount, operation, slot));
+        }
+        return result;
+    }
+
+    private static String stringValue(YamlMap map, String key) {
+        return map.entry(key)
+                .filter(entry -> entry.value() instanceof com.uniyaml.core.YamlScalar scalar
+                        && scalar.value() instanceof String)
+                .map(entry -> (String) ((com.uniyaml.core.YamlScalar) entry.value()).value())
+                .orElse(null);
+    }
+
+    private static Double numberValue(YamlMap map, String key) {
+        return map.entry(key)
+                .filter(entry -> entry.value() instanceof com.uniyaml.core.YamlScalar scalar
+                        && scalar.value() instanceof Number)
+                .map(entry -> ((Number) ((com.uniyaml.core.YamlScalar) entry.value()).value())
+                        .doubleValue())
+                .orElse(null);
+    }
+
     private static Map<String, Object> blockState(String modelRef) {
         Map<String, Object> variant = new LinkedHashMap<>();
         variant.put("model", modelRef);

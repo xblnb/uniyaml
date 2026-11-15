@@ -124,6 +124,7 @@ public final class NeoForgePlatform implements Platform {
 
     private static Item createItem(ItemDef def) {
         Item.Properties properties = new Item.Properties().stacksTo(def.effectiveStack());
+        properties = com.uniyaml.platform.ItemFactory.decorate(properties, def);
 
         if (def.rarity() != null) {
             properties.rarity(Rarity.valueOf(def.rarity().toUpperCase(Locale.ROOT)));

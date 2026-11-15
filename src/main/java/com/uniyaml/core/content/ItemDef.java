@@ -13,6 +13,8 @@ import com.uniyaml.core.SourceSpan;
  */
 public record ItemDef(String id, String model, String texture, Integer stack, String rarity,
                       Integer durability, FoodDef food, String tool, String tier,
+                      Boolean fireResistant, Boolean unbreakable, Boolean glint,
+                      List<AttrMod> attributes,
                       Map<String, String> lang, List<String> tags, SourceSpan span) {
 
     public String namespace() {
@@ -44,6 +46,15 @@ public record ItemDef(String id, String model, String texture, Integer stack, St
         }
         if (durability != null) {
             append(text, "耐久 " + durability);
+        }
+        if (attributes != null && !attributes.isEmpty()) {
+            append(text, "属性 " + attributes.size());
+        }
+        if (Boolean.TRUE.equals(fireResistant)) {
+            append(text, "抗火");
+        }
+        if (Boolean.TRUE.equals(unbreakable)) {
+            append(text, "不可破坏");
         }
         if (food != null) {
             append(text, "食物 " + food.nutrition() + "/" + food.saturation());

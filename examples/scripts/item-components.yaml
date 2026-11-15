@@ -1,0 +1,24 @@
+# 物品组件（数据面）：属性、抗火、不可破坏、附魔光效。
+# 这正是 KubeJS + Curios 教程里"装备加属性"的那一半——不需要写一行代码。
+items:
+  uniyaml:ruby_charm:
+    texture: minecraft:item/diamond
+    fire_resistant: true
+    lang:
+      zh_cn: 红宝石护符
+      en_us: Ruby Charm
+    attributes:
+      - attribute: minecraft:generic.armor
+        amount: 4
+        slot: head
+      - attribute: minecraft:generic.luck
+        amount: 1
+        operation: add_value
+
+  uniyaml:ruby_totem:
+    texture: minecraft:item/emerald
+    unbreakable: true
+    glint: true
+    lang:
+      zh_cn: 不灭红宝石
+      en_us: Undying Ruby
