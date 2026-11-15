@@ -98,10 +98,11 @@ public final class LspFeatures {
                 fields.add(0, skeleton);
             }
             if (prefix.trim().isEmpty()) {
-                Object next = newRecipeItem(lines, typeIndex);
-                if (next != null) {
-                    fields.add(Math.min(1, fields.size()), next);
-                }
+                // 空行：像第一次写配方一样，先给"选模板"，再给当前配方的字段
+                List<Object> options = newRecipeTemplateItems(lines,
+                        indentOf(lines.get(typeIndex)).length() - 2);
+                options.addAll(fields);
+                return options;
             }
             if (!fields.isEmpty()) {
                 return fields;
@@ -111,7 +112,7 @@ public final class LspFeatures {
         // 在 recipes: 块里、还没写 type：给"整条配方"模板，选一个直接填空
         int recipesIndex = recipesIndex(lines, line);
         if (recipesIndex >= 0) {
-            return recipeBodyTemplates(indentOf(lines.get(recipesIndex)).length() + 2);
+            return recipeBodyTemplates(indentOf(lines.get(recipesIndex)).length() + 2, nextRecipeId(lines));
         }
 
         // 顶层（空文件或指令处）：先给指令，再给带 recipes: 头的完整模板
@@ -191,17 +192,17 @@ public final class LspFeatures {
         return items;
     }
 
-    private static List<Object> recipeBodyTemplates(int indent) {
+    private static List<Object> recipeBodyTemplates(int indent, String fullId) {
         List<Object> items = new ArrayList<>();
         int order = 0;
         for (RecipeTemplate template : TEMPLATES) {
             items.add(documented(filtered(snippet(template.type(),
-                            "配方模板 · " + template.display(), templateBody(template, indent),
+                            "配方模板 · " + template.display(), templateBodyWithId(template, indent, fullId),
                     "0" + order++), template.type() + " " + template.display()),
                     templateDocumentation(template)));
         }
         for (String type : generatedTypes()) {
-            String body = generatedBody(type, indent);
+            String body = generatedBodyWithId(type, indent, fullId, 2);
             if (body == null) {
                 continue;
             }
@@ -228,14 +229,18 @@ public final class LspFeatures {
     }
 
     private static String generatedBody(String type, int indent) {
+        return generatedBodyWithId(type, indent, "uniyaml:${1:new_recipe}", 2);
+    }
+
+    private static String generatedBodyWithId(String type, int indent, String fullId, int startTab) {
         String pad = " ".repeat(Math.max(0, indent));
         List<String> fields = com.uniyaml.core.recipe.RecipeTemplateGenerator
-                .bodyLines(type, pad + "  ", true, 2);
+                .bodyLines(type, pad + "  ", true, startTab);
         if (fields == null || fields.isEmpty()) {
             return null;
         }
         StringBuilder text = new StringBuilder();
-        text.append(pad).append("uniyaml:${1:new_recipe}:\n");
+        text.append(pad).append(fullId).append(":\n");
         text.append(pad).append("  type: ").append(type).append('\n');
         for (String line : fields) {
             text.append(line).append('\n');
@@ -294,9 +299,13 @@ public final class LspFeatures {
     }
 
     private static String templateBody(RecipeTemplate template, int indent) {
+        return templateBodyWithId(template, indent, "uniyaml:${1:new_recipe}");
+    }
+
+    private static String templateBodyWithId(RecipeTemplate template, int indent, String fullId) {
         String pad = " ".repeat(Math.max(0, indent));
         StringBuilder text = new StringBuilder();
-        text.append(pad).append("uniyaml:${1:new_recipe}:\n");
+        text.append(pad).append(fullId).append(":\n");
         text.append(pad).append("  type: ").append(template.type()).append('\n');
         for (String line : template.fields()) {
             text.append(pad).append("  ").append(line).append('\n');
@@ -1061,30 +1070,26 @@ public final class LspFeatures {
     }
 
     /** 在配方体里空行处给"同级新建配方"：唯一 id + 继承 type + 完整字段骨架。 */
-    private static Object newRecipeItem(List<String> lines, int typeIndex) {
-        int indent = indentOf(typeIndex < lines.size() ? lines.get(typeIndex) : "").length();
-        if (indent < 2) {
-            return null;
+    /** 空行处：给与第一次写配方相同的模板列表（唯一 id、缩进到 recipes 子级）。 */
+    private static List<Object> newRecipeTemplateItems(List<String> lines, int idIndent) {
+        String fullId = nextRecipeId(lines);
+        List<Object> items = new ArrayList<>();
+        int order = 0;
+        for (RecipeTemplate template : TEMPLATES) {
+            String text = "\n" + templateBodyWithId(template, idIndent, fullId);
+            items.add(documented(filtered(snippet(template.type(),
+                            "配方模板 · " + template.display(), text, "0" + order++),
+                    template.type() + " " + template.display()), templateDocumentation(template)));
         }
-        String idIndent = " ".repeat(indent - 2);
-        String fieldIndent = " ".repeat(indent);
-        String id = nextRecipeId(lines);
-        String idText = id.contains(":") ? id.substring(id.indexOf(':') + 1) : id;
-        String type = valueOf(lines.get(typeIndex), "type");
-        if (type.isBlank()) {
-            type = "minecraft:crafting_shapeless";
-        }
-        StringBuilder text = new StringBuilder();
-        text.append('\n').append(idIndent).append("uniyaml:${1:").append(idText).append("}:\n");
-        text.append(fieldIndent).append("type: ${2:").append(type).append('}');
-        List<String> fields = com.uniyaml.core.recipe.RecipeTemplateGenerator
-                .bodyLines(type, fieldIndent, true, 3);
-        if (fields != null) {
-            for (String line : fields) {
-                text.append('\n').append(line);
+        for (String type : generatedTypes()) {
+            String body = generatedBodyWithId(type, idIndent, fullId, 2);
+            if (body == null) {
+                continue;
             }
+            items.add(documented(filtered(snippet(type, "配方模板 · 契约",
+                            "\n" + body, "1" + order++), type), generatedDocumentation(type)));
         }
-        return filtered(snippet("新建配方", "新增配方 · 字段按契约生成", text.toString(), "0new"), "");
+        return items;
     }
 
     /** 已有同名 id 时给 _2/_3…，避免新配方一插就重复。 */
