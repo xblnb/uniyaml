@@ -21,7 +21,7 @@ public final class DatapackEmitter {
     /** 这些指令产出数据包内容，不交给运行时 handler 执行。 */
     public static final Set<String> DATA_DIRECTIVES =
             Set.of("recipes", "datapack", "items", "blocks", "recipe_remove", "tags", "recipes_patch",
-                    "loot", "worldgen");
+                    "loot", "worldgen", "advancement");
 
     private DatapackEmitter() {
     }
@@ -38,6 +38,16 @@ public final class DatapackEmitter {
                 case "recipes", "datapack" -> {
                     if (instruction.value() instanceof Map<?, ?> emitted) {
                         emitted.forEach((path, json) -> files.put(String.valueOf(path), String.valueOf(json)));
+                    }
+                }
+                case "advancement" -> {
+                    if (instruction.value() instanceof List<?> list) {
+                        for (Object item : list) {
+                            if (item instanceof com.uniyaml.core.advancement.AdvancementCompiler
+                                    .Advancement advancement) {
+                                files.put(advancement.path(), advancement.json());
+                            }
+                        }
                     }
                 }
                 case "loot" -> {

@@ -667,6 +667,13 @@ public final class LspFeatures {
             case "loot_table" -> List.of("pools", "type", "random_sequence", "functions");
             case "item_modifier" -> List.of("function", "conditions");
             case "recipe" -> List.of("type");
+            case "structure_set" -> List.of("structures", "placement", "random_sequence");
+            case "template_pool" -> List.of("name", "fallback", "elements");
+            case "dimension" -> List.of("type", "generator");
+            case "worldgen/biome" -> List.of("temperature", "downfall", "effects", "spawners",
+                    "spawn_costs", "carvers", "features");
+            case "worldgen/configured_feature" -> List.of("type", "config");
+            case "worldgen/placed_feature" -> List.of("feature", "placement");
             default -> dir.startsWith("tags/") ? List.of("values", "replace") : List.of();
         };
         List<Object> items = new ArrayList<>();

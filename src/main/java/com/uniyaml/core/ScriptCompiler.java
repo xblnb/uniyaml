@@ -225,6 +225,10 @@ public final class ScriptCompiler {
             case TAGS -> node instanceof YamlMap map
                     ? new Validated(true, com.uniyaml.core.tags.TagCollector.parse(map, diagnostics))
                     : fail(typeMismatch(ValueKind.TAGS, context, node, diagnostics));
+            case ADVANCEMENT -> node instanceof YamlMap map
+                    ? new Validated(true, com.uniyaml.core.advancement.AdvancementCompiler
+                            .compile(map, diagnostics))
+                    : fail(typeMismatch(ValueKind.ADVANCEMENT, context, node, diagnostics));
             case LOOT -> node instanceof YamlMap map
                     ? new Validated(true, com.uniyaml.core.loot.LootCompiler.compile(map, diagnostics))
                     : fail(typeMismatch(ValueKind.LOOT, context, node, diagnostics));

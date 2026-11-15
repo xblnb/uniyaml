@@ -62,6 +62,7 @@
 | 诊断延迟（p95 < 100 ms） | ✅ **10 条配方 12 ms / 200 条 29 ms** |
 | 编译器与游戏内一致 | ✅ **`examples/parity` 语料逐条相同（码 + 文件:行:列）** |
 | 特殊配方缩写（`assembly` / 模组简写） | ✅ **真机 `create:sequenced_assembly` 装载（2831→2832）；树仪式/溶解室与教程格式对齐** |
+| 进度/成就 `advancement:` | ✅ **title/icon/criteria/rewards 生成原版 JSON** |
 | 配方模板自动生成（按契约） | ✅ **40/40 模板通过校验；编辑器「补全字段（按契约生成）」同源** |
 
 ## 已实现的东西（这一轮）
@@ -372,6 +373,26 @@ recipes:
 ```
 
 （40 个类型 = 当前装了什么模组；模板本身能通过校验，直接复制改值。）
+
+### 7.5 进度/成就：`advancement:`
+
+```yaml
+advancement:
+  uniyaml:root:
+    title: 红宝石
+    description: 获得一颗红宝石
+    icon: uniyaml:ruby
+    frame: task
+    criteria:
+      has_ruby:
+        trigger: minecraft:inventory_changed
+        conditions: {items: [{items: "uniyaml:ruby"}]}
+    rewards: {experience: 10}
+```
+
+编译成 `data/<ns>/advancement/<path>.json`；`frame`、`background`、`parent`、
+`requirements`、`rewards.loot/recipes/function` 均可用。自检/文档见
+[docs/datapack.md](docs/datapack.md)。
 
 ### 8. 数据包直写：YAML 就是 JSON
 

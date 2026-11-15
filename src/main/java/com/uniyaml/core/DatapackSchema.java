@@ -84,6 +84,14 @@ public final class DatapackSchema {
             requireString(value, "type", "recipe", span, diagnostics);
         } else if (dir.equals("predicate") && !(value instanceof Map<?, ?>)) {
             diagnostics.add(Diagnostic.error("UY090", span, "`predicate` 必须是对象"));
+        } else if (dir.equals("structure_set")) {
+            validateStructureSet(value, span, diagnostics);
+        } else if (dir.equals("template_pool")) {
+            validateTemplatePool(value, span, diagnostics);
+        } else if (dir.equals("dimension")) {
+            requireString(value, "type", "dimension", span, diagnostics);
+        } else if (dir.equals("worldgen/biome")) {
+            validateBiome(value, span, diagnostics);
         }
     }
 
@@ -172,6 +180,50 @@ public final class DatapackSchema {
                                 "标签里的 `" + id + "` 不在注册表快照里")
                         .withHint("确认模组已安装，并重启服务端刷新 registry.json"));
             }
+        }
+    }
+
+    private static void validateStructureSet(Object value, SourceSpan span,
+                                             List<Diagnostic> diagnostics) {
+        if (!(value instanceof Map<?, ?> map)) {
+            diagnostics.add(Diagnostic.error("UY090", span, "`structure_set` 必须是对象"));
+            return;
+        }
+        Object structures = map.get("structures");
+        if (!(structures instanceof List<?> list) || list.isEmpty()) {
+            diagnostics.add(Diagnostic.error("UY090", span,
+                    "`structure_set` 缺少非空的 `structures`"));
+            return;
+        }
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> entry) || !(entry.get("structure") instanceof String)) {
+                diagnostics.add(Diagnostic.warning("UY090", span,
+                        "structure_set 的每一项需要 `structure`"));
+            }
+        }
+    }
+
+    private static void validateTemplatePool(Object value, SourceSpan span,
+                                             List<Diagnostic> diagnostics) {
+        if (!(value instanceof Map<?, ?> map)) {
+            diagnostics.add(Diagnostic.error("UY090", span, "`template_pool` 必须是对象"));
+            return;
+        }
+        if (!map.containsKey("elements") && !map.containsKey("fallback")) {
+            diagnostics.add(Diagnostic.error("UY090", span,
+                    "`template_pool` 需要 `elements` 或 `fallback`"));
+        }
+    }
+
+    private static void validateBiome(Object value, SourceSpan span,
+                                      List<Diagnostic> diagnostics) {
+        if (!(value instanceof Map<?, ?> map)) {
+            diagnostics.add(Diagnostic.error("UY090", span, "`worldgen/biome` 必须是对象"));
+            return;
+        }
+        if (!(map.get("effects") instanceof Map<?, ?>)) {
+            diagnostics.add(Diagnostic.error("UY090", span,
+                    "`worldgen/biome` 缺少 `effects` 对象"));
         }
     }
 

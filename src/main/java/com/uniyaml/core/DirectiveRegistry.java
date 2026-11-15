@@ -162,6 +162,22 @@ public final class DirectiveRegistry {
                                     name: uniyaml:ruby
                         """));
 
+        registry.register(Directive.scalar("advancement", ValueKind.ADVANCEMENT,
+                "声明进度/成就：title/icon/criteria 简写，编译成原版 advancement JSON。",
+                """
+                        advancement:
+                          uniyaml:root:
+                            title: 红宝石
+                            description: 获得一颗红宝石
+                            icon: uniyaml:ruby
+                            frame: task
+                            criteria:
+                              has_ruby:
+                                trigger: minecraft:inventory_changed
+                                conditions: {items: [{items: "uniyaml:ruby"}]}
+                            rewards: {experience: 10}
+                        """));
+
         registry.register(Directive.scalar("loot", ValueKind.LOOT,
                 "声明战利品表：drops 简写描述掉落，或 table 完整表原样写入。不带 `/` 的 id 视为方块掉落。",
                 """

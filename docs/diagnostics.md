@@ -73,6 +73,10 @@ budget (p95 < 100 ms): OK
 | `UY029` | 物品/方块定义与启动时不一致（要知道上次注册了什么） |
 | `UY090` | 数据包 JSON 形状不对（advancement 缺 criteria、loot_table 缺 pools、tags 缺 values 等） |
 | `UY092` | 标签里的物品/方块/流体不在注册表快照里 |
+| `UY100` | 进度 id / title / icon / parent 不合法 |
+| `UY101` | 进度定义必须是映射 |
+| `UY102` | 进度 criteria 缺失或 trigger 不合法 |
+| `UY103` | 进度 rewards 字段不合法 |
 | `UY064` | worldgen 改了要重启（要知道启动时加载了什么） |
 | `UY010` | 指令执行失败（要有真实事件/服务端） |
 
