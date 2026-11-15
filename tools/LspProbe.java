@@ -14,10 +14,14 @@ public final class LspProbe {
                 "-cp", classpath, "com.uniyaml.lsp.LspMain");
         builder.redirectError(ProcessBuilder.Redirect.INHERIT);
         Process process = builder.start();
+        System.out.println("spawned " + process.pid() + " cmd=" + String.join(" ", builder.command()));
+        System.out.flush();
 
         try {
             send(process.getOutputStream(),
                     "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}");
+            System.out.println("sent initialize");
+            System.out.flush();
             String init = read(process.getInputStream());
             boolean initOk = init != null && init.contains("textDocumentSync");
 

@@ -136,7 +136,14 @@ public final class LspMain {
             case "textDocument/didOpen", "textDocument/didChange", "textDocument/didSave" ->
                     publish(out, params);
             case "textDocument/completion" -> complete(out, id, params);
-            case "textDocument/codeAction" -> codeActions(out, id, params);
+            case "textDocument/codeAction" -> {
+                try {
+                    codeActions(out, id, params);
+                } catch (Exception e) {
+                    System.err.println("uniyaml-lsp codeAction: " + e);
+                    respond(out, id, List.of());
+                }
+            }
             default -> {
                 if (id != null) {
                     respond(out, id, null);

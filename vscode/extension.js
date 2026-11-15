@@ -6,6 +6,7 @@ let server = null;
 let diagnostics = null;
 let buffer = Buffer.alloc(0);
 let nextId = 1;
+const pending = new Map();
 
 function config() {
     return vscode.workspace.getConfiguration('uniyaml');
@@ -27,6 +28,14 @@ function send(message) {
     const body = Buffer.from(JSON.stringify(message), 'utf8');
     server.stdin.write(`Content-Length: ${body.length}\r\n\r\n`);
     server.stdin.write(body);
+}
+
+function request(method, params) {
+    return new Promise((resolve) => {
+        const id = nextId++;
+        pending.set(id, resolve);
+        send({ jsonrpc: '2.0', id, method, params });
+    });
 }
 
 function start(context) {
@@ -86,24 +95,36 @@ function onData(chunk) {
 function handle(message) {
     if (message.method === 'textDocument/publishDiagnostics') {
         applyDiagnostics(message.params);
+        return;
+    }
+    if (message.id !== undefined && pending.has(message.id)) {
+        const resolve = pending.get(message.id);
+        pending.delete(message.id);
+        resolve(message.result);
     }
 }
 
 function applyDiagnostics(params) {
     const uri = vscode.Uri.parse(params.uri);
     const items = (params.diagnostics || []).map((item) => {
-        const range = new vscode.Range(
-            item.range.start.line, item.range.start.character,
-            item.range.end.line, item.range.end.character);
-        const severity = item.severity === 1
-            ? vscode.DiagnosticSeverity.Error
-            : vscode.DiagnosticSeverity.Warning;
-        const diagnostic = new vscode.Diagnostic(range, item.message, severity);
+        const diagnostic = new vscode.Diagnostic(toRange(item.range), item.message,
+            item.severity === 1 ? vscode.DiagnosticSeverity.Error : vscode.DiagnosticSeverity.Warning);
         diagnostic.code = item.code;
         diagnostic.source = 'uniyaml';
         return diagnostic;
     });
     diagnostics.set(uri, items);
+}
+
+function toRange(range) {
+    return new vscode.Range(range.start.line, range.start.character, range.end.line, range.end.character);
+}
+
+function toLspRange(range) {
+    return {
+        start: { line: range.start.line, character: range.start.character },
+        end: { line: range.end.line, character: range.end.character }
+    };
 }
 
 function isUniYamlDocument(document) {
@@ -114,10 +135,50 @@ function isUniYamlDocument(document) {
     return normalized.includes('/uniyaml/') || normalized.endsWith('.uyaml');
 }
 
+/** 把 UY042/UY043 变成"一键接受影响"的快速修复。 */
+const codeActionProvider = {
+    async provideCodeActions(document, range, context) {
+        if (!server || !isUniYamlDocument(document) || !context.diagnostics.length) {
+            return [];
+        }
+        const result = await request('textDocument/codeAction', {
+            textDocument: { uri: document.uri.toString() },
+            range: toLspRange(range),
+            context: {
+                diagnostics: context.diagnostics.map((diagnostic) => ({
+                    code: diagnostic.code,
+                    range: toLspRange(diagnostic.range),
+                    message: diagnostic.message
+                }))
+            }
+        });
+        if (!Array.isArray(result)) {
+            return [];
+        }
+        return result.map((action) => {
+            const fix = new vscode.CodeAction(action.title, vscode.CodeActionKind.QuickFix);
+            fix.edit = new vscode.WorkspaceEdit();
+            const changes = (action.edit && action.edit.changes) || {};
+            for (const target of Object.keys(changes)) {
+                for (const edit of changes[target]) {
+                    fix.edit.replace(vscode.Uri.parse(target), toRange(edit.range), edit.newText);
+                }
+            }
+            return fix;
+        });
+    }
+};
+
 function activate(context) {
     diagnostics = vscode.languages.createDiagnosticCollection('uniyaml');
     context.subscriptions.push(diagnostics);
     start(context);
+
+    context.subscriptions.push(
+        vscode.languages.registerCodeActionsProvider({ language: 'yaml' }, codeActionProvider, {
+            providedCodeActionKinds: [vscode.CodeActionKind.QuickFix]
+        })
+    );
 
     const sync = (document) => {
         if (!server || !isUniYamlDocument(document)) {
