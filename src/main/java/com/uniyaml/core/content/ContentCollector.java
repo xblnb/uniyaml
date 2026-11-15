@@ -36,7 +36,7 @@ public final class ContentCollector {
 
     private static final Set<String> ITEM_FIELDS = Set.of("model", "texture", "stack", "rarity",
             "durability", "food", "tool", "tier", "fire_resistant", "unbreakable", "glint",
-            "attributes", "lang", "tags");
+            "attributes", "name", "lore", "lang", "tags");
     private static final Set<String> BLOCK_FIELDS = Set.of("model", "texture", "model_type", "block_type",
             "hardness", "resistance", "light", "sound", "requires_tool", "lang", "tags", "item_tags");
 
@@ -112,10 +112,27 @@ public final class ContentCollector {
             Boolean unbreakable = fields.bool("unbreakable").orElse(null);
             Boolean glint = fields.bool("glint").orElse(null);
             List<AttrMod> attributes = parseAttributes(body, diagnostics);
+            String name = fields.string("name").orElse(null);
+            List<String> lore = new ArrayList<>();
+            YamlEntry loreEntry = body.entry("lore").orElse(null);
+            if (loreEntry != null) {
+                if (loreEntry.value() instanceof YamlSeq loreSeq) {
+                    for (YamlNode line : loreSeq.items()) {
+                        if (line instanceof YamlScalar scalar
+                                && scalar.value() instanceof String text) {
+                            lore.add(text);
+                        } else {
+                            fields.fail("的 `lore` 每项都应是字符串");
+                        }
+                    }
+                } else {
+                    fields.fail("的 `lore` 期望列表");
+                }
+            }
 
             items.put(entry.key(), new ItemDef(entry.key(), model, texture, stack, rarity,
                     durability, food, tool, tier, fireResistant, unbreakable, glint, attributes,
-                    lang, tags, entry.value().span()));
+                    name, lore, lang, tags, entry.value().span()));
         }
 
         return items;

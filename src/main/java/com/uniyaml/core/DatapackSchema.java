@@ -47,6 +47,8 @@ public final class DatapackSchema {
         rest = rest.substring(slash + 1); // 去掉命名空间
         if (rest.endsWith(".json")) {
             rest = rest.substring(0, rest.length() - 5);
+        } else if (rest.endsWith(".mcfunction")) {
+            rest = rest.substring(0, rest.length() - 11);
         }
         String best = "";
         for (String dir : DIRECTORIES) {
@@ -189,8 +191,12 @@ public final class DatapackSchema {
     public static String fullPath(String key, String namespace) {
         String text = key.trim();
         String ns = namespace == null || namespace.isBlank() ? "uniyaml" : namespace;
+        boolean function = text.endsWith(".mcfunction");
         if (text.startsWith("data/") || text.startsWith("assets/")) {
-            return text.endsWith(".json") ? text : text + ".json";
+            if (text.endsWith(".json") || text.endsWith(".mcfunction")) {
+                return text;
+            }
+            return text + (function ? "" : ".json");
         }
         int colon = text.indexOf(':');
         if (colon > 0 && colon < text.indexOf('/')) {
@@ -204,7 +210,10 @@ public final class DatapackSchema {
         String rest = text;
         if (rest.endsWith(".json")) {
             rest = rest.substring(0, rest.length() - 5);
+        } else if (rest.endsWith(".mcfunction")) {
+            rest = rest.substring(0, rest.length() - 11);
         }
-        return "data/" + ns + "/" + rest + ".json";
+        boolean isFunction = dir.equals("function");
+        return "data/" + ns + "/" + rest + (isFunction ? ".mcfunction" : ".json");
     }
 }

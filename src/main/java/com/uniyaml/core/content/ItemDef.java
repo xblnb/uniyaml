@@ -14,7 +14,7 @@ import com.uniyaml.core.SourceSpan;
 public record ItemDef(String id, String model, String texture, Integer stack, String rarity,
                       Integer durability, FoodDef food, String tool, String tier,
                       Boolean fireResistant, Boolean unbreakable, Boolean glint,
-                      List<AttrMod> attributes,
+                      List<AttrMod> attributes, String name, List<String> lore,
                       Map<String, String> lang, List<String> tags, SourceSpan span) {
 
     public String namespace() {

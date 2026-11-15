@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 public final class DatapackValidator {
 
     private static final Pattern PATH =
-            Pattern.compile("^(data|assets)/[a-z0-9_.-]+/[A-Za-z0-9_./-]+\\.json$");
+            Pattern.compile("^(data|assets)/[a-z0-9_.-]+/[A-Za-z0-9_./-]+\\.(json|mcfunction)$");
 
     private DatapackValidator() {
     }
@@ -54,6 +54,16 @@ public final class DatapackValidator {
                 continue;
             }
 
+            if (path.endsWith(".mcfunction")) {
+                if (!(entry.value() instanceof YamlScalar scalar)
+                        || !(scalar.value() instanceof String text)) {
+                    diagnostics.add(Diagnostic.error("UY025", entry.value().span(),
+                            "`.mcfunction` 的值必须是字符串（函数正文）"));
+                    continue;
+                }
+                emitted.put(path, text.endsWith("\n") ? text : text + "\n");
+                continue;
+            }
             RawJson.Result result = RawJson.tree(entry.value(), diagnostics);
             if (result.ok()) {
                 emitted.put(path, JsonWriter.write(result.value()));

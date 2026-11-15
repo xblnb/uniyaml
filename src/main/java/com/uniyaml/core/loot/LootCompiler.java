@@ -50,7 +50,7 @@ public final class LootCompiler {
     private static final Set<String> TABLE_FIELDS = Set.of("drops", "table", "type", "random_sequence");
     private static final Set<String> DROP_FIELDS = Set.of(
             "item", "tag", "count", "chance", "weight", "fortune", "smelt", "expand",
-            "silk_touch_only", "no_silk_touch", "explosion_decay");
+            "silk_touch_only", "no_silk_touch", "explosion_decay", "conditions");
 
     private LootCompiler() {
     }
@@ -303,6 +303,10 @@ public final class LootCompiler {
         if (noSilk) {
             conditions.add(object("condition", "minecraft:inverted", "term", silkTouchCondition()));
         }
+        YamlEntry conditionEntry = drop.entry("conditions").orElse(null);
+        if (conditionEntry != null && !extraConditions(conditionEntry.value(), conditions, diagnostics)) {
+            return null;
+        }
         if (!conditions.isEmpty()) {
             entry.put("conditions", conditions);
         }
@@ -437,10 +441,121 @@ public final class LootCompiler {
         return object("type", "minecraft:uniform", "min", min, "max", max);
     }
 
+    // ---------------------------------------------------------------- 条件
+
+    /** 掉落项上的条件：工具、附魔、击杀者、爆炸、概率。 */
+    private static boolean extraConditions(YamlNode node, List<Object> out,
+                                           List<Diagnostic> diagnostics) {
+        if (!(node instanceof YamlSeq seq)) {
+            diagnostics.add(Diagnostic.error("UY074", node.span(),
+                            "`conditions` 必须是列表")
+                    .withHint("例如：\n  conditions:\n    - tool: \"#minecraft:pickaxes\"\n"
+                            + "    - chance: 0.1"));
+            return false;
+        }
+        for (YamlNode item : seq.items()) {
+            if (!(item instanceof YamlMap condition)) {
+                diagnostics.add(Diagnostic.error("UY074", item.span(),
+                        "`conditions` 的每一项必须是映射"));
+                return false;
+            }
+            for (YamlEntry field : condition.entries()) {
+                switch (field.key()) {
+                    case "chance" -> {
+                        Double chance = doubleOf(field.value());
+                        if (chance == null || chance < 0 || chance > 1) {
+                            diagnostics.add(Diagnostic.error("UY074", field.value().span(),
+                                    "`chance` 必须在 0 到 1 之间"));
+                            return false;
+                        }
+                        out.add(object("condition", "minecraft:random_chance", "chance", chance));
+                    }
+                    case "tool" -> {
+                        String tool = stringOf(field.value());
+                        if (tool == null || tool.isBlank()) {
+                            diagnostics.add(Diagnostic.error("UY074", field.value().span(),
+                                    "`tool` 必须是物品 id 或 \"#标签\""));
+                            return false;
+                        }
+                        Map<String, Object> predicate = new LinkedHashMap<>();
+                        predicate.put("items", List.of(tool));
+                        out.add(object("condition", "minecraft:match_tool", "predicate", predicate));
+                    }
+                    case "enchantment" -> {
+                        String enchantment = stringOf(field.value());
+                        if (enchantment == null || !ID.matcher(enchantment).matches()) {
+                            diagnostics.add(Diagnostic.error("UY074", field.value().span(),
+                                    "`enchantment` 必须是附魔 id"));
+                            return false;
+                        }
+                        int minLevel = 1;
+                        YamlEntry levelEntry = condition.entry("min_level").orElse(null);
+                        if (levelEntry != null) {
+                            Integer level = intOf(levelEntry.value());
+                            if (level == null || level < 1) {
+                                diagnostics.add(Diagnostic.error("UY074", levelEntry.value().span(),
+                                        "`min_level` 必须是 ≥1 的整数"));
+                                return false;
+                            }
+                            minLevel = level;
+                        }
+                        Map<String, Object> levels = new LinkedHashMap<>();
+                        levels.put("min", minLevel);
+                        Map<String, Object> enchantmentPredicate = new LinkedHashMap<>();
+                        enchantmentPredicate.put("enchantments", enchantment);
+                        enchantmentPredicate.put("levels", levels);
+                        Map<String, Object> predicates = new LinkedHashMap<>();
+                        predicates.put("minecraft:enchantments", List.of(enchantmentPredicate));
+                        Map<String, Object> toolPredicate = new LinkedHashMap<>();
+                        toolPredicate.put("predicates", predicates);
+                        out.add(object("condition", "minecraft:match_tool",
+                                "predicate", toolPredicate));
+                    }
+                    case "killed_by_player" -> {
+                        if (Boolean.TRUE.equals(boolOf(field.value()))) {
+                            out.add(object("condition", "minecraft:killed_by_player"));
+                        }
+                    }
+                    case "survives_explosion" -> {
+                        if (Boolean.TRUE.equals(boolOf(field.value()))) {
+                            out.add(object("condition", "minecraft:survives_explosion"));
+                        }
+                    }
+                    case "min_level" -> {
+                        // 由 enchantment 读取
+                    }
+                    default -> {
+                        diagnostics.add(Diagnostic.error("UY002", field.keySpan(),
+                                        "条件里没有字段 `" + field.key() + "`")
+                                .withHint("可用: chance, tool, enchantment, min_level, "
+                                        + "killed_by_player, survives_explosion"));
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
     // ---------------------------------------------------------------- 取值工具
 
     private static String stringOf(YamlNode node) {
         return node instanceof YamlScalar scalar && scalar.value() instanceof String text ? text : null;
+    }
+
+    private static Double doubleOf(YamlNode node) {
+        return node instanceof YamlScalar scalar && scalar.value() instanceof Number number
+                ? number.doubleValue() : null;
+    }
+
+    private static Integer intOf(YamlNode node) {
+        return node instanceof YamlScalar scalar && scalar.value() instanceof Number number
+                ? number.intValue() : null;
+    }
+
+    private static Boolean boolOf(YamlNode node) {
+        return node instanceof YamlScalar scalar && scalar.value() instanceof Boolean value
+                ? value : null;
     }
 
     /** 可选布尔：字段不存在返回 fallback；存在但类型错返回 null（并报错）。 */

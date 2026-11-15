@@ -1796,9 +1796,36 @@ public final class LintMain {
         var removeCompiled = new com.uniyaml.core.ScriptCompiler(
                 com.uniyaml.core.DirectiveRegistry.builtin())
                 .compile(new com.uniyaml.core.SourceFile(java.nio.file.Path.of("d.yaml"), remove));
-        failures += check(removeCompiled.diagnostics().stream()
-                        .anyMatch(d -> d.code().equals("UY058")),
-                "删除单个条目被明确拒绝", out);
+        java.util.List<com.uniyaml.core.tags.TagCollector.TagDef> removeDefs =
+                new java.util.ArrayList<>();
+        for (var instruction : removeCompiled.instructions()) {
+            if ("tags".equals(instruction.directive())
+                    && instruction.value() instanceof java.util.List<?> list) {
+                for (Object item : list) {
+                    if (item instanceof com.uniyaml.core.tags.TagCollector.TagDef def) {
+                        removeDefs.add(def);
+                    }
+                }
+            }
+        }
+        var noSnapshot = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        com.uniyaml.core.tags.TagCollector.emit(removeDefs, noSnapshot);
+        failures += check(noSnapshot.stream().anyMatch(d -> d.code().equals("UY058")),
+                "没有快照时 remove 明确报错", out);
+
+        com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.restoreTagContents(
+                java.util.Map.of("c:gems",
+                        java.util.List.of("minecraft:diamond", "minecraft:emerald")),
+                java.util.Map.of());
+        var withSnapshot = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        var removedFiles = com.uniyaml.core.tags.TagCollector.emit(removeDefs, withSnapshot);
+        String removedJson = removedFiles.values().stream().findFirst().orElse("");
+        failures += check(removedJson.contains("minecraft:emerald")
+                        && !removedJson.contains("minecraft:diamond")
+                        && removedJson.contains("\"replace\": true"),
+                "remove 基于快照删除条目", out);
+        com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.restoreTagContents(
+                java.util.Map.of(), java.util.Map.of());
 
         if (failures > 0) {
             System.exit(1);

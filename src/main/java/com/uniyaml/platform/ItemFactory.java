@@ -3,12 +3,14 @@ package com.uniyaml.platform;
 import com.uniyaml.core.content.AttrMod;
 import com.uniyaml.core.content.ItemDef;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
+import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.item.component.Unbreakable;
 
 /**
@@ -31,6 +33,13 @@ public final class ItemFactory {
         }
         if (Boolean.TRUE.equals(def.glint())) {
             properties.component(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+        }
+        if (def.name() != null && !def.name().isBlank()) {
+            properties.component(DataComponents.CUSTOM_NAME, Component.literal(def.name()));
+        }
+        if (def.lore() != null && !def.lore().isEmpty()) {
+            properties.component(DataComponents.LORE,
+                    new ItemLore(def.lore().stream().map(text -> (Component) Component.literal(text)).toList()));
         }
         if (def.attributes() != null && !def.attributes().isEmpty()) {
             ItemAttributeModifiers.Builder builder = ItemAttributeModifiers.builder();

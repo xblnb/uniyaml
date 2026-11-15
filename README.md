@@ -30,7 +30,7 @@
 | 断言（`assert:` 固定谓词） | ✅ **真实快照：产物检查/语言检查生效，自检 5/5** |
 | 生成器（`generate:` 只做替换） | ✅ **真机 2831（含 7 条标签驱动），自检 4/4** |
 | 配方批量改写（`recipes_patch`） | ✅ **真机把 `create:crushing/iron_ore` 输入改成铜矿** |
-| 标签编辑（`tags:` add/replace） | ✅ **真机生成 `data/c/tags/item/gems.json`** |
+| 标签编辑（`tags:` add/remove/replace） | ✅ **remove 基于服务端快照重建整表；真机生成 `data/c/tags/item/gems.json`** |
 | 复合方块（7 种） | ✅ **真机注册 7 个；变体表取自官方 blockstate，自检 12/12** |
 | KubeJS 共存 API（只读查询） | ✅ **自检 5/5，示例 `examples/kubejs/coexist.js`** |
 | 物品组件（attributes/抗火/不可破坏/光效） | ✅ **真机注册：属性 2 条 + 抗火；自检 3/3** |
@@ -461,6 +461,8 @@ items:
     rarity: rare
     lang: { en_us: Ruby, zh_cn: 红宝石 }
     tags: [uniyaml:gems]
+    name: 红宝石            # 自定义显示名
+    lore: ["第一行", "第二行"]  # 提示框行
 
 blocks:
   uniyaml:ruby_block:
@@ -468,7 +470,9 @@ blocks:
     model_type: cube_all         # 默认 cube_all
     lang: { en_us: Ruby Block, zh_cn: 红宝石块 }
     tags: [uniyaml:ruby_blocks]  # 方块标签
-    item_tags: [uniyaml:gems]    # 它的物品形态加入物品标签
+    item_tags: [uniyaml:gems]
+    name: 红宝石            # 自定义显示名
+    lore: ["第一行", "第二行"]  # 提示框行    # 它的物品形态加入物品标签
 ```
 
 一个物品生成物品模型、lang、物品标签；一个方块生成 blockstate、方块模型、物品模型、lang、方块/物品标签。

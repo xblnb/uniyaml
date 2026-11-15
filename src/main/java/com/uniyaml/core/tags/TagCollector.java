@@ -24,7 +24,7 @@ import com.uniyaml.core.YamlSeq;
 public final class TagCollector {
 
     public record TagDef(String kind, String id, boolean replace, List<String> values,
-                         SourceSpan span) {
+                         List<String> removed, boolean removeAll, SourceSpan span) {
     }
 
     private static final Set<String> KINDS = Set.of("item", "block", "fluid", "entity_type",
@@ -65,7 +65,9 @@ public final class TagCollector {
         }
 
         List<String> values = new ArrayList<>();
+        List<String> removed = new ArrayList<>();
         boolean replace = false;
+        boolean removeAll = false;
         boolean ok = true;
 
         for (YamlEntry field : body.entries()) {
@@ -98,11 +100,33 @@ public final class TagCollector {
                                 "`replace` 期望布尔值"));
                     }
                 }
-                case "remove", "remove_all" -> {
-                    ok = false;
-                    diagnostics.add(Diagnostic.error("UY058", field.keySpan(),
-                                    "数据包无法删除单个标签条目（`" + field.key() + "`）")
-                            .withHint("用 `replace: true` 重建该标签，只写你想要的条目"));
+                case "remove" -> {
+                    if (field.value() instanceof YamlSeq seq) {
+                        for (YamlNode item : seq.items()) {
+                            if (item instanceof YamlScalar scalar
+                                    && scalar.value() instanceof String text) {
+                                removed.add(text);
+                            } else {
+                                ok = false;
+                                diagnostics.add(Diagnostic.error("UY004", item.span(),
+                                        "`remove` 的每一项都应是 id 字符串"));
+                            }
+                        }
+                    } else {
+                        ok = false;
+                        diagnostics.add(Diagnostic.error("UY004", field.value().span(),
+                                "`remove` 期望列表"));
+                    }
+                }
+                case "remove_all" -> {
+                    if (field.value() instanceof YamlScalar scalar
+                            && scalar.value() instanceof Boolean flag) {
+                        removeAll = flag;
+                    } else {
+                        ok = false;
+                        diagnostics.add(Diagnostic.error("UY004", field.value().span(),
+                                "`remove_all` 期望布尔值"));
+                    }
                 }
                 default -> {
                     ok = false;
@@ -114,7 +138,8 @@ public final class TagCollector {
         }
 
         return ok ? java.util.Optional.of(new TagDef(kind, tagEntry.key(), replace,
-                List.copyOf(values), tagEntry.keySpan())) : java.util.Optional.empty();
+                List.copyOf(values), List.copyOf(removed), removeAll,
+                tagEntry.keySpan())) : java.util.Optional.empty();
     }
 
     /** 聚合多个文件的标签定义并生成 JSON。 */
@@ -128,7 +153,12 @@ public final class TagCollector {
                 continue;
             }
             Entry entry = merged.computeIfAbsent(def.kind() + "/" + def.id(),
-                    ignored -> new Entry(def.kind(), def.id()));
+                    ignored -> new Entry(def.kind(), def.id(), def.span()));
+            if (def.removeAll()) {
+                entry.removeAll = true;
+                entry.values.clear();
+                entry.removed.clear();
+            }
             if (def.replace()) {
                 if (entry.replace && !entry.values.isEmpty()) {
                     diagnostics.add(Diagnostic.warning("UY059", def.span(),
@@ -136,7 +166,10 @@ public final class TagCollector {
                 }
                 entry.replace = true;
                 entry.values.clear();
+                entry.removed.clear();
+                entry.removeAll = false;
             }
+            entry.removed.addAll(def.removed());
             for (String value : def.values()) {
                 if (!entry.values.contains(value)) {
                     entry.values.add(value);
@@ -145,20 +178,55 @@ public final class TagCollector {
         }
 
         Map<String, String> files = new LinkedHashMap<>();
-        merged.values().forEach(entry -> files.put(path(entry.kind, entry.id),
-                json(entry.replace, entry.values)));
+        for (Entry entry : merged.values()) {
+            Set<String> values = entry.values;
+            boolean replace = entry.replace;
+            if (entry.removeAll || !entry.removed.isEmpty()) {
+                List<String> base = baseContents(entry.kind, entry.id);
+                if (base.isEmpty()) {
+                    diagnostics.add(Diagnostic.error("UY058", entry.span,
+                                    "标签 `" + entry.id + "` 的 remove 需要注册表快照里的原内容")
+                            .withHint("启动一次服务端刷新 registry.json；"
+                                    + "或改用 `replace: true` 手写完整列表"));
+                    continue;
+                }
+                Set<String> mergedValues = new LinkedHashSet<>(base);
+                if (entry.removeAll) {
+                    mergedValues.clear();
+                }
+                mergedValues.removeAll(entry.removed);
+                mergedValues.addAll(entry.values);
+                values = mergedValues;
+                replace = true;
+            }
+            files.put(path(entry.kind, entry.id), json(replace, values));
+        }
         return files;
+    }
+
+    /** 原标签内容（来自服务端导出的注册表快照）。 */
+    private static List<String> baseContents(String kind, String id) {
+        var snapshot = com.uniyaml.core.registry.RegistrySnapshot.INSTANCE;
+        return switch (kind) {
+            case "item" -> snapshot.tagItems(id);
+            case "block" -> snapshot.tagBlocks(id);
+            default -> List.of();
+        };
     }
 
     private static final class Entry {
         private final String kind;
         private final String id;
         private boolean replace;
+        private boolean removeAll;
         private final Set<String> values = new LinkedHashSet<>();
+        private final Set<String> removed = new LinkedHashSet<>();
+        private final SourceSpan span;
 
-        private Entry(String kind, String id) {
+        private Entry(String kind, String id, SourceSpan span) {
             this.kind = kind;
             this.id = id;
+            this.span = span;
         }
     }
     private static String json(boolean replace, Set<String> values) {
