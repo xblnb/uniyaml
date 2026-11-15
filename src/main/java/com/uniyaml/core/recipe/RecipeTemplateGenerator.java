@@ -69,10 +69,10 @@ public final class RecipeTemplateGenerator {
                         + placeholder("minecraft:stone", snippet, counter) + ", count: "
                         + placeholder("1", snippet, counter) + "}");
                 case INGREDIENT -> lines.add(indent + field.name() + ": {item: "
-                        + placeholder("minecraft:stone", snippet, counter) + "}");
+                        + placeholder(ingredientDefault(field.name()), snippet, counter) + "}");
                 case INGREDIENT_LIST -> {
                     lines.add(indent + field.name() + ":");
-                    lines.add(indent + "  - " + placeholder("minecraft:stone", snippet, counter));
+                    lines.add(indent + "  - " + placeholder("minecraft:cobblestone", snippet, counter));
                 }
                 case ENUM -> lines.add(indent + field.name() + ": "
                         + placeholder(firstEnum(field), snippet, counter));
@@ -86,6 +86,13 @@ public final class RecipeTemplateGenerator {
             }
         }
         return lines;
+    }
+
+    /** 原料默认用圆石，产物默认用石头：新配方不会自己吃自己（UY043 自环）。 */
+    private static String ingredientDefault(String fieldName) {
+        String lower = fieldName == null ? "" : fieldName.toLowerCase(java.util.Locale.ROOT);
+        return lower.isEmpty() || lower.contains("ingredient") || lower.equals("input")
+                || lower.equals("inputs") ? "minecraft:cobblestone" : "minecraft:stone";
     }
 
     private static String firstEnum(RecipeField field) {
@@ -250,7 +257,7 @@ public final class RecipeTemplateGenerator {
                 element.put("amount", placeholder("1000", snippet, counter));
             }
         } else if (keys.contains("item")) {
-            element.put("item", placeholder("minecraft:stone", snippet, counter));
+            element.put("item", placeholder(ingredientDefault(fieldName), snippet, counter));
             if (keys.contains("count")) {
                 element.put("count", placeholder("1", snippet, counter));
             }

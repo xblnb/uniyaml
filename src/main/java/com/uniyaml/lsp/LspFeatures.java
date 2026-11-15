@@ -1073,7 +1073,7 @@ public final class LspFeatures {
                 text.append('\n').append(line);
             }
         }
-        return filtered(snippet("新建配方", "recipes · 同级（含字段）", text.toString(), "0new"), "");
+        return filtered(snippet("新建配方", "新增配方 · 字段按契约生成", text.toString(), "0new"), "");
     }
 
     /** 已有同名 id 时给 _2/_3…，避免新配方一插就重复。 */
