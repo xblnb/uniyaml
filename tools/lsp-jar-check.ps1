@@ -47,7 +47,7 @@ $text = cmd /c $command 2>&1 | Out-String
 $initOk = $text.Contains('textDocumentSync')
 $diagnosticsOk = $text.Contains('publishDiagnostics') -and $text.Contains('UY')
 $typeOk = $text.Contains('minecraft:crafting_shapeless')
-$directiveOk = $text.Contains('"label":"recipes"') -or $text.Contains('"label": "recipes"')
+$directiveOk = $text.Contains('"label":"datapack:"') -or $text.Contains('"label": "datapack:"')
 
 Write-Output ("one-jar initialize   : {0}" -f $(if ($initOk) { 'OK' } else { 'FAILED' }))
 Write-Output ("validation diagnosis : {0}" -f $(if ($diagnosticsOk) { 'OK' } else { 'FAILED' }))
