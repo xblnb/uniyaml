@@ -7,10 +7,13 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.uniyaml.core.Directive;
 import com.uniyaml.core.DirectiveRegistry;
@@ -26,6 +29,8 @@ import com.uniyaml.core.contract.ContractLibrary;
 import com.uniyaml.core.recipe.RecipeField;
 import com.uniyaml.core.recipe.RecipeSchemas;
 import com.uniyaml.core.recipe.RecipeType;
+import com.uniyaml.core.registry.ItemNames;
+import com.uniyaml.core.registry.RegistrySnapshot;
 import com.uniyaml.core.template.TemplateStore;
 
 /**
@@ -59,22 +64,694 @@ public final class LspFeatures {
             return templateItems(doc, workspaceRoot);
         }
 
+        // 在 `- fl:` 这种位置先给"这个元素允许的键"，而不是物品列表
+        List<Object> keyItems = elementKeyItems(lines, line, prefix);
+        if (keyItems != null) {
+            return keyItems;
+        }
+
+        // 物品/标签/流体槽：按 id、中文名、拼音都能搜；`#` 切标签模式
+        Slot slot = slotAt(lines, line, prefix);
+        if (slot != null) {
+            return switch (slot.kind()) {
+                case ITEM -> itemItems(slot.token());
+                case TAG -> tagItems(slot.token(), slot.withHash(), slot.quoted());
+                case FLUID -> fluidItems(slot.token());
+            };
+        }
+
         int typeIndex = enclosingTypeIndex(lines, line);
         if (typeIndex >= 0) {
             String type = valueOf(lines.get(typeIndex), "type");
             List<Object> fields = fieldItems(lines, typeIndex, type);
+            Object skeleton = skeletonItem(type, indentOf(lines.get(typeIndex)).length());
+            if (skeleton != null) {
+                fields.add(0, skeleton);
+            }
             if (!fields.isEmpty()) {
                 return fields;
             }
         }
-        return directiveItems();
+
+        // 在 recipes: 块里、还没写 type：给"整条配方"模板，选一个直接填空
+        int recipesIndex = recipesIndex(lines, line);
+        if (recipesIndex >= 0) {
+            return recipeBodyTemplates(indentOf(lines.get(recipesIndex)).length() + 2);
+        }
+
+        // 顶层（空文件或指令处）：给带 recipes: 头的完整模板 + 指令
+        List<Object> items = new ArrayList<>(fullRecipeTemplates());
+        items.addAll(directiveItems());
+        return items;
+    }
+
+    // ---------------------------------------------------------------- 配方模板
+
+    /** 一条可直接填空的配方模板：{@code fields} 不含 id 与 type 两行。 */
+    private record RecipeTemplate(String type, String display, List<String> fields) {
+    }
+
+    private static final List<RecipeTemplate> TEMPLATES = List.of(
+            new RecipeTemplate("create:crushing", "Create 粉碎（圆石 → 沙砾）", List.of(
+                    "ingredients:",
+                    "  - item: ${2:minecraft:cobblestone}",
+                    "results:",
+                    "  - id: ${3:minecraft:gravel}",
+                    "    count: ${4:2}",
+                    "processing_time: ${5:250}")),
+            new RecipeTemplate("create:milling", "Create 研磨", List.of(
+                    "ingredients:",
+                    "  - item: ${2:minecraft:cobblestone}",
+                    "results:",
+                    "  - id: ${3:minecraft:gravel}",
+                    "processing_time: ${4:250}")),
+            new RecipeTemplate("create:pressing", "Create 压板", List.of(
+                    "ingredients:",
+                    "  - item: ${2:minecraft:iron_ingot}",
+                    "results:",
+                    "  - id: ${3:create:iron_sheet}")),
+            new RecipeTemplate("create:mixing", "Create 混合", List.of(
+                    "ingredients:",
+                    "  - item: ${2:minecraft:water_bucket}",
+                    "  - item: ${3:minecraft:sugar}",
+                    "results:",
+                    "  - id: ${4:minecraft:potion}")),
+            new RecipeTemplate("minecraft:crafting_shapeless", "原版无序合成", List.of(
+                    "ingredients:",
+                    "  - minecraft:${2:stone}",
+                    "result: {id: ${3:minecraft:stick}, count: ${4:1}}")),
+            new RecipeTemplate("minecraft:crafting_shaped", "原版有序合成（九宫格）", List.of(
+                    "grid: |",
+                    "  ${2:XXX}",
+                    "  ${3:XXX}",
+                    "  ${4:XXX}",
+                    "key:",
+                    "  X: ${5:minecraft:stone}",
+                    "result: {id: ${6:minecraft:stone_bricks}, count: ${7:4}}")),
+            new RecipeTemplate("minecraft:smelting", "原版熔炼", List.of(
+                    "ingredient: {item: ${2:minecraft:iron_ore}}",
+                    "result: {id: ${3:minecraft:iron_ingot}}",
+                    "experience: ${4:0.1}",
+                    "cookingtime: ${5:200}")));
+
+    private static List<Object> fullRecipeTemplates() {
+        List<Object> items = new ArrayList<>();
+        int order = 0;
+        for (RecipeTemplate template : TEMPLATES) {
+            String body = templateBody(template, 2);
+            String text = "recipes:\n" + body;
+            items.add(snippet("recipes · " + template.display(), "插入一整条配方（含 recipes:）", text,
+                    "0" + order++));
+        }
+        return items;
+    }
+
+    private static List<Object> recipeBodyTemplates(int indent) {
+        List<Object> items = new ArrayList<>();
+        int order = 0;
+        for (RecipeTemplate template : TEMPLATES) {
+            items.add(snippet("recipes · " + template.display(), "插入一整条配方（直接填空）",
+                    templateBody(template, indent), "0" + order++));
+        }
+        return items;
+    }
+
+    /** 当前配方已经有 type：补一个"把这个类型的字段全部铺出来"的模板。 */
+    private static Object skeletonItem(String type, int indent) {
+        if (type == null || type.isBlank()) {
+            return null;
+        }
+        for (RecipeTemplate template : TEMPLATES) {
+            if (template.type().equals(type)) {
+                StringBuilder text = new StringBuilder();
+                for (String line : template.fields()) {
+                    if (text.length() > 0) {
+                        text.append('\n');
+                    }
+                    text.append(" ".repeat(indent)).append(line);
+                }
+                return snippet("补全字段：" + template.display(), "按契约把字段全部铺好，再改值",
+                        text.toString(), "0skeleton");
+            }
+        }
+        // 没有手写模板：按内置 schema / 契约字段生成占位
+        List<String> names = new ArrayList<>();
+        RecipeSchemas.all().stream().filter(candidate -> candidate.id().equals(type)).findFirst()
+                .ifPresent(candidate -> candidate.fields().stream()
+                        .filter(RecipeField::required)
+                        .forEach(field -> names.add(field.name())));
+        if (names.isEmpty()) {
+            ContractLibrary.INSTANCE.get(type).ifPresent(contract -> contract.fields().stream()
+                    .filter(field -> field.required())
+                    .forEach(field -> names.add(field.name())));
+        }
+        if (names.isEmpty()) {
+            return null;
+        }
+        StringBuilder text = new StringBuilder();
+        int index = 1;
+        for (String name : names) {
+            if (text.length() > 0) {
+                text.append('\n');
+            }
+            text.append(" ".repeat(indent)).append(name).append(": ${").append(index++).append(":value}");
+        }
+        return snippet("补全必需字段（" + type + "）", "按契约铺出必填字段", text.toString(), "0skeleton");
+    }
+
+    private static String templateBody(RecipeTemplate template, int indent) {
+        String pad = " ".repeat(Math.max(0, indent));
+        StringBuilder text = new StringBuilder();
+        text.append(pad).append("uniyaml:${1:new_recipe}:\n");
+        text.append(pad).append("  type: ").append(template.type()).append('\n');
+        for (String line : template.fields()) {
+            text.append(pad).append("  ").append(line).append('\n');
+        }
+        if (text.charAt(text.length() - 1) == '\n') {
+            text.setLength(text.length() - 1);
+        }
+        return text.toString();
+    }
+
+    private static Object snippet(String label, String detail, String insertText, String sortText) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("label", label);
+        item.put("kind", 15);
+        item.put("detail", detail);
+        item.put("sortText", sortText);
+        item.put("insertTextFormat", 2);
+        item.put("insertText", insertText);
+        return item;
+    }
+
+    /** 光标所在的 recipes: 块（行号），不在块里返回 -1。 */
+    private static int recipesIndex(List<String> lines, int line) {
+        int currentIndent = indentOf(line < lines.size() ? lines.get(line) : "").length();
+        for (int i = Math.min(line, lines.size() - 1); i >= 0; i--) {
+            String text = lines.get(i);
+            if (text.trim().equals("recipes:") && indentOf(text).length() < currentIndent) {
+                return i;
+            }
+            if (!text.trim().isEmpty() && indentOf(text).length() == 0 && !text.trim().startsWith("#")) {
+                if (text.trim().equals("recipes:")) {
+                    continue;
+                }
+                return -1;
+            }
+        }
+        return -1;
+    }
+
+    // ---------------------------------------------------------------- 物品 / 标签 / 流体补全
+
+    private enum SlotKind { ITEM, TAG, FLUID }
+
+    private record Slot(SlotKind kind, String token, boolean withHash, boolean quoted) {
+    }
+
+    private static final Pattern ITEM_INLINE =
+            Pattern.compile(".*\\b(?:item|ingredient)\\s*:\\s*[\"']?([^\"'\\s{}]*)$");
+    private static final Pattern FLUID_INLINE =
+            Pattern.compile(".*\\bfluid\\s*:\\s*[\"']?([^\"'\\s{}]*)$");
+    private static final Pattern TAG_INLINE =
+            Pattern.compile(".*\\btag\\s*:\\s*[\"']?([^\"'\\s{}]*)$");
+    private static final Pattern LIST_ITEM =
+            Pattern.compile("^\\s*-\\s+[\"']?([^\"'\\s{}]*)$");
+    private static final Pattern KEY_SYMBOL =
+            Pattern.compile(".*\\bkey\\s*:\\s*\\{[^}]*:\\s*[\"']?([^\"'\\s{}]*)$");
+    private static final Pattern RESULT_ID =
+            Pattern.compile(".*\\bresult\\s*:\\s*\\{[^}]*\\bid\\s*:\\s*[\"']?([^\"'\\s{}]*)$");
+    /** 块状 key 映射：{@code key:\n  X: minecraft:sto}。 */
+    private static final Pattern SYMBOL_VALUE =
+            Pattern.compile("^\\s*[A-Za-z0-9_]+\\s*:\\s*[\"']?([^\"'\\s{}]*)$");
+
+    private static final Map<String, String[]> PINYIN_CACHE = new java.util.HashMap<>();
+
+    // ---------------------------------------------------------------- 元素键补全
+
+    /**
+     * 例如在 {@code ingredients:} 下写 {@code - fl:} 时，给 {@code fluid:} 这类键，
+     * 而不是弹一堆物品 id。键的来源是契约里的 {@code x-element-keys}。
+     */
+    private static List<Object> elementKeyItems(List<String> lines, int line, String prefix) {
+        if (!prefix.matches("^\\s*-\\s+[A-Za-z0-9_]*:?\\s*$")) {
+            return null;
+        }
+        if (prefix.matches(".*:\\s+$")) {
+            return null; // 冒号后已经有空格：这是值的位置
+        }
+        String field = enclosingListField(lines, line);
+        if (field == null) {
+            return null;
+        }
+        int typeIndex = enclosingTypeIndex(lines, line);
+        if (typeIndex < 0) {
+            return null;
+        }
+        String type = valueOf(lines.get(typeIndex), "type");
+        List<String> keys = elementKeys(type, field);
+        if (keys.isEmpty()) {
+            return null;
+        }
+
+        String token = prefix.substring(prefix.lastIndexOf('-') + 1).trim();
+        boolean colon = token.endsWith(":");
+        if (colon) {
+            token = token.substring(0, token.length() - 1);
+        }
+        // 键已经写完整：交给值补全（用户再打空格/继续输入）
+        if (colon && keys.contains(token)) {
+            return null;
+        }
+
+        List<String> matched = new ArrayList<>();
+        for (String key : keys) {
+            if (token.isEmpty() || key.startsWith(token)) {
+                matched.add(key);
+            }
+        }
+        if (matched.isEmpty()) {
+            if (colon) {
+                // 冒号说明用户明确在写键：把这个类型允许的键全列出来，
+                // 而不是退回物品列表（crushing 没有 fluid 键时尤其重要）
+                matched.addAll(keys);
+            } else {
+                return null; // 不像键前缀（例如 - gl），退回物品补全
+            }
+        }
+
+        List<Object> items = new ArrayList<>();
+        for (String key : matched) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("label", key + ":");
+            item.put("kind", 14);
+            item.put("detail", keyDescription(key));
+            item.put("filterText", token + " " + key);
+            item.put("insertText", key + ":");
+            item.put("documentation", Map.of("kind", "markdown", "value",
+                    "**" + key + "** — " + keyDescription(key) + "\n\n`" + type + "` 的 `"
+                            + field + "` 元素可用键：" + String.join(", ", keys)));
+            items.add(item);
+        }
+        return items;
+    }
+
+    private static List<String> elementKeys(String type, String field) {
+        return ContractLibrary.INSTANCE.get(type)
+                .flatMap(entry -> entry.field(field))
+                .map(ContractLibrary.Field::elementKeys)
+                .orElse(List.of());
+    }
+
+    /** 光标所在的列表字段（ingredients / results）。 */
+    private static String enclosingListField(List<String> lines, int line) {
+        int indent = indentOf(line < lines.size() ? lines.get(line) : "").length();
+        for (int i = Math.min(line, lines.size() - 1) - 1; i >= 0 && i > line - 40; i--) {
+            String text = lines.get(i);
+            if (text.trim().isEmpty() || text.trim().startsWith("#")) {
+                continue;
+            }
+            if (indentOf(text).length() < indent) {
+                String key = text.trim();
+                if (key.equals("ingredients:") || key.equals("results:")) {
+                    return key.substring(0, key.length() - 1);
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String keyDescription(String key) {
+        return switch (key) {
+            case "item" -> "物品 id（例如 minecraft:stone）";
+            case "tag" -> "标签 id（不带 #）";
+            case "fluid" -> "流体 id（例如 minecraft:water）";
+            case "id" -> "物品或流体 id";
+            case "amount" -> "数量（整数）";
+            case "count" -> "数量（整数）";
+            case "chance" -> "概率（0–1）";
+            case "type" -> "元素类型（例如 neoforge:single）";
+            case "ingredients" -> "嵌套原料列表";
+            case "components" -> "物品组件";
+            default -> "键";
+        };
+    }
+
+    private static Slot slotAt(List<String> lines, int line, String prefix) {
+        if (inBlock(lines, line, "recipe_remove")) {
+            return null;
+        }
+        Matcher matcher = FLUID_INLINE.matcher(prefix);
+        if (matcher.matches()) {
+            return new Slot(SlotKind.FLUID, matcher.group(1), false,
+                    quotedBefore(prefix, matcher.group(1)));
+        }
+        matcher = TAG_INLINE.matcher(prefix);
+        if (matcher.matches()) {
+            return new Slot(SlotKind.TAG, matcher.group(1), false,
+                    quotedBefore(prefix, matcher.group(1)));
+        }
+        matcher = RESULT_ID.matcher(prefix);
+        if (matcher.matches()) {
+            return itemSlot(matcher.group(1), prefix);
+        }
+        matcher = KEY_SYMBOL.matcher(prefix);
+        if (matcher.matches()) {
+            return itemSlot(matcher.group(1), prefix);
+        }
+        // 块状写法：key: 下面每个符号一行
+        if (insideKeyMap(lines, line)) {
+            matcher = SYMBOL_VALUE.matcher(prefix);
+            if (matcher.matches() && !prefix.trim().endsWith(":")) {
+                return itemSlot(matcher.group(1), prefix);
+            }
+        }
+        // `ingredients:` 这种"键本身"不算，避免把键名替换成 id
+        if (!prefix.endsWith(":")) {
+            matcher = ITEM_INLINE.matcher(prefix);
+            if (matcher.matches()) {
+                return itemSlot(matcher.group(1), prefix);
+            }
+        }
+        matcher = LIST_ITEM.matcher(prefix);
+        if (matcher.matches() && insideIngredients(lines, line)) {
+            return itemSlot(matcher.group(1), prefix);
+        }
+        return null;
+    }
+
+    private static Slot itemSlot(String token, String prefix) {
+        boolean quoted = quotedBefore(prefix, token);
+        if (token.startsWith("#")) {
+            return new Slot(SlotKind.TAG, token.substring(1), true, quoted);
+        }
+        return new Slot(SlotKind.ITEM, token, false, quoted);
+    }
+
+    /** 当前行是否在块状 {@code key:} 映射里（每个符号一行）。 */
+    private static boolean insideKeyMap(List<String> lines, int line) {
+        int indent = indentOf(line < lines.size() ? lines.get(line) : "").length();
+        for (int i = Math.min(line, lines.size() - 1) - 1; i >= 0; i--) {
+            String text = lines.get(i);
+            if (text.trim().isEmpty() || text.trim().startsWith("#")) {
+                continue;
+            }
+            int lineIndent = indentOf(text).length();
+            if (lineIndent < indent) {
+                return text.trim().equals("key:");
+            }
+        }
+        return false;
+    }
+
+    /** token 前面紧挨着引号：说明已经处在字符串里，插入时不要再包引号。 */
+    private static boolean quotedBefore(String prefix, String token) {
+        int start = prefix.length() - token.length();
+        if (start <= 0) {
+            return false;
+        }
+        char previous = prefix.charAt(start - 1);
+        return previous == '"' || previous == '\'';
+    }
+
+    private record Candidate(String id, String name, int score) {
+    }
+
+    private static List<Object> itemItems(String token) {
+        RegistrySnapshot snapshot = RegistrySnapshot.INSTANCE;
+        if (!snapshot.loaded()) {
+            return List.of();
+        }
+        String needle = token == null ? "" : token.toLowerCase(Locale.ROOT);
+        Set<String> ids = new TreeSet<>();
+        ids.addAll(snapshot.items());
+        ids.addAll(snapshot.blocks());
+
+        List<Candidate> candidates = new ArrayList<>();
+        for (String id : ids) {
+            String name = ItemNames.INSTANCE.nameOf(id);
+            int score = score(needle, id, name);
+            if (score >= 0) {
+                candidates.add(new Candidate(id, name, score));
+            }
+        }
+        candidates.sort((a, b) -> a.score() != b.score()
+                ? Integer.compare(a.score(), b.score())
+                : a.id().compareTo(b.id()));
+
+        List<Object> items = new ArrayList<>();
+        for (Candidate candidate : candidates.subList(0, Math.min(60, candidates.size()))) {
+            String id = candidate.id();
+            String name = candidate.name();
+            String[] pinyin = pinyinOf(name);
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("label", id);
+            item.put("kind", 12);
+            item.put("detail", name == null ? "（无显示名）" : name);
+            item.put("filterText", filterText(token, id, name, pinyin));
+            item.put("sortText", candidate.score() + id);
+            item.put("insertText", id);
+            if (name != null) {
+                item.put("documentation", Map.of("kind", "markdown", "value",
+                        "**" + name + "**\n\n`" + id + "`\n\n按中文名、拼音或 id 都能搜到，选中插入的是 id。"));
+            }
+            items.add(item);
+        }
+        return items;
+    }
+
+    /** 分数越小越靠前；-1 表示不匹配。中文按名字，英文按 id/英文名/拼音。 */
+    private static int score(String needle, String id, String name) {
+        if (needle.isEmpty()) {
+            return 9;
+        }
+        String lowerId = id.toLowerCase(Locale.ROOT);
+        String path = lowerId.substring(lowerId.indexOf(':') + 1);
+        String lowerName = name == null ? "" : name.toLowerCase(Locale.ROOT);
+        String[] pinyin = pinyinOf(name);
+        boolean ascii = needle.matches("[a-z0-9_\\-]+");
+        boolean pinyinMatch = ascii && (pinyin[0].contains(needle)
+                || pinyin[1].contains(needle));
+        boolean nameMatch = lowerName.contains(needle);
+        boolean idMatch = lowerId.contains(needle);
+        if (!idMatch && !nameMatch && !pinyinMatch) {
+            return -1;
+        }
+        if (path.equals(needle)) {
+            return 0;
+        }
+        // 全拼/首字母完全相等（boli / bl）排在"路径前缀"前面，
+        // 否则 black_* 这类 id 会把 玻璃 挤出前 60 条
+        if (ascii && (pinyin[0].equals(needle) || pinyin[1].equals(needle))) {
+            return 1;
+        }
+        if (path.startsWith(needle)) {
+            return 2;
+        }
+        if (lowerId.startsWith(needle)) {
+            return 3;
+        }
+        if (lowerName.startsWith(needle)) {
+            return 4;
+        }
+        if (nameMatch) {
+            return 5;
+        }
+        if (pinyin[0].startsWith(needle) || pinyin[1].startsWith(needle)) {
+            return 6;
+        }
+        if (pinyinMatch) {
+            return 7;
+        }
+        return 8;
+    }
+
+    private static String[] pinyinOf(String name) {
+        if (name == null) {
+            return new String[]{"", ""};
+        }
+        return PINYIN_CACHE.computeIfAbsent(name,
+                key -> new String[]{com.uniyaml.core.registry.Pinyin.full(key),
+                        com.uniyaml.core.registry.Pinyin.initials(key)});
+    }
+
+    /** filterText 必须以用户输入开头，否则 VS Code 会把它过滤掉。 */
+    private static String filterText(String token, String id, String name, String[] pinyin) {
+        StringBuilder text = new StringBuilder(token == null ? "" : token).append(' ').append(id);
+        if (name != null) {
+            text.append(' ').append(name);
+        }
+        if (pinyin[0] != null && !pinyin[0].isEmpty()) {
+            text.append(' ').append(pinyin[0]).append(' ').append(pinyin[1]);
+        }
+        return text.toString();
+    }
+
+    private static List<Object> tagItems(String token, boolean withHash, boolean quoted) {
+        RegistrySnapshot snapshot = RegistrySnapshot.INSTANCE;
+        if (!snapshot.loaded()) {
+            return List.of();
+        }
+        String needle = token == null ? "" : token.toLowerCase(Locale.ROOT);
+        Set<String> tags = new TreeSet<>();
+        tags.addAll(snapshot.itemTags());
+        tags.addAll(snapshot.blockTags());
+
+        List<Object> items = new ArrayList<>();
+        List<String> ordered = new ArrayList<>(tags);
+        ordered.sort((a, b) -> {
+            int scoreA = tagScore(needle, a);
+            int scoreB = tagScore(needle, b);
+            return scoreA != scoreB ? Integer.compare(scoreA, scoreB) : a.compareTo(b);
+        });
+        int count = 0;
+        for (String id : ordered) {
+            if (tagScore(needle, id) < 0) {
+                continue;
+            }
+            if (count++ >= 60) {
+                break;
+            }
+            List<String> content = snapshot.tagItems(id);
+            if (content.isEmpty()) {
+                content = snapshot.tagBlocks(id);
+            }
+            StringBuilder preview = new StringBuilder();
+            int shown = 0;
+            for (String member : content) {
+                if (shown++ >= 12) {
+                    preview.append("- …（共 ").append(content.size()).append(" 个）");
+                    break;
+                }
+                String name = ItemNames.INSTANCE.nameOf(member);
+                preview.append("- ").append(name == null ? member : name)
+                        .append(" (`").append(member).append("`)\n");
+            }
+            String label = "#" + id;
+            String insertText;
+            if (!withHash) {
+                insertText = id;
+            } else if (quoted) {
+                // 已经写在引号里：只插内容
+                insertText = label;
+            } else {
+                // `#` 在 YAML 里是注释起点，必须包成字符串才是合法原料
+                insertText = "\"" + label + "\"";
+            }
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("label", label);
+            item.put("kind", 12);
+            item.put("detail", "标签 · " + content.size() + " 个物品");
+            item.put("filterText", (token == null ? "" : token) + " " + id + " " + label);
+            item.put("insertText", insertText);
+            item.put("documentation", Map.of("kind", "markdown", "value",
+                    "**" + label + "**\n\n" + (content.isEmpty()
+                            ? "（快照里没有记录内容，重启一次服务端会更新）"
+                            : preview.toString())));
+            items.add(item);
+        }
+        return items;
+    }
+
+    private static int tagScore(String needle, String id) {
+        String lower = id.toLowerCase(Locale.ROOT);
+        if (needle.isEmpty()) {
+            return 0;
+        }
+        String path = lower.substring(lower.indexOf(':') + 1);
+        if (lower.equals(needle) || path.equals(needle)) {
+            return 0;
+        }
+        if (path.startsWith(needle)) {
+            return 1;
+        }
+        if (lower.startsWith(needle)) {
+            return 2;
+        }
+        if (lower.contains(needle)) {
+            return 3;
+        }
+        return -1;
+    }
+
+    private static List<Object> fluidItems(String token) {
+        RegistrySnapshot snapshot = RegistrySnapshot.INSTANCE;
+        if (!snapshot.loaded() || snapshot.fluids().isEmpty()) {
+            return itemItems(token);
+        }
+        String needle = token == null ? "" : token.toLowerCase(Locale.ROOT);
+        List<Candidate> candidates = new ArrayList<>();
+        for (String id : snapshot.fluids()) {
+            String path = id.substring(id.indexOf(':') + 1);
+            if (path.startsWith("flowing_") || path.equals("flow") || path.equals("empty")) {
+                continue;
+            }
+            String name = ItemNames.INSTANCE.fluidNameOf(id);
+            int score = score(needle, id, name);
+            if (score >= 0) {
+                candidates.add(new Candidate(id, name, score));
+            }
+        }
+        candidates.sort((a, b) -> a.score() != b.score()
+                ? Integer.compare(a.score(), b.score())
+                : a.id().compareTo(b.id()));
+
+        List<Object> items = new ArrayList<>();
+        for (Candidate candidate : candidates.subList(0, Math.min(40, candidates.size()))) {
+            String id = candidate.id();
+            String name = candidate.name();
+            String[] pinyin = pinyinOf(name);
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("label", "💧 " + id);
+            item.put("kind", 12);
+            item.put("detail", (name == null ? "" : name + " · ") + "流体");
+            item.put("filterText", filterText(token, id, name, pinyin));
+            item.put("sortText", candidate.score() + id);
+            item.put("insertText", id);
+            item.put("documentation", Map.of("kind", "markdown", "value",
+                    "**" + (name == null ? id : name) + "**\n\n`" + id + "`\n\n流体字段只接受流体 id。"));
+            items.add(item);
+        }
+        return items;
+    }
+
+    private static boolean insideIngredients(List<String> lines, int line) {
+        int indent = indentOf(line < lines.size() ? lines.get(line) : "").length();
+        for (int i = line - 1; i >= 0 && i > line - 40; i--) {
+            String text = lines.get(i);
+            if (text.trim().isEmpty() || text.trim().startsWith("#")) {
+                continue;
+            }
+            if (indentOf(text).length() < indent && text.trim().equals("ingredients:")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 当前行是否落在某个顶层块（例如 recipe_remove:）里。 */
+    private static boolean inBlock(List<String> lines, int line, String key) {
+        int indent = indentOf(line < lines.size() ? lines.get(line) : "").length();
+        for (int i = Math.min(line, lines.size() - 1) - 1; i >= 0; i--) {
+            String text = lines.get(i);
+            if (text.trim().isEmpty() || text.trim().startsWith("#")) {
+                continue;
+            }
+            int lineIndent = indentOf(text).length();
+            if (lineIndent < indent && text.trim().equals(key + ":")) {
+                return true;
+            }
+            if (lineIndent == 0) {
+                return false;
+            }
+        }
+        return false;
     }
 
     private static List<Object> directiveItems() {
         List<Object> items = new ArrayList<>();
         for (Directive directive : DirectiveRegistry.builtin().all()) {
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("label", directive.id());
+            Map<String, Object> item = new LinkedHashMap<>();            item.put("label", directive.id());
             item.put("kind", 9);
             item.put("detail", directive.kind().label() + " · "
                     + Phase.of(directive.id()).label());

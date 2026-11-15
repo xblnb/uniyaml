@@ -61,6 +61,7 @@
 | 默认检查（引用 / 死路 / 循环） | ✅ **编辑器与游戏内同源；声明 id 不误报；UY040 精确到值** |
 | 诊断延迟（p95 < 100 ms） | ✅ **10 条配方 12 ms / 200 条 29 ms** |
 | 编译器与游戏内一致 | ✅ **`examples/parity` 语料逐条相同（码 + 文件:行:列）** |
+| 特殊配方缩写（`assembly` / 模组简写） | ✅ **真机 `create:sequenced_assembly` 装载（2831→2832）；树仪式/溶解室与教程格式对齐** |
 
 ## 已实现的东西（这一轮）
 
@@ -326,6 +327,41 @@ UniYAML: 世界生成已装载 configured_feature 1/1、placed_feature 1/1
 自检 11/11：`--worldgen-check`（三份文件、深板岩变体、放置顺序、`height` 原样透传、
 `biomes: false`、四个错误码）。完整字段表、阶段时序与 Fabric 差异见
 [docs/loot-worldgen.md](docs/loot-worldgen.md)。
+
+### 7.4 特殊配方：数据包缩写
+
+Create 序列装配、自然灵气树仪式、工业先锋溶解室这类配方本质是数据包 JSON。现在可以直接写短：
+
+```yaml
+recipes:
+  uniyaml:precision_mechanism_from_gold:
+    assembly:                        # 展开成 create:sequenced_assembly
+      input: minecraft:gold_ingot
+      transitional: create:incomplete_precision_mechanism
+      loops: 2
+      results:
+        - {item: create:precision_mechanism, chance: 1.0}
+      steps:
+        - deploying: {with: create:cogwheel}
+        - filling: {fluid: minecraft:water, amount: 250}
+        - pressing: {}
+```
+
+`transitional` 自动成为每一步的原料与产出，步骤类型自动补 `create:` 前缀，
+流体自动包成 `neoforge:single` 元素。未收录的模组类型还支持原料/产物简写：
+
+```yaml
+recipes:
+  naturesaura:tree_ritual/nature_altar:
+    type: naturesaura:tree_ritual
+    ingredients: [create:creative_blaze_cake, "#minecraft:planks"]   # 字符串/标签自动包裹
+    sapling: minecraft:oak_sapling
+    output: {item: naturesaura:nature_altar, count: 1}
+    time: 100
+```
+
+真机验证：序列装配示例在 Create 环境里 `Loaded 2831 → 2832`，且进入配方快照。
+完整规则与三个模组的对照示例见 [docs/special-recipes.md](docs/special-recipes.md)。
 
 ### 8. 数据包直写：YAML 就是 JSON
 

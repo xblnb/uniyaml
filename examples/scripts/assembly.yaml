@@ -1,0 +1,15 @@
+# 特殊配方：机制复杂的配方用 assembly: 写短，编译成标准数据包 JSON。
+# 说明与字段表见 docs/special-recipes.md
+recipes:
+  uniyaml:precision_mechanism_from_gold:
+    assembly:
+      input: minecraft:gold_ingot
+      transitional: create:incomplete_precision_mechanism
+      loops: 2
+      results:
+        - {item: create:precision_mechanism, chance: 1.0}
+        - {item: minecraft:gold_nugget, chance: 0.5}
+      steps:
+        - deploying: {with: create:cogwheel}
+        - filling: {fluid: minecraft:water, amount: 250}
+        - pressing: {}

@@ -290,6 +290,9 @@ public final class LspMain {
             ContractLibrary.INSTANCE.load(contractsDir);
             contractsMtime = contractsTime;
         }
+
+        // 物品显示名（服务端英文 / 客户端本地化）
+        com.uniyaml.core.registry.ItemNames.INSTANCE.loadIfChanged(ROOT.resolve("config/uniyaml"));
     }
 
     private static long mtime(Path path) {
@@ -479,7 +482,7 @@ public final class LspMain {
             return;
         }
         int[] position = positionOf(params);
-        respond(out, id, Map.of("isIncomplete", false,
+        respond(out, id, Map.of("isIncomplete", true,
                 "items", LspFeatures.completion(doc, position[0], position[1], ROOT)));
     }
 

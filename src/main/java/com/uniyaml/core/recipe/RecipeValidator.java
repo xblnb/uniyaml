@@ -54,6 +54,24 @@ public final class RecipeValidator {
                 continue;
             }
 
+            // 高难度配方的数据包缩写：机械动力序列装配
+            YamlEntry assemblyEntry = body.entry("assembly").orElse(null);
+            if (assemblyEntry != null) {
+                boolean onlyAssembly = body.entries().stream()
+                        .allMatch(field -> field.key().equals("assembly"));
+                if (!onlyAssembly) {
+                    diagnostics.add(Diagnostic.error("UY002", body.span(),
+                                    "配方 `" + id + "` 用 `assembly:` 时不能再写其它字段")
+                            .withHint("`assembly` 会展开成 create:sequenced_assembly 的完整 JSON"));
+                    continue;
+                }
+                Map<String, Object> json = new LinkedHashMap<>();
+                if (RecipeSugar.assembly(id, assemblyEntry, json, diagnostics)) {
+                    emitted.put(resourcePath(id), JsonWriter.write(json));
+                }
+                continue;
+            }
+
             YamlEntry typeEntry = body.entry("type").orElse(null);
             if (typeEntry == null) {
                 diagnostics.add(Diagnostic.error("UY003", body.span(),
@@ -112,6 +130,23 @@ public final class RecipeValidator {
             seen.add(entry.key());
             String context = "配方 `" + id + "` 的字段 `" + entry.key() + "` ";
 
+            // 有序合成的"九宫格"写法：grid: | 或 pattern 的二维数组
+            if ("minecraft:crafting_shaped".equals(typeId)
+                    && (entry.key().equals("grid") || entry.key().equals("pattern"))) {
+                List<String> rows = gridRows(entry.value(), entry.key(), diagnostics);
+                if (rows != null) {
+                    seen.add("pattern");
+                    patternEntry = entry;
+                    json.put("pattern", rows);
+                    continue;
+                }
+                if (entry.key().equals("grid")) {
+                    ok = false;
+                    continue;
+                }
+                // pattern 的普通写法交给下面的字段转换报错
+            }
+
             if (!type.known()) {
                 Object plain = toPlain(entry.value());
                 var contract = com.uniyaml.core.contract.ContractLibrary.INSTANCE.get(typeId);
@@ -143,7 +178,8 @@ public final class RecipeValidator {
                         }
                     }
                 }
-                json.put(entry.key(), plain);
+                // 未知/模组类型：原文做契约校验，写进数据包时套用简写展开
+                json.put(entry.key(), RecipeSugar.value(entry.key(), entry.value()));
                 continue;
             }
 
@@ -199,7 +235,46 @@ public final class RecipeValidator {
         return ok;
     }
 
-    /** 形状配方：pattern 里出现的字符必须在 key 里定义（空格除外）。 */
+    /**
+     * 解析"九宫格"：{@code grid: |} 的文本块，或 {@code pattern} 的二维数组。
+     * 普通的一维 pattern 列表返回 null，交回原有校验。
+     */
+    private static List<String> gridRows(YamlNode node, String field, List<Diagnostic> diagnostics) {
+        List<String> rows = new ArrayList<>();
+        if (node instanceof YamlScalar scalar && scalar.value() instanceof String text) {
+            for (String line : text.split("\n", -1)) {
+                String row = line.stripTrailing();
+                if (!row.isEmpty()) {
+                    rows.add(row);
+                }
+            }
+        } else if (node instanceof YamlSeq seq && !seq.items().isEmpty()
+                && seq.items().stream().allMatch(item -> item instanceof YamlSeq)) {
+            for (YamlNode rowNode : seq.items()) {
+                StringBuilder row = new StringBuilder();
+                for (YamlNode cell : ((YamlSeq) rowNode).items()) {
+                    if (cell instanceof YamlScalar cellScalar && cellScalar.value() != null) {
+                        row.append(cellScalar.value());
+                    }
+                }
+                rows.add(row.toString());
+            }
+        } else {
+            return null;
+        }
+
+        boolean valid = !rows.isEmpty() && rows.size() <= 3
+                && rows.stream().allMatch(row -> !row.isEmpty() && row.length() <= 3);
+        if (!valid) {
+            diagnostics.add(Diagnostic.error("UY023", node.span(),
+                            "`" + field + "` 的九宫格必须是 1–3 行，每行 1–3 个字符")
+                    .withHint("例如：\n  grid: |\n    QLQ\n    LOL\n    QLQ"));
+            return null;
+        }
+        return List.copyOf(rows);
+    }
+
+    /** pattern 里出现的字符必须在 key 里定义（空格除外）。 */
     private static boolean crossCheckShaped(String id, Map<String, Object> json,
                                             com.uniyaml.core.SourceSpan anchor, List<Diagnostic> diagnostics) {
         if (!"minecraft:crafting_shaped".equals(json.get("type"))) {

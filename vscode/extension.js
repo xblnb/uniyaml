@@ -4,6 +4,14 @@ const cp = require('child_process');
 const path = require('path');
 const discover = require('./discover');
 
+function log(...args) {
+    try {
+        console.log('[uniyaml]', ...args);
+    } catch (error) {
+        // 日志失败不影响功能
+    }
+}
+
 let server = null;
 let diagnostics = null;
 let buffer = Buffer.alloc(0);
@@ -40,8 +48,20 @@ function send(message) {
 
 function request(method, params) {
     return new Promise((resolve) => {
+        if (!server) {
+            resolve(null);
+            return;
+        }
         const id = nextId++;
-        pending.set(id, resolve);
+        // 语言服务器卡住/退出时不要让补全框一直转
+        const timer = setTimeout(() => {
+            pending.delete(id);
+            resolve(null);
+        }, 1500);
+        pending.set(id, (value) => {
+            clearTimeout(timer);
+            resolve(value);
+        });
         send({ jsonrpc: '2.0', id, method, params });
     });
 }
@@ -200,16 +220,134 @@ function toLspRange(range) {
     };
 }
 
+// ---------------------------------------------------------------- 补全 / 悬停 / 跳转
+
+function completionKind(kind) {
+    switch (kind) {
+        case 9: return vscode.CompletionItemKind.Module;
+        case 12: return vscode.CompletionItemKind.Value;
+        case 13: return vscode.CompletionItemKind.Enum;
+        case 14: return vscode.CompletionItemKind.Keyword;
+        case 15: return vscode.CompletionItemKind.Snippet;
+        default: return vscode.CompletionItemKind.Text;
+    }
+}
+
+function toCompletionItem(item) {
+    const completion = new vscode.CompletionItem(String(item.label || ''), completionKind(item.kind));
+    if (item.detail) {
+        completion.detail = String(item.detail);
+    }
+    if (item.documentation) {
+        const value = typeof item.documentation === 'string'
+            ? item.documentation
+            : (item.documentation.value || '');
+        if (value) {
+            completion.documentation = new vscode.MarkdownString(value);
+        }
+    }
+    if (item.insertText) {
+        completion.insertText = item.insertTextFormat === 2
+            ? new vscode.SnippetString(String(item.insertText))
+            : String(item.insertText);
+    }
+    if (item.filterText) {
+        completion.filterText = String(item.filterText);
+    }
+    if (item.sortText) {
+        completion.sortText = String(item.sortText);
+    }
+    return completion;
+}
+
+/** 替换范围：从光标往回吃掉 id/标签/中文词，`#` 也算在内。 */
+function tokenRange(document, position) {
+    const line = document.lineAt(position.line).text;
+    let start = position.character;
+    while (start > 0 && /[A-Za-z0-9_:#./\-]|[\u4e00-\u9fff]/.test(line.charAt(start - 1))) {
+        start--;
+    }
+    return new vscode.Range(position.line, start, position.line, position.character);
+}
+
+const completionProvider = {
+    async provideCompletionItems(document, position) {
+        if (!server || !isUniYamlDocument(document)) {
+            return new vscode.CompletionList([], false);
+        }
+        const result = await request('textDocument/completion', {
+            textDocument: { uri: documentId(document) },
+            position: { line: position.line, character: position.character }
+        });
+        // LSP 允许返回 CompletionItem[] 或 CompletionList {items, isIncomplete}
+        const rawItems = Array.isArray(result)
+            ? result
+            : (result && Array.isArray(result.items) ? result.items : []);
+        const items = rawItems.map(toCompletionItem);
+        const range = tokenRange(document, position);
+        for (const item of items) {
+            item.range = range;
+        }
+        // 必须告诉 VS Code "列表不完整"，否则它只在本地过滤第一次返回的列表，
+        // 后续输入（ashj、玻璃…）不会再向语言服务器要新结果
+        const incomplete = result && typeof result.isIncomplete === 'boolean'
+            ? result.isIncomplete
+            : items.length > 0;
+        return new vscode.CompletionList(items, incomplete);
+    }
+};
+const hoverProvider = {
+    async provideHover(document, position) {
+        if (!server || !isUniYamlDocument(document)) {
+            return null;
+        }
+        const result = await request('textDocument/hover', {
+            textDocument: { uri: documentId(document) },
+            position: { line: position.line, character: position.character }
+        });
+        if (!result || !result.contents) {
+            return null;
+        }
+        const contents = Array.isArray(result.contents) ? result.contents : [result.contents];
+        const markdown = contents
+            .map((entry) => (typeof entry === 'string' ? entry : (entry.value || '')))
+            .filter(Boolean)
+            .join('\n\n');
+        if (!markdown) {
+            return null;
+        }
+        const range = result.range ? toRange(result.range) : undefined;
+        return new vscode.Hover(new vscode.MarkdownString(markdown), range);
+    }
+};
+
+const definitionProvider = {
+    async provideDefinition(document, position) {
+        if (!server || !isUniYamlDocument(document)) {
+            return [];
+        }
+        const result = await request('textDocument/definition', {
+            textDocument: { uri: documentId(document) },
+            position: { line: position.line, character: position.character }
+        });
+        const locations = Array.isArray(result) ? result : (result ? [result] : []);
+        return locations.map((location) => new vscode.Location(
+            vscode.Uri.parse(location.uri), toRange(location.range)));
+    }
+};
+
 function isUniYamlDocument(document) {
     const normalized = document.fileName.replace(/\\/g, '/').toLowerCase();
-    if (document.fileName.toLowerCase().endsWith('.uyaml')) {
+    if (!normalized.endsWith('.yaml') && !normalized.endsWith('.yml')
+        && !normalized.endsWith('.uyaml')) {
+        // registry.json / recipes.json 也在 uniyaml/ 下，但不是脚本
+        return false;
+    }
+    if (normalized.endsWith('.uyaml')) {
         return true;
     }
     if (normalized.includes('/uniyaml/')) {
         return true;
-    }
-    if (!normalized.endsWith('.yaml') && !normalized.endsWith('.yml')) {
-        return false;
     }
     return config().get('allYaml') === true;
 }
@@ -273,6 +411,8 @@ function activate(context) {
 
     // 只在本工作区确实有 UniYAML 文件时才启动（打开无关 YAML 时不打扰）
     const initial = vscode.workspace.textDocuments.find(isUniYamlDocument);
+    log('activate; initial=' + (initial ? initial.fileName : 'none')
+        + '; language=' + (initial ? initial.languageId : '-'));
     if (initial) {
         start(context, initial);
     }
@@ -287,11 +427,21 @@ function activate(context) {
         }
     }, null, context.subscriptions);
 
+    const yamlSelector = [
+        { language: 'yaml' },
+        { pattern: '**/*.yaml' },
+        { pattern: '**/*.yml' },
+        { pattern: '**/*.uyaml' }
+    ];
     context.subscriptions.push(
-        vscode.languages.registerCodeActionsProvider({ language: 'yaml' }, codeActionProvider, {
+        vscode.languages.registerCodeActionsProvider(yamlSelector, codeActionProvider, {
             providedCodeActionKinds: [vscode.CodeActionKind.QuickFix]
-        })
+        }),
+        vscode.languages.registerCompletionItemProvider(yamlSelector, completionProvider, ' ', ':', '#'),
+        vscode.languages.registerHoverProvider(yamlSelector, hoverProvider),
+        vscode.languages.registerDefinitionProvider(yamlSelector, definitionProvider)
     );
+    log('providers registered');
 
     const sync = (document) => {
         if (!server || !isUniYamlDocument(document)) {

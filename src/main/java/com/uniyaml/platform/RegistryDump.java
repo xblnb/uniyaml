@@ -31,6 +31,9 @@ public final class RegistryDump {
         Set<String> blocks = new TreeSet<>();
         BuiltInRegistries.BLOCK.keySet().forEach(id -> blocks.add(id.toString()));
 
+        Set<String> fluids = new TreeSet<>();
+        BuiltInRegistries.FLUID.keySet().forEach(id -> fluids.add(id.toString()));
+
         Set<String> itemTags = new TreeSet<>();
         BuiltInRegistries.ITEM.getTagNames()
                 .forEach(tag -> itemTags.add(tag.location().toString()));
@@ -59,16 +62,20 @@ public final class RegistryDump {
 
         RegistrySnapshot.INSTANCE.restore(items, blocks, itemTags, blockTags);
         RegistrySnapshot.INSTANCE.restoreTagContents(itemTagContents, blockTagContents);
+        RegistrySnapshot.INSTANCE.restoreFluids(fluids);
 
         Path file = Platforms.get().configDir().resolve("uniyaml/registry.json");
         try {
             Files.createDirectories(file.getParent());
             Files.writeString(file, RegistrySnapshot.INSTANCE.toJson(), StandardCharsets.UTF_8);
             com.uniyaml.UniYamlCommon.LOGGER.info(
-                    "UniYAML: 已导出注册表快照（{} 物品 / {} 方块 / {} 物品标签 / {} 方块标签）→ {}",
-                    items.size(), blocks.size(), itemTags.size(), blockTags.size(), file);
+                    "UniYAML: 已导出注册表快照（{} 物品 / {} 方块 / {} 流体 / {} 物品标签 / {} 方块标签）→ {}",
+                    items.size(), blocks.size(), fluids.size(), itemTags.size(), blockTags.size(), file);
         } catch (Exception e) {
             com.uniyaml.UniYamlCommon.LOGGER.warn("UniYAML: 写出注册表快照失败", e);
         }
+
+        // 物品显示名：服务端只能给英文，客户端会再写一份本地化的
+        NameDump.write(file.getParent(), "en_us");
     }
 }

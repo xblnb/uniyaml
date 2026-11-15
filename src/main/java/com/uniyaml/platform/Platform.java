@@ -45,4 +45,24 @@ public interface Platform {
     default com.uniyaml.core.contract.Oracle recipeOracle(net.minecraft.core.RegistryAccess registries) {
         return null;
     }
+
+    /**
+     * 流体显示名。默认用"放置方块/桶"的名字；NeoForge 有 FluidType，能拿到真正的流体名。
+     */
+    default String fluidName(net.minecraft.world.level.material.Fluid fluid) {
+        try {
+            var state = fluid.defaultFluidState().createLegacyBlock();
+            if (!state.isAir()) {
+                return new net.minecraft.world.item.ItemStack(state.getBlock())
+                        .getHoverName().getString();
+            }
+            var bucket = fluid.getBucket();
+            if (bucket != null) {
+                return new net.minecraft.world.item.ItemStack(bucket).getHoverName().getString();
+            }
+        } catch (Exception ignored) {
+            // 名称解析失败不致命
+        }
+        return null;
+    }
 }

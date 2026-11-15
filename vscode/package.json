@@ -8,7 +8,8 @@
     "vscode": "^1.80.0"
   },
   "activationEvents": [
-    "onLanguage:yaml"
+    "onLanguage:yaml",
+    "onStartupFinished"
   ],
   "main": "./extension.js",
   "contributes": {
@@ -33,7 +34,7 @@
         "uniyaml.root": {
           "type": "string",
           "default": "",
-          "description": "工程根目录（包含 config/uniyaml）；留空则用第一个工作区目录"
+          "description": "工程根目录（包含 config/uniyaml）；留空则从文件路径里的 /config/uniyaml/ 反推"
         },
         "uniyaml.recipesPath": {
           "type": "string",
@@ -49,6 +50,22 @@
           "type": "boolean",
           "default": false,
           "description": "对工作区内所有 YAML 启用（默认只处理路径含 uniyaml/ 或 .uyaml 的文件）"
+        }
+      }
+    },
+    "keybindings": [
+      {
+        "command": "editor.action.triggerSuggest",
+        "key": "ctrl+alt+space",
+        "when": "editorTextFocus"
+      }
+    ],
+    "configurationDefaults": {
+      "[yaml]": {
+        "editor.quickSuggestions": {
+          "comments": true,
+          "strings": true,
+          "other": true
         }
       }
     }

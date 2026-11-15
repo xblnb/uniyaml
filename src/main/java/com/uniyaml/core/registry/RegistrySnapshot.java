@@ -22,6 +22,7 @@ public final class RegistrySnapshot {
 
     private volatile Set<String> items = Set.of();
     private volatile Set<String> blocks = Set.of();
+    private volatile Set<String> fluids = Set.of();
     private volatile Set<String> itemTags = Set.of();
     private volatile Set<String> blockTags = Set.of();
     private volatile Map<String, List<String>> itemTagContents = Map.of();
@@ -68,8 +69,24 @@ public final class RegistrySnapshot {
         return blockTags.contains(stripHash(id));
     }
 
+    public Set<String> fluids() {
+        return fluids;
+    }
+
+    public boolean hasFluid(String id) {
+        return fluids.contains(id);
+    }
+
+    public Set<String> itemTags() {
+        return itemTags;
+    }
+
+    public Set<String> blockTags() {
+        return blockTags;
+    }
+
     public int size() {
-        return items.size() + blocks.size() + itemTags.size() + blockTags.size();
+        return items.size() + blocks.size() + fluids.size() + itemTags.size() + blockTags.size();
     }
 
     public void restore(Set<String> items, Set<String> blocks, Set<String> itemTags, Set<String> blockTags) {
@@ -82,6 +99,10 @@ public final class RegistrySnapshot {
         this.loaded = true;
     }
 
+    public void restoreFluids(Set<String> fluids) {
+        this.fluids = Set.copyOf(fluids);
+    }
+
     public void restoreTagContents(Map<String, List<String>> items, Map<String, List<String>> blocks) {
         this.itemTagContents = Map.copyOf(items);
         this.blockTagContents = Map.copyOf(blocks);
@@ -90,6 +111,7 @@ public final class RegistrySnapshot {
     public void clear() {
         this.items = Set.of();
         this.blocks = Set.of();
+        this.fluids = Set.of();
         this.itemTags = Set.of();
         this.blockTags = Set.of();
         this.loaded = false;
@@ -99,6 +121,7 @@ public final class RegistrySnapshot {
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("items", new TreeSet<>(items));
         root.put("blocks", new TreeSet<>(blocks));
+        root.put("fluids", new TreeSet<>(fluids));
         root.put("itemTags", new TreeSet<>(itemTags));
         root.put("itemTagContents", itemTagContents);
         root.put("blockTagContents", blockTagContents);
@@ -112,6 +135,9 @@ public final class RegistrySnapshot {
         if (parsed instanceof Map<?, ?> map) {
             snapshot.restore(readSet(map.get("items")), readSet(map.get("blocks")),
                     readSet(map.get("itemTags")), readSet(map.get("blockTags")));
+            snapshot.restoreFluids(readSet(map.get("fluids")));
+            snapshot.restoreTagContents(readMap(map.get("itemTagContents")),
+                    readMap(map.get("blockTagContents")));
         }
         return snapshot;
     }
@@ -121,6 +147,8 @@ public final class RegistrySnapshot {
             if (file != null && Files.isRegularFile(file)) {
                 RegistrySnapshot other = fromJson(Files.readString(file, StandardCharsets.UTF_8));
                 restore(other.items, other.blocks, other.itemTags, other.blockTags);
+                restoreFluids(other.fluids);
+                restoreTagContents(other.itemTagContents, other.blockTagContents);
             }
         } catch (Exception e) {
             clear();

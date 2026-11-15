@@ -52,3 +52,7 @@ contract-runtime.txt
 create-build.txt
 
 javac-out.txt
+
+demo/instance/
+demo/vscode-ext/
+demo/vscode-profile/

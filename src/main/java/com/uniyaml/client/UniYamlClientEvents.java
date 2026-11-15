@@ -21,6 +21,10 @@ public final class UniYamlClientEvents {
     @SubscribeEvent
     public static void onRegisterClientReloadListeners(RegisterClientReloadListenersEvent event) {
         com.uniyaml.script.ScriptManager.INSTANCE.reload(null, null, false);
+        // 客户端按自己的语言导出物品名，编辑器里就能用"玻璃"搜 minecraft:glass
+        com.uniyaml.platform.NameDump.write(
+                com.uniyaml.platform.Platforms.get().configDir().resolve("uniyaml"),
+                net.minecraft.client.Minecraft.getInstance().getLanguageManager().getSelected());
         event.registerReloadListener(new ClientScriptReloadListener());
     }
 }

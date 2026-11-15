@@ -112,6 +112,15 @@ public final class NeoForgePlatform implements Platform {
     }
 
     @Override
+    public String fluidName(net.minecraft.world.level.material.Fluid fluid) {
+        try {
+            return fluid.getFluidType().getDescription().getString();
+        } catch (Exception ignored) {
+            return Platform.super.fluidName(fluid);
+        }
+    }
+
+    @Override
     public com.uniyaml.core.contract.Oracle recipeOracle(net.minecraft.core.RegistryAccess registries) {
         return new com.uniyaml.probe.RecipeCodecOracle(registries);
     }
