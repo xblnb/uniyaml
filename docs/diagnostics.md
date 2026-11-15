@@ -73,6 +73,7 @@ budget (p95 < 100 ms): OK
 | `UY029` | 物品/方块定义与启动时不一致（要知道上次注册了什么） |
 | `UY090` | 数据包 JSON 形状不对（advancement 缺 criteria、loot_table 缺 pools、tags 缺 values 等） |
 | `UY092` | 标签里的物品/方块/流体不在注册表快照里 |
+| `UY093` | 引用的附魔/属性/进度/函数/战利品表不在 universe.json 快照里 |
 | `UY100` | 进度 id / title / icon / parent 不合法 |
 | `UY101` | 进度定义必须是映射 |
 | `UY102` | 进度 criteria 缺失或 trigger 不合法 |

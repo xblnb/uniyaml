@@ -127,6 +127,13 @@ public final class AdvancementCompiler {
                 return null;
             }
             json.put("parent", parent);
+            if (com.uniyaml.core.registry.UniverseSnapshot.INSTANCE.loaded()
+                    && !com.uniyaml.core.registry.UniverseSnapshot.INSTANCE
+                            .has("advancement", parent)) {
+                diagnostics.add(Diagnostic.warning("UY093", body.entry("parent").get().value().span(),
+                                "父进度 `" + parent + "` 不在启动快照里")
+                        .withHint("确认进度 id，或启动一次服务端刷新 universe.json"));
+            }
         }
 
         Map<String, Object> criteriaJson = new LinkedHashMap<>();
@@ -190,6 +197,13 @@ public final class AdvancementCompiler {
                         return null;
                     }
                     rewardJson.put("function", function);
+                    if (com.uniyaml.core.registry.UniverseSnapshot.INSTANCE.loaded()
+                            && !com.uniyaml.core.registry.UniverseSnapshot.INSTANCE
+                                    .has("function", function)) {
+                        diagnostics.add(Diagnostic.warning("UY093", field.value().span(),
+                                        "函数 `" + function + "` 不在启动快照里")
+                                .withHint("确认函数路径，或启动一次服务端刷新 universe.json"));
+                    }
                 } else {
                     List<Object> values = new ArrayList<>();
                     if (field.value() instanceof YamlSeq seq) {
@@ -201,6 +215,14 @@ public final class AdvancementCompiler {
                                 return null;
                             }
                             values.add(value);
+                            if (com.uniyaml.core.registry.UniverseSnapshot.INSTANCE.loaded()
+                                    && field.key().equals("loot")
+                                    && com.uniyaml.core.registry.UniverseSnapshot.INSTANCE
+                                            .lootTable(value) == null) {
+                                diagnostics.add(Diagnostic.warning("UY093", item.span(),
+                                                "战利品表 `" + value + "` 不在启动快照里")
+                                        .withHint("启动一次服务端刷新 universe.json"));
+                            }
                         }
                     } else {
                         diagnostics.add(Diagnostic.error("UY103", field.value().span(),

@@ -473,6 +473,19 @@ datapack:
 
 **回环验证**：把原版 `oak_log` 战利品表，以及三种真实配方（crafting_shaped / crafting_shapeless / smelting）原样塞进 YAML 再导出，与原始 JSON 做键序无关的语义比较——**3/3 完全相等**。
 
+### 8.3 `universe.json`：启动后的一份全量快照
+
+启动一次服务端后额外写出 `config/uniyaml/universe.json`（Create 环境约 2.1 MB），集中存放：
+
+- `registries`：130 个动态注册表的 id（附魔、属性、效果、伤害类型、生物群系、结构、维度…）；
+- `loot_tables`：1818 张战利品表的原始 JSON；
+- `files.advancement` / `files.function` / `files.structure`：清单。
+
+编辑器已经在用：`attribute:` / `enchantment:` / `effect:` / `damage_type:` / `biome:` /
+`structure:` / `parent:` / `loot_table:` 的补全，以及 `UY093` 引用警告。
+
+详见 [docs/universe.md](docs/universe.md)。
+
 ### 9. 物品与方块：模型 / 语言 / 标签自动生成
 
 ```yaml

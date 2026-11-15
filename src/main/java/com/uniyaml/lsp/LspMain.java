@@ -296,6 +296,8 @@ public final class LspMain {
 
         // 物品显示名（服务端英文 / 客户端本地化）
         com.uniyaml.core.registry.ItemNames.INSTANCE.loadIfChanged(ROOT.resolve("config/uniyaml"));
+        com.uniyaml.core.registry.UniverseSnapshot.INSTANCE
+                .load(ROOT.resolve("config/uniyaml/universe.json"));
     }
 
     private static long mtime(Path path) {

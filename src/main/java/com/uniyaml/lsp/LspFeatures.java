@@ -73,6 +73,12 @@ public final class LspFeatures {
             }
         }
 
+        // 动态注册表引用：附魔/属性/效果/伤害类型/生物群系/结构/进度/战利品表
+        List<Object> universe = universeReferenceItems(prefix);
+        if (universe != null) {
+            return universe;
+        }
+
         // 在 `- fl:` 这种位置先给"这个元素允许的键"，而不是物品列表
         List<Object> keyItems = elementKeyItems(lines, line, prefix);
         if (keyItems != null) {
@@ -492,6 +498,89 @@ public final class LspFeatures {
             Pattern.compile("^\\s*[A-Za-z0-9_]+\\s*:\\s*[\"']?([^\"'\\s{}]*)$");
 
     private static final Map<String, String[]> PINYIN_CACHE = new java.util.HashMap<>();
+
+    // ---------------------------------------------------------------- 动态注册表补全
+
+    private static final Pattern UNIVERSE_REF = Pattern.compile(
+            "^\\s*(?:-\\s+)?(attribute|enchantment|effect|mob_effect|damage_type|biome|structure"
+                    + "|parent|loot_table|table)\\s*:\\s*[\"']?([^\"'\\s{}]*)$");
+
+    /** 启动后导出的 universe.json：附魔、属性、效果、生物群系、结构、进度、战利品表。 */
+    private static List<Object> universeReferenceItems(String prefix) {
+        if (!com.uniyaml.core.registry.UniverseSnapshot.INSTANCE.loaded()) {
+            return null;
+        }
+        Matcher matcher = UNIVERSE_REF.matcher(prefix);
+        if (!matcher.matches()) {
+            return null;
+        }
+        String key = matcher.group(1);
+        String token = matcher.group(2).toLowerCase(Locale.ROOT);
+        var snapshot = com.uniyaml.core.registry.UniverseSnapshot.INSTANCE;
+        String label;
+        Set<String> ids;
+        switch (key) {
+            case "attribute" -> {
+                label = "属性";
+                ids = snapshot.ids("attribute");
+            }
+            case "enchantment" -> {
+                label = "附魔";
+                ids = snapshot.ids("enchantment");
+            }
+            case "effect", "mob_effect" -> {
+                label = "效果";
+                ids = snapshot.ids("mob_effect");
+            }
+            case "damage_type" -> {
+                label = "伤害类型";
+                ids = snapshot.ids("damage_type");
+            }
+            case "biome" -> {
+                label = "生物群系";
+                ids = snapshot.ids("biome");
+            }
+            case "structure" -> {
+                label = "结构";
+                ids = snapshot.ids("structure");
+            }
+            case "parent" -> {
+                label = "进度";
+                ids = snapshot.ids("advancement");
+            }
+            default -> {
+                label = "战利品表";
+                ids = snapshot.lootTables().keySet();
+            }
+        }
+        if (ids == null || ids.isEmpty()) {
+            return null;
+        }
+        List<String> matched = new ArrayList<>();
+        for (String id : ids) {
+            if (token.isEmpty() || id.toLowerCase(Locale.ROOT).contains(token)) {
+                matched.add(id);
+            }
+        }
+        matched.sort((a, b) -> {
+            boolean pa = a.toLowerCase(Locale.ROOT).startsWith(token);
+            boolean pb = b.toLowerCase(Locale.ROOT).startsWith(token);
+            return pa != pb ? (pa ? -1 : 1) : a.compareTo(b);
+        });
+        List<Object> items = new ArrayList<>();
+        for (String id : matched.subList(0, Math.min(60, matched.size()))) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("label", id);
+            item.put("kind", 12);
+            item.put("detail", label + " · 启动快照");
+            item.put("filterText", token + " " + id);
+            item.put("insertText", id);
+            item.put("documentation", Map.of("kind", "markdown", "value",
+                    "**" + id + "**\n\n" + label + "（来自启动时导出的 universe.json）"));
+            items.add(item);
+        }
+        return items;
+    }
 
     // ---------------------------------------------------------------- 配方修饰字段
 

@@ -34,6 +34,7 @@ public final class CommonHooks {
     public static void onServerStarted(MinecraftServer server) {
         // 先导出注册表快照：后续脚本重载的引用校验要用它
         com.uniyaml.platform.RegistryDump.write(server);
+        com.uniyaml.platform.UniverseDump.write(server);
 
         // 先载入持久变量：server.started 的条件可能就要用它们
         com.uniyaml.runtime.VariableStore.load(server);

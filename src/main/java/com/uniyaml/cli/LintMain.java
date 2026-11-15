@@ -258,6 +258,11 @@ public final class LintMain {
             com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.load(registryFile);
             out.printf("已加载注册表快照：%d 个条目%n",
                     com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.size());
+            Path universe = registryFile.getParent() == null ? null
+                    : registryFile.getParent().resolve("universe.json");
+            if (universe != null && Files.isRegularFile(universe)) {
+                com.uniyaml.core.registry.UniverseSnapshot.INSTANCE.load(universe);
+            }
         }
 
         if (contractsDir != null) {
