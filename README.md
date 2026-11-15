@@ -28,6 +28,7 @@
 | YAML 模板（`_templates` + 锚点 + 跨文件） | ✅ **真机 `Loaded 2822`；覆盖/合并已验证** |
 | 嵌套形状契约（`x-element-keys`） | ✅ **抓住 `item` vs `id`（UY048）** |
 | 断言（`assert:` 固定谓词） | ✅ **真实快照：产物检查/语言检查生效，自检 5/5** |
+| 生成器（`generate:` 只做替换） | ✅ **真机 2831（含 7 条标签驱动），自检 4/4** |
 | DSL 边界（三条线 + 复杂度预算） | ✅ 已文档化 |
 | 拓扑工作流（删配方影响 / 循环例外） | ✅ **自检 6/6；UY042 挂到删除行** |
 | Fabric 客户端资源 | ✅ **真机：预生成命中缓存，无模型缺失告警** |
@@ -822,6 +823,27 @@ error[UY050]: 断言失败：1 个物品缺少 `zh_cn` 语言条目  @assert-dem
 ```
 
 未知谓词报 `UY051`；没有注册表快照时 `all_references_exist` 给 `UY052` 并跳过。自检 5/5：`--assert-check`。
+
+### 生成器：用数据替代循环
+
+```yaml
+generate:
+  - for_each:
+      items: [minecraft:iron_ingot, minecraft:gold_ingot]
+    as: metal
+    recipes:
+      "uniyaml:smelt_${metal.path}":
+        type: minecraft:smelting
+        ingredient: {item: "${metal}"}
+        result: {id: minecraft:iron_ingot}
+
+  - for_each:
+      tag: c:ingots          # 数据源也可以是标签（来自注册表快照）
+    recipes:
+      "uniyaml:blast_${item.path}": ...
+```
+
+只做 `${变量}` / `${变量.path}` / `${变量.namespace}` 替换，禁止算术与方法调用（`UY049`）；展开后仍走正常 schema/契约/引用校验。真机：`Loaded 2831`（2816 + 15，其中 7 条来自 `c:ingots` 标签）。自检 4/4：`--generate-check`。
 
 ### 在 VS Code 里使用（LSP）
 

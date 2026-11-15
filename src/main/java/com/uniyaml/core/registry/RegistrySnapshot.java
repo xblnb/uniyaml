@@ -3,7 +3,9 @@ package com.uniyaml.core.registry;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -22,6 +24,8 @@ public final class RegistrySnapshot {
     private volatile Set<String> blocks = Set.of();
     private volatile Set<String> itemTags = Set.of();
     private volatile Set<String> blockTags = Set.of();
+    private volatile Map<String, List<String>> itemTagContents = Map.of();
+    private volatile Map<String, List<String>> blockTagContents = Map.of();
     private volatile boolean loaded;
 
     private RegistrySnapshot() {
@@ -51,6 +55,15 @@ public final class RegistrySnapshot {
         return itemTags.contains(stripHash(id));
     }
 
+    /** 标签内容（生成器 for_each 的数据源）；快照没记录时返回空。 */
+    public List<String> tagItems(String id) {
+        return itemTagContents.getOrDefault(stripHash(id), List.of());
+    }
+
+    public List<String> tagBlocks(String id) {
+        return blockTagContents.getOrDefault(stripHash(id), List.of());
+    }
+
     public boolean hasBlockTag(String id) {
         return blockTags.contains(stripHash(id));
     }
@@ -64,7 +77,14 @@ public final class RegistrySnapshot {
         this.blocks = Set.copyOf(blocks);
         this.itemTags = Set.copyOf(itemTags);
         this.blockTags = Set.copyOf(blockTags);
+        this.itemTagContents = Map.of();
+        this.blockTagContents = Map.of();
         this.loaded = true;
+    }
+
+    public void restoreTagContents(Map<String, List<String>> items, Map<String, List<String>> blocks) {
+        this.itemTagContents = Map.copyOf(items);
+        this.blockTagContents = Map.copyOf(blocks);
     }
 
     public void clear() {
@@ -80,6 +100,8 @@ public final class RegistrySnapshot {
         root.put("items", new TreeSet<>(items));
         root.put("blocks", new TreeSet<>(blocks));
         root.put("itemTags", new TreeSet<>(itemTags));
+        root.put("itemTagContents", itemTagContents);
+        root.put("blockTagContents", blockTagContents);
         root.put("blockTags", new TreeSet<>(blockTags));
         return com.uniyaml.core.JsonCanonical.write(root) + "\n";
     }
@@ -103,6 +125,15 @@ public final class RegistrySnapshot {
         } catch (Exception e) {
             clear();
         }
+    }
+
+    private static Map<String, List<String>> readMap(Object value) {
+        Map<String, List<String>> result = new LinkedHashMap<>();
+        if (value instanceof Map<?, ?> map) {
+            map.forEach((key, list) -> result.put(String.valueOf(key),
+                    new ArrayList<>(readSet(list))));
+        }
+        return result;
     }
 
     private static Set<String> readSet(Object value) {

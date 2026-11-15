@@ -55,6 +55,9 @@ public final class ScriptCompiler {
             root = (YamlMap) templates.expand(root, diagnostics);
         }
 
+        // 生成器展开：纯 ${变量} 替换，展开后走正常校验
+        root = com.uniyaml.core.generate.GeneratorExpander.expand(root, registry, diagnostics);
+
         List<Instruction> instructions = new ArrayList<>();
 
         for (YamlEntry entry : root.entries()) {
@@ -202,6 +205,8 @@ public final class ScriptCompiler {
                     ? new Validated(true, com.uniyaml.core.recipe.RecipeFilterParser.parse(seq, diagnostics))
                     : fail(typeMismatch(ValueKind.RECIPE_FILTERS, context, node, diagnostics));
             case ASSERT -> new Validated(true, com.uniyaml.core.assertion.Assertion.parse(node, diagnostics));
+            case GENERATE -> fail(Diagnostic.error("UY055", node.span(),
+                    "`generate` 应在展开阶段处理（内部错误）"));
             case TOPOLOGY -> node instanceof YamlMap map
                     ? new Validated(true, com.uniyaml.core.topology.TopologyParser.parse(map, diagnostics))
                     : fail(typeMismatch(ValueKind.TOPOLOGY, context, node, diagnostics));

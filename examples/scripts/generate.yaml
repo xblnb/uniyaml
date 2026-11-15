@@ -1,0 +1,23 @@
+# 生成器：按数据源批量展开，只做 ${变量} 替换（没有算术/条件/方法调用）。
+generate:
+  - for_each:
+      items: [minecraft:iron_ingot, minecraft:gold_ingot]
+    as: metal
+    recipes:
+      "uniyaml:smelt_${metal.path}":
+        type: minecraft:smelting
+        ingredient: {item: "${metal}"}
+        result: {id: minecraft:iron_ingot}
+        experience: 0.1
+        cookingtime: 100
+
+  # 用标签做数据源：需要注册表快照（启动一次服务端后可用）
+  - for_each:
+      tag: c:ingots
+    recipes:
+      "uniyaml:blast_${item.path}":
+        type: minecraft:blasting
+        ingredient: {item: "${item}"}
+        result: {id: minecraft:iron_ingot}
+        experience: 0.1
+        cookingtime: 50

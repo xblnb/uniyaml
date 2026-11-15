@@ -26,6 +26,8 @@ public enum ValueKind {
     TOPOLOGY("拓扑例外配置"),
     /** 断言列表，解析见 {@link com.uniyaml.core.assertion.Assertion}。 */
     ASSERT("断言列表"),
+    /** 生成器：按数据源批量展开，只做 ${变量} 替换。 */
+    GENERATE("生成器列表"),
     ANY("任意值");
 
     private final String label;

@@ -3,6 +3,7 @@ package com.uniyaml.platform;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -38,7 +39,26 @@ public final class RegistryDump {
         BuiltInRegistries.BLOCK.getTagNames()
                 .forEach(tag -> blockTags.add(tag.location().toString()));
 
+        java.util.Map<String, List<String>> itemTagContents = new java.util.TreeMap<>();
+        BuiltInRegistries.ITEM.getTagNames().forEach(tag ->
+                BuiltInRegistries.ITEM.getTag(tag).ifPresent(set -> {
+                    List<String> ids = new java.util.ArrayList<>();
+                    set.forEach(holder -> ids.add(
+                            BuiltInRegistries.ITEM.getKey(holder.value()).toString()));
+                    itemTagContents.put(tag.location().toString(), ids);
+                }));
+
+        java.util.Map<String, List<String>> blockTagContents = new java.util.TreeMap<>();
+        BuiltInRegistries.BLOCK.getTagNames().forEach(tag ->
+                BuiltInRegistries.BLOCK.getTag(tag).ifPresent(set -> {
+                    List<String> ids = new java.util.ArrayList<>();
+                    set.forEach(holder -> ids.add(
+                            BuiltInRegistries.BLOCK.getKey(holder.value()).toString()));
+                    blockTagContents.put(tag.location().toString(), ids);
+                }));
+
         RegistrySnapshot.INSTANCE.restore(items, blocks, itemTags, blockTags);
+        RegistrySnapshot.INSTANCE.restoreTagContents(itemTagContents, blockTagContents);
 
         Path file = Platforms.get().configDir().resolve("uniyaml/registry.json");
         try {

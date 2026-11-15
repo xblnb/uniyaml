@@ -55,6 +55,22 @@ public final class DirectiveRegistry {
                           - mod: create
                         """));
 
+        registry.register(Directive.scalar("generate", ValueKind.GENERATE,
+                "按数据源批量生成指令：只做 ${变量} / ${变量.path} / ${变量.namespace} 替换，不支持表达式。",
+                """
+                        generate:
+                          - for_each:
+                              items: [minecraft:iron_ingot, minecraft:gold_ingot]
+                            as: metal
+                            recipes:
+                              "uniyaml:smelt_${metal.path}":
+                                type: minecraft:smelting
+                                ingredient: {item: "${metal}"}
+                                result: {id: "minecraft:iron_ingot"}
+                                experience: 0.1
+                                cookingtime: 100
+                        """));
+
         registry.register(Directive.scalar("assert", ValueKind.ASSERT,
                 "声明式健康检查：固定谓词 + 参数，不是表达式语言。",
                 """

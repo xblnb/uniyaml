@@ -55,6 +55,7 @@ public final class LintMain {
         boolean topologyCheck = false;
         boolean templatesCheck = false;
         boolean assertCheck = false;
+        boolean generateCheck = false;
         boolean probeCheck = false;
         boolean contractsCheck = false;
         boolean conformanceCheck = false;
@@ -80,6 +81,7 @@ public final class LintMain {
                 case "--topology-check" -> topologyCheck = true;
                 case "--templates-check" -> templatesCheck = true;
                 case "--assert-check" -> assertCheck = true;
+                case "--generate-check" -> generateCheck = true;
                 case "--recipes" -> {
                     if (i + 1 >= args.length) {
                         System.err.println("--recipes 需要一个 recipes.json");
@@ -197,6 +199,11 @@ public final class LintMain {
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.typeCount(),
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.fileCount(),
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.skippedFiles());
+        }
+
+        if (generateCheck) {
+            runGenerateCheck(out);
+            return;
         }
 
         if (assertCheck) {
@@ -894,6 +901,82 @@ public final class LintMain {
     }
 
     /** 打印启动期会注册的内容，验证"注册"这条路径（不启动游戏）。 */
+    /** 生成器自检：替换展开、非法表达式、标签数据源。 */
+    private static void runGenerateCheck(PrintStream out) {
+        int failures = 0;
+        out.println("\n== 生成器自检 ==");
+
+        String text = "generate:\n"
+                + "  - for_each:\n"
+                + "      items: [minecraft:iron_ingot, minecraft:gold_ingot]\n"
+                + "    as: metal\n"
+                + "    recipes:\n"
+                + "      \"uniyaml:smelt_${metal.path}\":\n"
+                + "        type: minecraft:smelting\n"
+                + "        ingredient: {item: \"${metal}\"}\n"
+                + "        result: {id: \"minecraft:iron_ingot\"}\n"
+                + "        experience: 0.1\n"
+                + "        cookingtime: 100\n";
+        var compiled = new com.uniyaml.core.ScriptCompiler(
+                com.uniyaml.core.DirectiveRegistry.builtin())
+                .compile(new com.uniyaml.core.SourceFile(java.nio.file.Path.of("g.yaml"), text));
+        var emitted = new java.util.LinkedHashMap<String, String>();
+        for (var instruction : compiled.instructions()) {
+            if ("recipes".equals(instruction.directive())
+                    && instruction.value() instanceof java.util.Map<?, ?> map) {
+                map.forEach((key, value) -> emitted.put(String.valueOf(key), String.valueOf(value)));
+            }
+        }
+        failures += check(emitted.size() == 2, "items 数据源展开出 2 条配方", out);
+        failures += check(emitted.keySet().stream().anyMatch(k -> k.contains("smelt_iron_ingot")),
+                "${变量.path} 替换正确", out);
+
+        String bad = "generate:\n"
+                + "  - for_each:\n"
+                + "      items: [minecraft:iron_ingot]\n"
+                + "    recipes:\n"
+                + "      \"uniyaml:x_${item}\":\n"
+                + "        type: minecraft:smelting\n"
+                + "        ingredient: {item: \"${item + 1}\"}\n"
+                + "        result: {id: minecraft:iron_ingot}\n";
+        var badCompiled = new com.uniyaml.core.ScriptCompiler(
+                com.uniyaml.core.DirectiveRegistry.builtin())
+                .compile(new com.uniyaml.core.SourceFile(java.nio.file.Path.of("b.yaml"), bad));
+        failures += check(badCompiled.diagnostics().stream()
+                        .anyMatch(d -> d.code().equals("UY049")),
+                "表达式写法报 UY049", out);
+
+        // 标签数据源需要快照
+        com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.restore(
+                java.util.Set.of("minecraft:iron_ingot"), java.util.Set.of(),
+                java.util.Set.of("c:ingots"), java.util.Set.of());
+        com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.restoreTagContents(
+                java.util.Map.of("c:ingots", java.util.List.of("minecraft:iron_ingot")),
+                java.util.Map.of());
+        String tagText = "generate:\n"
+                + "  - for_each:\n"
+                + "      tag: c:ingots\n"
+                + "    recipes:\n"
+                + "      \"uniyaml:tag_${item.path}\":\n"
+                + "        type: minecraft:smelting\n"
+                + "        ingredient: {item: \"${item}\"}\n"
+                + "        result: {id: minecraft:iron_ingot}\n"
+                + "        experience: 0.1\n"
+                + "        cookingtime: 100\n";
+        var tagCompiled = new com.uniyaml.core.ScriptCompiler(
+                com.uniyaml.core.DirectiveRegistry.builtin())
+                .compile(new com.uniyaml.core.SourceFile(java.nio.file.Path.of("t.yaml"), tagText));
+        long tagRecipes = tagCompiled.instructions().stream()
+                .filter(i -> "recipes".equals(i.directive()))
+                .mapToLong(i -> i.value() instanceof java.util.Map<?, ?> m ? m.size() : 0)
+                .sum();
+        failures += check(tagRecipes == 1, "标签数据源展开", out);
+        com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.clear();
+
+        if (failures > 0) {
+            System.exit(1);
+        }
+    }
     private static java.util.List<com.uniyaml.core.assertion.Assertion> assertionsFrom(
             java.util.List<com.uniyaml.core.Instruction> instructions) {
         java.util.List<com.uniyaml.core.assertion.Assertion> assertions = new java.util.ArrayList<>();
