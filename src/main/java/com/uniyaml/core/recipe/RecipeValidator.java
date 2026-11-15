@@ -125,6 +125,12 @@ public final class RecipeValidator {
             seen.add(entry.key());
             String context = "配方 `" + id + "` 的字段 `" + entry.key() + "` ";
 
+            // NeoForge 条件包装：不是配方类型的字段，原样透传
+            if (entry.key().equals("neoforge:conditions")) {
+                json.put(entry.key(), RecipeSugar.value(entry.key(), entry.value()));
+                continue;
+            }
+
             // 有序合成的"九宫格"写法：grid: | 或 pattern 的二维数组
             if ("minecraft:crafting_shaped".equals(typeId)
                     && (entry.key().equals("grid") || entry.key().equals("pattern"))) {

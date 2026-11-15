@@ -89,6 +89,12 @@ public final class LspFeatures {
             };
         }
 
+        // 结果/原料列表项里的修饰字段：id/count/chance、item/tag/fluid/amount/type
+        List<Object> listKeys = listItemKeys(lines, line, prefix);
+        if (listKeys != null) {
+            return listKeys;
+        }
+
         int typeIndex = enclosingTypeIndex(lines, line);
         if (typeIndex >= 0) {
             String type = valueOf(lines.get(typeIndex), "type");
@@ -99,9 +105,13 @@ public final class LspFeatures {
             }
             if (prefix.trim().isEmpty()) {
                 // 空行：像第一次写配方一样，先给"选模板"，再给当前配方的字段
-                List<Object> options = newRecipeTemplateItems(lines,
-                        indentOf(lines.get(typeIndex)).length() - 2);
+                int recipesAt = recipesIndex(lines, line);
+                int idIndent = recipesAt >= 0
+                        ? indentOf(lines.get(recipesAt)).length() + 2
+                        : Math.max(0, indentOf(lines.get(typeIndex)).length() - 2);
+                List<Object> options = newRecipeTemplateItems(lines, idIndent);
                 options.addAll(fields);
+                options.add(conditionsItem(indentOf(lines.get(typeIndex)).length()));
                 return options;
             }
             if (!fields.isEmpty()) {
@@ -473,6 +483,76 @@ public final class LspFeatures {
             Pattern.compile("^\\s*[A-Za-z0-9_]+\\s*:\\s*[\"']?([^\"'\\s{}]*)$");
 
     private static final Map<String, String[]> PINYIN_CACHE = new java.util.HashMap<>();
+
+    // ---------------------------------------------------------------- 配方修饰字段
+
+    /**
+     * 列表项内部的字段：{@code results} 项的 id/count/chance，
+     * {@code ingredients} 项的 item/tag/fluid/amount/type。
+     * 这一入口只在"项内部"生效，不会和空行的模板选择抢。
+     */
+    private static List<Object> listItemKeys(List<String> lines, int line, String prefix) {
+        if (!DATAPACK_KEY.matcher(prefix).matches() || prefix.matches(".*:\\s+$")) {
+            return null;
+        }
+        int indent = indentOf(line < lines.size() ? lines.get(line) : "").length();
+        String field = null;
+        int fieldLine = -1;
+        int fieldIndent = -1;
+        for (int i = Math.min(line, lines.size() - 1) - 1; i >= 0; i--) {
+            String text = lines.get(i);
+            if (text.trim().isEmpty() || text.trim().startsWith("#")) {
+                continue;
+            }
+            int lineIndent = indentOf(text).length();
+            if (lineIndent < indent) {
+                String trim = text.trim();
+                if (trim.equals("results:") || trim.equals("ingredients:")) {
+                    field = trim.substring(0, trim.length() - 1);
+                    fieldLine = i;
+                    fieldIndent = lineIndent;
+                    break;
+                }
+                if (trim.equals("type:") || lineIndent == 0) {
+                    break;
+                }
+            }
+        }
+        if (field == null) {
+            return null;
+        }
+        int itemIndent = -1;
+        for (int i = fieldLine + 1; i <= line && i < lines.size(); i++) {
+            String text = lines.get(i);
+            if (text.trim().startsWith("- ") && indentOf(text).length() == fieldIndent + 2) {
+                itemIndent = fieldIndent + 2;
+            }
+        }
+        if (itemIndent < 0 || indent <= itemIndent) {
+            return null;
+        }
+        String token = prefix.trim();
+        if (token.endsWith(":")) {
+            token = token.substring(0, token.length() - 1);
+        }
+        List<String> keys = field.equals("results")
+                ? List.of("id", "count", "chance")
+                : List.of("item", "tag", "fluid", "amount", "type");
+        List<Object> items = new ArrayList<>();
+        for (String key : keys) {
+            if (!token.isEmpty() && !key.startsWith(token)) {
+                continue;
+            }
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("label", key + ":");
+            item.put("kind", 5);
+            item.put("detail", keyDescription(key));
+            item.put("filterText", token.isEmpty() ? key : token);
+            item.put("insertText", key + ":");
+            items.add(item);
+        }
+        return items;
+    }
 
     // ---------------------------------------------------------------- 数据包补全
 
@@ -1070,6 +1150,15 @@ public final class LspFeatures {
     }
 
     /** 在配方体里空行处给"同级新建配方"：唯一 id + 继承 type + 完整字段骨架。 */
+    /** 配方条件（NeoForge）：在配方体里单独一项，避免和模板选择混在一起。 */
+    private static Object conditionsItem(int indent) {
+        String pad = " ".repeat(Math.max(0, indent));
+        String text = "\n" + pad + "neoforge:conditions:\n"
+                + pad + "  - type: neoforge:mod_loaded\n"
+                + pad + "    modid: ${1:create}";
+        return snippet("conditions", "配方条件（NeoForge）", text, "1conditions");
+    }
+
     /** 空行处：给与第一次写配方相同的模板列表（唯一 id、缩进到 recipes 子级）。 */
     private static List<Object> newRecipeTemplateItems(List<String> lines, int idIndent) {
         String fullId = nextRecipeId(lines);
