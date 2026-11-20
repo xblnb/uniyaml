@@ -293,6 +293,10 @@ public final class LspNavigation {
                 || token.startsWith("#") != newName.startsWith("#")) {
             return null;
         }
+        if (!newName.equals(token)
+                && !WorkspaceIndex.INSTANCE.declarations(newName).isEmpty()) {
+            return null;
+        }
         return renameEdits(references(doc, line, character), newName);
     }
 
@@ -320,38 +324,17 @@ public final class LspNavigation {
         return workspaceEdit;
     }
 
-    /** 保守格式化：去行尾空白、保证末尾一个换行；不改缩进/注释/块标量内容。 */
+    /** 格式化：缩进归一为 2 空格、去行尾空白、保证末尾换行；块标量/flow 内容保留。 */
     public static List<Object> whitespaceEdits(LspFeatures.Doc doc) {
         String text = doc.text();
         String[] lines = text.split("\\n", -1);
-        StringBuilder out = new StringBuilder();
-        boolean inBlock = false;
-        int blockIndent = -1;
-        for (int i = 0; i < lines.length; i++) {
-            String line = lines[i];
-            int indent = 0;
-            while (indent < line.length() && line.charAt(indent) == ' ') {
-                indent++;
-            }
-            if (inBlock) {
-                if (line.isBlank() || indent >= blockIndent) {
-                    out.append(line);
-                } else {
-                    inBlock = false;
-                    out.append(stripTrailing(line));
-                }
-            } else {
-                out.append(stripTrailing(line));
-                if (line.matches(".*:\\s*[|>][-+]?\\s*$")) {
-                    inBlock = true;
-                    blockIndent = indent + 2;
-                }
-            }
-            if (i < lines.length - 1) {
-                out.append('\n');
-            }
+        boolean valid = true;
+        try {
+            valid = YamlReader.read(new SourceFile(doc.path(), text)).diagnostics().isEmpty();
+        } catch (Exception ignored) {
+            valid = false;
         }
-        String formatted = out.toString();
+        String formatted = valid ? normalizeIndent(lines) : trimOnly(lines);
         if (!formatted.endsWith("\n")) {
             formatted += "\n";
         }
@@ -363,6 +346,103 @@ public final class LspNavigation {
                 lines.length == 0 ? 0 : lines[lines.length - 1].length()));
         edit.put("newText", formatted);
         return List.of(edit);
+    }
+
+    private static String trimOnly(String[] lines) {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < lines.length; i++) {
+            out.append(stripTrailing(lines[i]));
+            if (i < lines.length - 1) {
+                out.append('\n');
+            }
+        }
+        return out.toString();
+    }
+
+    private static String normalizeIndent(String[] lines) {
+        StringBuilder out = new StringBuilder();
+        List<int[]> stack = new ArrayList<>();
+        stack.add(new int[]{0, 0});
+        boolean inBlock = false;
+        int blockIndent = -1;
+        int flowDepth = 0;
+        for (int i = 0; i < lines.length; i++) {
+            String original = lines[i];
+            if (original.isBlank()) {
+                out.append("");
+                if (i < lines.length - 1) {
+                    out.append('\n');
+                }
+                continue;
+            }
+            int indent = 0;
+            while (indent < original.length() && original.charAt(indent) == ' ') {
+                indent++;
+            }
+            if (inBlock) {
+                if (indent >= blockIndent) {
+                    out.append(original);
+                    if (i < lines.length - 1) {
+                        out.append('\n');
+                    }
+                    continue;
+                }
+                inBlock = false;
+            }
+            String raw = stripTrailing(original);
+            if (flowDepth > 0) {
+                out.append(raw);
+                flowDepth += bracketDelta(raw);
+                if (i < lines.length - 1) {
+                    out.append('\n');
+                }
+                continue;
+            }
+            String content = raw.substring(indent);
+            while (stack.size() > 1 && indent < stack.get(stack.size() - 1)[0]) {
+                stack.remove(stack.size() - 1);
+            }
+            int desired;
+            if (indent == stack.get(stack.size() - 1)[0]) {
+                desired = stack.get(stack.size() - 1)[1];
+            } else {
+                desired = stack.get(stack.size() - 1)[1] + 2;
+                stack.add(new int[]{indent, desired});
+            }
+            out.append(" ".repeat(desired)).append(content);
+            if (content.matches(".*:\\s*[|>][-+]?\\s*$")) {
+                inBlock = true;
+                blockIndent = indent + 2;
+            } else {
+                flowDepth += bracketDelta(content);
+            }
+            if (i < lines.length - 1) {
+                out.append('\n');
+            }
+        }
+        return out.toString();
+    }
+
+    private static int bracketDelta(String line) {
+        int depth = 0;
+        char quote = 0;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (quote != 0) {
+                if (c == quote) {
+                    quote = 0;
+                }
+                continue;
+            }
+            if (c == '"' || c == '\'') {
+                quote = c;
+            } else if (c == '[' || c == '{') {
+                depth++;
+            } else if (c == ']' || c == '}') {
+                depth--;
+            }
+        }
+        return depth;
     }
 
     private static String stripTrailing(String line) {
