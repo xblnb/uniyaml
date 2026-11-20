@@ -441,6 +441,18 @@ const documentSymbolProvider = {
         if (!server || !isUniYamlDocument(document)) {
             return [];
         }
+        if (config().get('expandedOutline') !== false) {
+            const expanded = await request('uniyaml/expandedSymbols', {
+                textDocument: { uri: documentId(document) }
+            });
+            if (Array.isArray(expanded) && expanded.length
+                    && expanded.every((item) => item && item.location)) {
+                return expanded.map((item) => new vscode.SymbolInformation(
+                    item.name, item.kind || 19, '',
+                    new vscode.Location(vscode.Uri.parse(item.location.uri),
+                        toRange(item.location.range))));
+            }
+        }
         const result = await request('textDocument/documentSymbol', {
             textDocument: { uri: documentId(document) }
         });
@@ -950,6 +962,34 @@ function activate(context) {
     );
     log('providers registered');
 
+    async function pullDiagnostics(document) {
+        if (!server || !isUniYamlDocument(document)) {
+            return;
+        }
+        try {
+            const result = await request('textDocument/diagnostic', {
+                textDocument: { uri: documentId(document) }
+            });
+            if (!result || result.kind !== 'full' || !Array.isArray(result.items)) {
+                return;
+            }
+            const items = result.items.map((item) => {
+                const severity = item.severity === 1 ? vscode.DiagnosticSeverity.Error
+                    : item.severity === 2 ? vscode.DiagnosticSeverity.Warning
+                        : item.severity === 3 ? vscode.DiagnosticSeverity.Information
+                            : vscode.DiagnosticSeverity.Hint;
+                const diagnostic = new vscode.Diagnostic(
+                    toRange(item.range), item.message || '', severity);
+                diagnostic.code = item.code;
+                diagnostic.source = item.source || 'uniyaml';
+                return diagnostic;
+            });
+            diagnostics.set(vscode.Uri.parse(documentId(document)), items);
+        } catch (error) {
+            console.error('[uniyaml] pull diagnostics failed', error);
+        }
+    }
+
     const sync = (document) => {
         if (!server || !isUniYamlDocument(document)) {
             return;
@@ -978,7 +1018,10 @@ function activate(context) {
         sync(event.document);
         maybeAutoSuggest(event);
     }, null, context.subscriptions);
-    vscode.workspace.onDidSaveTextDocument((document) => sync(document), null, context.subscriptions);
+    vscode.workspace.onDidSaveTextDocument((document) => {
+        sync(document);
+        pullDiagnostics(document);
+    }, null, context.subscriptions);
 
     // 激活时已经打开的文档也要同步一次，否则第一次没有诊断
     vscode.workspace.textDocuments.forEach((document) => {

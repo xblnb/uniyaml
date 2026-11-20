@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -404,7 +405,7 @@ public final class LspNavigation {
                 }
                 continue;
             }
-            String content = raw.substring(indent);
+            String content = alignInlineComment(raw.substring(indent));
             while (stack.size() > 1 && indent < stack.get(stack.size() - 1)[0]) {
                 stack.remove(stack.size() - 1);
             }
@@ -428,6 +429,38 @@ public final class LspNavigation {
             }
         }
         return out.toString();
+    }
+
+    /** 行内注释前至少两个空格；引号里的 # 不动。 */
+    private static String alignInlineComment(String content) {
+        int hash = -1;
+        char quote = 0;
+        for (int i = 0; i < content.length(); i++) {
+            char c = content.charAt(i);
+            if (quote != 0) {
+                if (c == quote) {
+                    quote = 0;
+                }
+                continue;
+            }
+            if (c == '"' || c == '\'') {
+                quote = c;
+            } else if (c == '#' && i > 0) {
+                hash = i;
+                break;
+            }
+        }
+        if (hash <= 0) {
+            return content;
+        }
+        int spaces = 0;
+        for (int i = hash - 1; i >= 0 && content.charAt(i) == ' '; i--) {
+            spaces++;
+        }
+        if (spaces == 1) {
+            return content.substring(0, hash) + " " + content.substring(hash);
+        }
+        return content;
     }
 
     private static int bracketDelta(String line) {
@@ -661,6 +694,83 @@ public final class LspNavigation {
 
     private static boolean sameRange(Map<String, Object> a, Map<String, Object> b) {
         return String.valueOf(a).equals(String.valueOf(b));
+    }
+    /** 展开 include 后的扁平 Outline：本地声明 + 被包含文件的声明。 */
+    public static List<Object> expandedSymbols(LspFeatures.Doc doc) {
+        List<Object> symbols = new ArrayList<>();
+        Set<Path> visited = new java.util.LinkedHashSet<>();
+        collectExpanded(doc.path(), doc.text(), visited, symbols);
+        return symbols;
+    }
+
+    private static void collectExpanded(Path file, String text, Set<Path> visited,
+                                        List<Object> symbols) {
+        Path normalized = file == null ? Path.of(".") : file.toAbsolutePath().normalize();
+        if (!visited.add(normalized)) {
+            return;
+        }
+        YamlNode root = parse(file, text);
+        if (root instanceof YamlMap map) {
+            for (YamlEntry entry : map.entries()) {
+                if (entry.value() instanceof YamlMap children
+                        && List.of("recipes", "items", "blocks", "advancement", "loot")
+                        .contains(entry.key())) {
+                    for (YamlEntry child : children.entries()) {
+                        if (!child.key().equals("modify")) {
+                            symbols.add(info(child.key(), 19, file, child.keySpan()));
+                        }
+                    }
+                } else if ("tags".equals(entry.key())
+                        && entry.value() instanceof YamlMap kinds) {
+                    for (YamlEntry kind : kinds.entries()) {
+                        if (kind.value() instanceof YamlMap tags) {
+                            for (YamlEntry tag : tags.entries()) {
+                                symbols.add(info("#" + tag.key(), 19, file, tag.keySpan()));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        String[] lines = text.split("\\n", -1);
+        Pattern compose = Pattern.compile(
+                "^\\s*(?:[A-Za-z0-9_.-]+\\s*:\\s*)?(!include\\s+|(?:-\\s+)?extends\\s*:\\s*)([\"']?)([^\"'\\s]+)");
+        for (int i = 0; i < lines.length; i++) {
+            Matcher matcher = compose.matcher(lines[i]);
+            if (!matcher.find()) {
+                continue;
+            }
+            String target = matcher.group(3);
+            Path resolved = LspFeatures.resolveCompositionPath(file, target);
+            if (resolved == null) {
+                continue;
+            }
+            Map<String, Object> location = new LinkedHashMap<>();
+            location.put("uri", resolved.toUri().toString());
+            location.put("range", range(0, 0, 0, 0));
+            Map<String, Object> symbol = new LinkedHashMap<>();
+            symbol.put("name", "include: " + target);
+            symbol.put("kind", 2);
+            symbol.put("location", location);
+            symbols.add(symbol);
+            try {
+                collectExpanded(resolved, Files.readString(resolved, StandardCharsets.UTF_8),
+                        visited, symbols);
+            } catch (Exception ignored) {
+                // 读不了就只显示 include 节点
+            }
+        }
+    }
+
+    private static Map<String, Object> info(String name, int kind, Path file, SourceSpan span) {
+        Map<String, Object> location = new LinkedHashMap<>();
+        location.put("uri", file.toUri().toString());
+        location.put("range", range(span));
+        Map<String, Object> symbol = new LinkedHashMap<>();
+        symbol.put("name", name);
+        symbol.put("kind", kind);
+        symbol.put("location", location);
+        return symbol;
     }
     /** 变量值的内联提示：${VAR} -> = value。 */
     public static List<Object> inlayHints(LspFeatures.Doc doc) {

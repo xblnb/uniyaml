@@ -45,9 +45,12 @@ public final class ContractValidator {
 
     /** 解析 JSON 或 YAML 文本（YAML 是 JSON 的超集，两种输入走同一条路）。 */
     public static Object read(String text) {
+        org.yaml.snakeyaml.LoaderOptions options = new org.yaml.snakeyaml.LoaderOptions();
+        options.setCodePointLimit(64 * 1024 * 1024);
+        org.yaml.snakeyaml.DumperOptions dumper = new org.yaml.snakeyaml.DumperOptions();
         return new org.yaml.snakeyaml.Yaml(
-                new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()))
-                .load(text);
+                new org.yaml.snakeyaml.constructor.SafeConstructor(options),
+                new org.yaml.snakeyaml.representer.Representer(dumper), dumper, options).load(text);
     }
 
     public static List<String> validate(Object root) {        List<String> issues = new ArrayList<>();

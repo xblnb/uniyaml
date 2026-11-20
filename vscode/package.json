@@ -64,6 +64,11 @@
                     "type": "boolean",
                     "default": false,
                     "description": "对工作区内所有 YAML 启用（默认只处理路径含 uniyaml/ 或 .uyaml 的文件）"
+                },
+                "uniyaml.expandedOutline": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Outline 是否展开 include/extends 的内容（关闭则只显示当前文件）"
                 }
             }
         },

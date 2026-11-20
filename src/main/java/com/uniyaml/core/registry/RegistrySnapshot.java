@@ -61,6 +61,17 @@ public final class RegistrySnapshot {
         return itemTagContents.getOrDefault(stripHash(id), List.of());
     }
 
+    /** 包含该物品的标签（用于 Hover 用途提示）。 */
+    public List<String> itemTagsContaining(String item) {
+        List<String> result = new ArrayList<>();
+        for (Map.Entry<String, List<String>> entry : itemTagContents.entrySet()) {
+            if (entry.getValue().contains(item)) {
+                result.add(entry.getKey());
+            }
+        }
+        return result;
+    }
+
     public List<String> tagBlocks(String id) {
         return blockTagContents.getOrDefault(stripHash(id), List.of());
     }

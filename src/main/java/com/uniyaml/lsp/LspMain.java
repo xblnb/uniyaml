@@ -163,6 +163,8 @@ public final class LspMain {
             case "textDocument/definition" -> definitionRequest(out, id, params);
             case "textDocument/documentSymbol" -> respond(out, id,
                     com.uniyaml.lsp.LspNavigation.symbols(featureDoc(params)));
+            case "uniyaml/expandedSymbols" -> respond(out, id,
+                    com.uniyaml.lsp.LspNavigation.expandedSymbols(featureDoc(params)));
             case "textDocument/foldingRange" -> respond(out, id,
                     com.uniyaml.lsp.LspNavigation.foldingRanges(featureDoc(params)));
             case "textDocument/documentHighlight" -> {

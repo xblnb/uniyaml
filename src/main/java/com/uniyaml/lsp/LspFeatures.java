@@ -1989,6 +1989,7 @@ public final class LspFeatures {
                 if (name != null && !name.isBlank() && !name.equals(token)) {
                     markdown += "\n\n本地化名：`" + name + "`";
                 }
+                markdown += itemUsage(token);
                 Map<String, Object> result = new LinkedHashMap<>();
                 result.put("contents", Map.of("kind", "markdown", "value", markdown));
                 result.put("range", range(line, tokenStart(text, character), line,
@@ -2071,6 +2072,52 @@ public final class LspFeatures {
         return result;
     }
 
+    private static String itemUsage(String item) {
+        StringBuilder text = new StringBuilder();
+        var baseline = com.uniyaml.core.topology.TopologyBaseline.INSTANCE;
+        if (baseline.loaded()) {
+            List<String> produced = new ArrayList<>();
+            List<String> used = new ArrayList<>();
+            for (var entry : baseline.entries()) {
+                if (entry.outputs().contains(item)) {
+                    produced.add(entry.id());
+                }
+                if (entry.inputs().contains(item)) {
+                    used.add(entry.id());
+                }
+            }
+            appendRecipes(text, "产出配方", produced);
+            appendRecipes(text, "使用配方", used);
+        }
+        List<String> tags = com.uniyaml.core.registry.RegistrySnapshot.INSTANCE
+                .itemTagsContaining(item);
+        if (!tags.isEmpty()) {
+            char tick = (char) 96;
+            text.append("\n\n所属标签：").append(tags.size()).append(" 个\n");
+            for (int i = 0; i < Math.min(6, tags.size()); i++) {
+                text.append("- ").append(tick).append('#').append(tags.get(i)).append(tick)
+                        .append('\n');
+            }
+            if (tags.size() > 6) {
+                text.append("- … 还有 ").append(tags.size() - 6).append(" 个");
+            }
+        }
+        return text.toString();
+    }
+
+    private static void appendRecipes(StringBuilder text, String label, List<String> ids) {
+        if (ids.isEmpty()) {
+            return;
+        }
+        char tick = (char) 96;
+        text.append("\n\n").append(label).append("：").append(ids.size()).append(" 条\n");
+        for (int i = 0; i < Math.min(5, ids.size()); i++) {
+            text.append("- ").append(tick).append(ids.get(i)).append(tick).append('\n');
+        }
+        if (ids.size() > 5) {
+            text.append("- … 还有 ").append(ids.size() - 5).append(" 条");
+        }
+    }
     private static String fieldHover(String type, String token) {
         Optional<RecipeType> builtin = RecipeSchemas.all().stream()
                 .filter(candidate -> candidate.id().equals(type))
