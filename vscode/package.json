@@ -1,87 +1,88 @@
 {
-  "name": "uniyaml",
-  "displayName": "UniYAML",
-  "description": "UniYAML 的 YAML 校验、补全与配方拓扑影响提示",
-  "version": "0.1.0",
-  "publisher": "uniyaml",
-  "engines": {
-    "vscode": "^1.80.0"
-  },
-  "activationEvents": [
-    "onLanguage:yaml",
-    "onStartupFinished"
-  ],
-  "main": "./extension.js",
-  "contributes": {
-    "commands": [
-      {
-        "command": "uniyaml.triggerSuggest",
-        "title": "UniYAML: 触发补全"
-      },
-      {
-        "command": "uniyaml.showRecipeJson",
-        "title": "UniYAML: 查看实例"
-      },
-      {
-        "command": "uniyaml.replaceWithExample",
-        "title": "UniYAML: 替换为当前示例"
-      }
-    ],
-    "configuration": {
-      "title": "UniYAML",
-      "properties": {
-        "uniyaml.javaPath": {
-          "type": "string",
-          "default": "",
-          "description": "Java 可执行文件路径；留空自动查找 JAVA_HOME、PATH、常见 JDK 安装目录"
-        },
-        "uniyaml.lspClasspath": {
-          "type": "string",
-          "default": "",
-          "description": "语言服务器的 classpath（一般留空：会依次尝试 serverJar 和 mods 目录里的 uniyaml-*.jar）"
-        },
-        "uniyaml.serverJar": {
-          "type": "string",
-          "default": "",
-          "description": "uniyaml mod 的 jar 路径。留空时自动在当前工程/实例的 mods 目录里找；mod jar 内已内嵌语言服务器"
-        },
-        "uniyaml.root": {
-          "type": "string",
-          "default": "",
-          "description": "工程根目录（包含 config/uniyaml）；留空则从文件路径里的 /config/uniyaml/ 反推"
-        },
-        "uniyaml.recipesPath": {
-          "type": "string",
-          "default": "",
-          "description": "配方快照 recipes.json（用于删除影响 / 循环提示）；留空则用 <root>/config/uniyaml/recipes.json"
-        },
-        "uniyaml.contractsPath": {
-          "type": "string",
-          "default": "",
-          "description": "契约目录（用于未知配方类型的字段校验）；留空则用 <root>/config/uniyaml/contracts"
-        },
-        "uniyaml.allYaml": {
-          "type": "boolean",
-          "default": false,
-          "description": "对工作区内所有 YAML 启用（默认只处理路径含 uniyaml/ 或 .uyaml 的文件）"
-        }
-      }
+    "name": "uniyaml",
+    "displayName": "UniYAML",
+    "description": "UniYAML 的 YAML 校验、补全与配方拓扑影响提示",
+    "version": "0.1.0",
+    "publisher": "uniyaml",
+    "engines": {
+        "vscode": "^1.80.0"
     },
-    "keybindings": [
-      {
-        "command": "editor.action.triggerSuggest",
-        "key": "ctrl+alt+space",
-        "when": "editorTextFocus"
-      }
+    "activationEvents": [
+        "onLanguage:yaml",
+        "onStartupFinished"
     ],
-    "configurationDefaults": {
-      "[yaml]": {
-        "editor.quickSuggestions": {
-          "comments": true,
-          "strings": true,
-          "other": true
+    "main": "./extension.js",
+    "contributes": {
+        "commands": [
+            {
+                "command": "uniyaml.triggerSuggest",
+                "title": "UniYAML: 触发补全"
+            },
+            {
+                "command": "uniyaml.showRecipeJson",
+                "title": "UniYAML: 查看实例"
+            },
+            {
+                "command": "uniyaml.replaceWithExample",
+                "title": "UniYAML: 替换为当前示例"
+            }
+        ],
+        "configuration": {
+            "title": "UniYAML",
+            "properties": {
+                "uniyaml.javaPath": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Java 可执行文件路径；留空自动查找 JAVA_HOME、PATH、常见 JDK 安装目录"
+                },
+                "uniyaml.lspClasspath": {
+                    "type": "string",
+                    "default": "",
+                    "description": "语言服务器的 classpath（一般留空：会依次尝试 serverJar 和 mods 目录里的 uniyaml-*.jar）"
+                },
+                "uniyaml.serverJar": {
+                    "type": "string",
+                    "default": "",
+                    "description": "uniyaml mod 的 jar 路径。留空时自动在当前工程/实例的 mods 目录里找；mod jar 内已内嵌语言服务器"
+                },
+                "uniyaml.root": {
+                    "type": "string",
+                    "default": "",
+                    "description": "工程根目录（包含 config/uniyaml）；留空则从文件路径里的 /config/uniyaml/ 反推"
+                },
+                "uniyaml.recipesPath": {
+                    "type": "string",
+                    "default": "",
+                    "description": "配方快照 recipes.json（用于删除影响 / 循环提示）；留空则用 <root>/config/uniyaml/recipes.json"
+                },
+                "uniyaml.contractsPath": {
+                    "type": "string",
+                    "default": "",
+                    "description": "契约目录（用于未知配方类型的字段校验）；留空则用 <root>/config/uniyaml/contracts"
+                },
+                "uniyaml.allYaml": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "对工作区内所有 YAML 启用（默认只处理路径含 uniyaml/ 或 .uyaml 的文件）"
+                }
+            }
+        },
+        "keybindings": [
+            {
+                "command": "editor.action.triggerSuggest",
+                "key": "ctrl+alt+space",
+                "when": "editorTextFocus"
+            }
+        ],
+        "configurationDefaults": {
+            "[yaml]": {
+                "editor.quickSuggestions": {
+                    "comments": true,
+                    "strings": true,
+                    "other": true
+                }
+            }
         }
-      }
-    }
-  }
+    },
+    "license": "MIT"
 }

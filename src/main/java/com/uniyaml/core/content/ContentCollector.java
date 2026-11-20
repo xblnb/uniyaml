@@ -421,32 +421,9 @@ public final class ContentCollector {
         }
     }
 
-    /** 读取内嵌的官方变体表模板并替换模型占位符。 */
+    /** 变体表由本地代码生成，不读取、不打包任何原版 blockstate。 */
     private static String template(String type, Map<String, String> replacements) {
-        try (var stream = ContentCollector.class.getResourceAsStream(
-                "/uniyaml-templates/blockstates/" + type + ".json")) {
-            if (stream == null) {
-                // 开发期（离线 CLI / 测试）资源还没拷到 classpath，退回源码目录读
-                java.nio.file.Path fallback = java.nio.file.Path.of(
-                        "src/main/resources/uniyaml-templates/blockstates/" + type + ".json");
-                if (java.nio.file.Files.isRegularFile(fallback)) {
-                    String text = java.nio.file.Files.readString(fallback);
-                    for (var entry : replacements.entrySet()) {
-                        text = text.replace(entry.getKey(), entry.getValue());
-                    }
-                    return text;
-                }
-                return "{\"variants\":{}}";
-            }
-            String text = new String(stream.readAllBytes(),
-                    java.nio.charset.StandardCharsets.UTF_8);
-            for (var entry : replacements.entrySet()) {
-                text = text.replace(entry.getKey(), entry.getValue());
-            }
-            return text;
-        } catch (Exception e) {
-            return "{\"variants\":{}}";
-        }
+        return BlockStateTemplates.create(type, replacements);
     }
     private static Map<String, Object> model(String parent, Map<String, ?> textures) {
         Map<String, Object> model = new LinkedHashMap<>();

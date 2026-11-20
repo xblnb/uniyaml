@@ -1,6 +1,6 @@
 # 第三方组件与数据许可
 
-UniYAML 自身代码的许可证尚未统一（见文末“待决定”）。本文件列出随仓库/发行物分发的第三方内容。
+UniYAML 自身代码使用 MIT（见 `LICENSE`）。本文件列出随仓库/发行物分发的第三方内容。
 
 ## SnakeYAML 2.2
 
@@ -36,13 +36,9 @@ Apache-2.0 要求分发时附带许可证副本；本项目未修改 SnakeYAML �
   mod jar 不包含它们的代码或资源。
 - `demo/instance/` 下的第三方 mod jar：被 `.gitignore` 排除，不属于源码发行物。
 
-## 待决定：项目自身许可证
+## 项目自身许可证
 
-当前存在不一致：
-
-- `gradle.properties`：`mod_license=All Rights Reserved`
-- `fabric.mod.json`：`"license": "MIT"`
-- 仓库根目录：没有 `LICENSE` 文件
-
-在选定并添加 `LICENSE` 之前，不能声称“已遵守自己的许可证”。
-建议统一为 MIT 或 Apache-2.0，并同步 NeoForge/Fabric 元数据与 README。
+- 根目录 `LICENSE`：MIT
+- `gradle.properties`：`mod_license=MIT`（NeoForge 元数据使用）
+- `fabric.mod.json`：MIT
+- `vscode/package.json`：MIT

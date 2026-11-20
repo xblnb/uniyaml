@@ -32,7 +32,7 @@
 | 配方批量改写（`recipes_patch`） | ✅ **真机把 `create:crushing/iron_ore` 输入改成铜矿** |
 | 战利品表追加（`loot.modify`，NeoForge GLM） | ✅ **子表 + add_table + 全局清单三份文件** |
 | 标签编辑（`tags:` add/remove/replace） | ✅ **remove 基于服务端快照重建整表；真机生成 `data/c/tags/item/gems.json`** |
-| 复合方块（7 种） | ✅ **真机注册 7 个；变体表取自官方 blockstate，自检 12/12** |
+| 复合方块（7 种） | ✅ **真机注册 7 个；变体表由本地代码生成，自检 12/12** |
 | KubeJS 共存 API（只读查询） | ✅ **自检 5/5，示例 `examples/kubejs/coexist.js`** |
 | 物品组件（attributes/抗火/不可破坏/光效） | ✅ **真机注册：属性 2 条 + 抗火；自检 3/3** |
 | 阶段划分（startup/server + UY063） | ✅ **自检 4/4，示例 `examples/layout/`** |
@@ -1311,3 +1311,14 @@ UniYAML: 移除 1526 条配方（原 2819 条，剩余 1293 条）
 2. **战利品表进阶**：`append`（往原版箱子表追加而不是覆盖）、条件简写、多池权重简写。
 3. **世界生成更多形状**：树/植被/喷泉等（按 `type` 分派），目前只支持 `ore`。
 4. **发布准备**：打包、元数据、license、发布说明。
+
+## 许可证
+
+本项目使用 MIT，见 [LICENSE](LICENSE)。
+
+第三方组件与数据（SnakeYAML、pinyin-data、Unicode Unihan）的许可证和归属见
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，合规审计记录见
+[docs/license-audit.md](docs/license-audit.md)。
+
+复合方块的 blockstate 变体表由本地代码生成，仓库和 jar 不再包含任何原版
+blockstate 资源；第三方 mod 的配方/数据只在运行时从本机快照生成，不随包分发。
