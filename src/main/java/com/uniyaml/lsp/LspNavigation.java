@@ -536,21 +536,48 @@ public final class LspNavigation {
             return lenses;
         }
         YamlNode recipesNode = map.entry("recipes").map(YamlEntry::value).orElse(null);
-        if (!(recipesNode instanceof YamlMap recipes)) {
-            return lenses;
+        if (recipesNode instanceof YamlMap recipes) {
+            for (YamlEntry entry : recipes.entries()) {
+                addLens(lenses, entry.keySpan(), "查看配方 JSON",
+                        "uniyaml.showRecipeJson", entry.key());
+            }
         }
-        for (YamlEntry entry : recipes.entries()) {
-            Map<String, Object> lens = new LinkedHashMap<>();
-            lens.put("range", range(entry.keySpan()));
-            Map<String, Object> command = new LinkedHashMap<>();
-            command.put("title", "查看配方 JSON");
-            command.put("command", "uniyaml.showRecipeJson");
-            command.put("arguments", List.of(entry.key()));
-            lens.put("command", command);
-            lenses.add(lens);
+        for (String directive : List.of("items", "blocks", "advancement", "loot")) {
+            YamlNode node = map.entry(directive).map(YamlEntry::value).orElse(null);
+            if (node instanceof YamlMap entries) {
+                for (YamlEntry entry : entries.entries()) {
+                    if (!entry.key().equals("modify")) {
+                        addLens(lenses, entry.keySpan(), "复制 id",
+                                "uniyaml.copyId", entry.key());
+                    }
+                }
+            }
+        }
+        YamlNode tagsNode = map.entry("tags").map(YamlEntry::value).orElse(null);
+        if (tagsNode instanceof YamlMap kinds) {
+            for (YamlEntry kind : kinds.entries()) {
+                if (kind.value() instanceof YamlMap tags) {
+                    for (YamlEntry tag : tags.entries()) {
+                        addLens(lenses, tag.keySpan(), "复制 #tag",
+                                "uniyaml.copyId", "#" + tag.key());
+                    }
+                }
+            }
         }
         return lenses;
     }
+    private static void addLens(List<Object> lenses, SourceSpan span, String title,
+                               String commandId, String argument) {
+        Map<String, Object> lens = new LinkedHashMap<>();
+        lens.put("range", range(span));
+        Map<String, Object> command = new LinkedHashMap<>();
+        command.put("title", title);
+        command.put("command", commandId);
+        command.put("arguments", List.of(argument));
+        lens.put("command", command);
+        lenses.add(lens);
+    }
+
     /** 扩展选择：词 → 行 → 同缩进块 → 整个文档。 */
     public static List<Object> selectionRanges(LspFeatures.Doc doc, List<int[]> positions) {
         String[] lines = doc.text().split("\\n", -1);

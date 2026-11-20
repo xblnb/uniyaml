@@ -27,7 +27,7 @@ VS Code 扩展只做 JSON-RPC 桥接。
 | 全工作区诊断 | 启动时扫描 `config/uniyaml/scripts`，未打开文件也报诊断；保存后刷新 |
 | UY113 Quick Fix | 自动在 `vars:` 里补变量定义 |
 | Inlay Hint | `${VAR}` 后内联显示变量值 |
-| Code Lens | 每条配方上方显示“查看配方 JSON” |
+| Code Lens | 配方“查看配方 JSON”；物品/方块/进度/战利品/标签“复制 id” |
 | Selection Range | 扩展选择：词 → 行 → 同缩进块 → 全文 |
 | 语义 References | id 声明 + 使用处；跳过注释行 |
 | Prepare Rename | 先校验 id 与范围，再弹重命名框；`#tag` 必须保持 `#` |

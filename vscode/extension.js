@@ -850,6 +850,11 @@ async function replaceWithExample(recipeId) {
     await editor.edit(builder => builder.insert(editor.selection.active, block.join('\n')));
 }
 
+async function copyId(value) {
+    await vscode.env.clipboard.writeText(String(value || ''));
+    vscode.window.setStatusBarMessage('UniYAML: 已复制 ' + value, 2000);
+}
+
 async function createIncludeFile(documentUri, relativePath) {
     if (!documentUri || !relativePath) {
         return;
@@ -894,7 +899,8 @@ function activate(context) {
         vscode.commands.registerCommand('uniyaml.showRecipeJson', showRecipeJson),
         vscode.commands.registerCommand('uniyaml.replaceWithExample', replaceWithExample),
         vscode.commands.registerCommand('uniyaml.createIncludeFile', createIncludeFile),
-        vscode.commands.registerCommand('uniyaml.renameAt', renameAt));
+        vscode.commands.registerCommand('uniyaml.renameAt', renameAt),
+        vscode.commands.registerCommand('uniyaml.copyId', copyId));
 
     // 只在本工作区确实有 UniYAML 文件时才启动（打开无关 YAML 时不打扰）
     const initial = vscode.workspace.textDocuments.find(isUniYamlDocument);
