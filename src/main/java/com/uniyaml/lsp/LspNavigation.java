@@ -528,6 +528,29 @@ public final class LspNavigation {
         }
         tokens.add(new int[]{line, start, width, type});
     }
+    /** 配方声明上方的 CodeLens：查看真实配方 JSON。 */
+    public static List<Object> codeLenses(LspFeatures.Doc doc) {
+        YamlNode root = parse(doc);
+        List<Object> lenses = new ArrayList<>();
+        if (!(root instanceof YamlMap map)) {
+            return lenses;
+        }
+        YamlNode recipesNode = map.entry("recipes").map(YamlEntry::value).orElse(null);
+        if (!(recipesNode instanceof YamlMap recipes)) {
+            return lenses;
+        }
+        for (YamlEntry entry : recipes.entries()) {
+            Map<String, Object> lens = new LinkedHashMap<>();
+            lens.put("range", range(entry.keySpan()));
+            Map<String, Object> command = new LinkedHashMap<>();
+            command.put("title", "查看配方 JSON");
+            command.put("command", "uniyaml.showRecipeJson");
+            command.put("arguments", List.of(entry.key()));
+            lens.put("command", command);
+            lenses.add(lens);
+        }
+        return lenses;
+    }
     /** 变量值的内联提示：${VAR} -> = value。 */
     public static List<Object> inlayHints(LspFeatures.Doc doc) {
         Map<String, Object> variables = LspFeatures.declaredVariables(doc);

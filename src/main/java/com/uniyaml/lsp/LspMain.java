@@ -194,6 +194,8 @@ public final class LspMain {
                     com.uniyaml.lsp.LspNavigation.documentLinks(featureDoc(params)));
             case "textDocument/inlayHint" -> respond(out, id,
                     com.uniyaml.lsp.LspNavigation.inlayHints(featureDoc(params)));
+            case "textDocument/codeLens" -> respond(out, id,
+                    com.uniyaml.lsp.LspNavigation.codeLenses(featureDoc(params)));
             case "textDocument/formatting" -> {
                 LspFeatures.Doc doc = featureDoc(params);
                 respond(out, id, doc == null ? List.of()
@@ -846,6 +848,7 @@ public final class LspMain {
         capabilities.put("codeActionProvider", true);
         capabilities.put("documentLinkProvider", Map.of("resolveProvider", false));
         capabilities.put("inlayHintProvider", true);
+        capabilities.put("codeLensProvider", Map.of("resolveProvider", false));
         capabilities.put("documentFormattingProvider", true);
         capabilities.put("diagnosticProvider", Map.of(
                 "interFileDependencies", false,

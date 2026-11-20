@@ -568,6 +568,25 @@ const inlayHintProvider = {
     }
 };
 
+const codeLensProvider = {
+    async provideCodeLenses(document) {
+        if (!server || !isUniYamlDocument(document)) {
+            return [];
+        }
+        const result = await request('textDocument/codeLens', {
+            textDocument: { uri: documentId(document) }
+        });
+        return (Array.isArray(result) ? result : []).map((lens) => {
+            const command = lens.command || {};
+            return new vscode.CodeLens(toRange(lens.range), {
+                title: command.title || '',
+                command: command.command || '',
+                arguments: command.arguments || []
+            });
+        });
+    }
+};
+
 const formattingProvider = {
     async provideDocumentFormattingEdits(document) {
         if (!server || !isUniYamlDocument(document)) {
@@ -896,6 +915,7 @@ function activate(context) {
         vscode.languages.registerWorkspaceSymbolProvider(workspaceSymbolProvider),
         vscode.languages.registerInlayHintsProvider(yamlSelector, inlayHintProvider),
         vscode.languages.registerDocumentFormattingEditProvider(yamlSelector, formattingProvider),
+        vscode.languages.registerCodeLensProvider(yamlSelector, codeLensProvider),
         vscode.languages.registerDocumentSemanticTokensProvider(yamlSelector,
             semanticProvider, semanticLegend)
     );
