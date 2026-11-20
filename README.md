@@ -841,7 +841,7 @@ $ .\tools\lint.ps1 --normalize examples\contracts-invalid\unquoted-version.yaml
 | Java | 21（`JAVA_HOME` = `E:\jdk-21\jdk-21.0.12.1+1`） |
 | Gradle | 8.9（wrapper） |
 | 构建插件 | NeoGradle 7.0.145（本地插件仓库） |
-| YAML | SnakeYAML 2.2 |
+| YAML | SnakeYAML 2.2（YAML 1.2 core 解析） |
 | 映射 | 官方 Mojang mappings（无需 mixin refmap） |
 
 ## 常用命令
@@ -900,6 +900,7 @@ src/main/java/com/uniyaml/
   platform/                 Platform 接口 + CommonHooks（加载器无关的接线点）
   probe/                    真实 codec 判定器（RecipeCodecOracle）
 docs/contracts-spec.md      契约格式公开规范（v1）
+docs/yaml.md                YAML 1.2 core 方言与自检
 docs/loaders.md             多加载器方案
 schema/                     契约 JSON Schema（公开标准）
 spec/conformance/           一致性用例约定

@@ -64,6 +64,7 @@ public final class LintMain {
         boolean diagCheck = false;
         boolean apiCheck = false;
         boolean itemsCheck = false;
+        boolean yamlCheck = false;
         boolean phaseCheck = false;
         boolean phasesReport = false;
         boolean probeCheck = false;
@@ -104,6 +105,7 @@ public final class LintMain {
                 case "--diag-check" -> diagCheck = true;
                 case "--api-check" -> apiCheck = true;
                 case "--items-check" -> itemsCheck = true;
+                case "--yaml12-check" -> yamlCheck = true;
                 case "--phase-check" -> phaseCheck = true;
                 case "--phases" -> phasesReport = true;
                 case "--recipes" -> {
@@ -297,6 +299,11 @@ public final class LintMain {
 
         if (phaseCheck) {
             runPhaseCheck(out);
+            return;
+        }
+
+        if (yamlCheck) {
+            runYamlCheck(out);
             return;
         }
 
@@ -652,6 +659,54 @@ public final class LintMain {
 
         out.printf("自检结果: %s（%d 项失败）%n", failures == 0 ? "全部通过" : "有失败", failures);
         return failures;
+    }
+
+    private static int runYamlCheck(PrintStream out) {
+        out.println("\n== YAML 1.2 解析自检 ==");
+        String text = "yes_value: yes\non_value: on\ndec: 012\noct: 0o12\n"
+                + "hex: 0x10\nbool: true\nbase: &b\n  x: 1\nchild:\n  <<: *b\n  y: 2\n";
+        var result = com.uniyaml.core.YamlReader.read(
+                new com.uniyaml.core.SourceFile(Path.of("yaml12.yaml"), text));
+        if (result.root() == null) {
+            out.println("  [FAIL] 解析失败: " + result.diagnostics());
+            return 1;
+        }
+        com.uniyaml.core.YamlMap root = (com.uniyaml.core.YamlMap) result.root();
+        int failures = 0;
+        failures += check("yes".equals(scalar(root, "yes_value")), "yes 是字符串", out);
+        failures += check("on".equals(scalar(root, "on_value")), "on 是字符串", out);
+        failures += check(number(root, "dec") == 12, "012 是十进制 12", out);
+        failures += check(number(root, "oct") == 10, "0o12 是八进制 10", out);
+        failures += check(number(root, "hex") == 16, "0x10 是十六进制 16", out);
+        failures += check(Boolean.TRUE.equals(scalar(root, "bool")), "true 是布尔", out);
+        com.uniyaml.core.YamlNode childNode = scalarNode(root, "child");
+        com.uniyaml.core.YamlMap child = childNode instanceof com.uniyaml.core.YamlMap map
+                ? map : null;
+        failures += check(child != null && child.entry("x").isPresent()
+                && number(child, "x") == 1 && number(child, "y") == 2,
+                "合并键 << 仍然生效", out);
+        var dup = com.uniyaml.core.YamlReader.read(
+                new com.uniyaml.core.SourceFile(Path.of("dup.yaml"), "a: 1\na: 2\n"));
+        failures += check(dup.diagnostics().stream().anyMatch(d -> d.code().equals("UY008")),
+                "重复键仍报 UY008", out);
+        out.printf("YAML 1.2 自检: %s（%d 项失败）%n",
+                failures == 0 ? "全部通过" : "有失败", failures);
+        return failures;
+    }
+
+    private static com.uniyaml.core.YamlNode scalarNode(com.uniyaml.core.YamlMap map,
+                                                        String key) {
+        return map.entry(key).map(com.uniyaml.core.YamlEntry::value).orElse(null);
+    }
+
+    private static Object scalar(com.uniyaml.core.YamlMap map, String key) {
+        com.uniyaml.core.YamlNode node = scalarNode(map, key);
+        return node instanceof com.uniyaml.core.YamlScalar scalar ? scalar.value() : null;
+    }
+
+    private static int number(com.uniyaml.core.YamlMap map, String key) {
+        Object value = scalar(map, key);
+        return value instanceof Number number ? number.intValue() : Integer.MIN_VALUE;
     }
 
     private static int check(boolean condition, String description, PrintStream out) {

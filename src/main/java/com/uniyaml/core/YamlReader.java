@@ -9,9 +9,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
+import org.yaml.snakeyaml.representer.Representer;
 import org.yaml.snakeyaml.error.Mark;
 import org.yaml.snakeyaml.error.MarkedYAMLException;
 import org.yaml.snakeyaml.error.YAMLException;
@@ -20,6 +22,7 @@ import org.yaml.snakeyaml.nodes.Node;
 import org.yaml.snakeyaml.nodes.NodeTuple;
 import org.yaml.snakeyaml.nodes.ScalarNode;
 import org.yaml.snakeyaml.nodes.SequenceNode;
+import org.yaml.snakeyaml.nodes.Tag;
 
 /**
  * YAML -> {@link YamlNode}，保留行列、检测重复键。
@@ -41,7 +44,10 @@ public final class YamlReader {
         Node root;
 
         try (Reader reader = new StringReader(source.text())) {
-            root = new Yaml(new SafeConstructor(new LoaderOptions())).compose(reader);
+            LoaderOptions options = new LoaderOptions();
+            DumperOptions dumper = new DumperOptions();
+            root = new Yaml(new SafeConstructor(options), new Representer(dumper), dumper,
+                    options, new Yaml12Resolver()).compose(reader);
         } catch (MarkedYAMLException e) {
             diagnostics.add(Diagnostic.error("UY005", spanOf(source, e), problemText(e)));
             return new ReadResult(null, diagnostics);
@@ -215,6 +221,39 @@ public final class YamlReader {
         }
 
         Object constructScalarValue(Node node) {
+            // SnakeYAML 的 ConstructYamlInt 只认 0x/0b/0 前缀，不认 YAML 1.2 的 0o，
+            // 而且会把 012 当八进制；这里按 1.2 core 自己解析整数。
+            if (node instanceof ScalarNode scalar && Tag.INT.equals(scalar.getTag())) {
+                String text = scalar.getValue().replace("_", "");
+                try {
+                    boolean negative = text.startsWith("-");
+                    String body = text.startsWith("-") || text.startsWith("+")
+                            ? text.substring(1) : text;
+                    int radix = 10;
+                    if (body.startsWith("0o")) {
+                        radix = 8;
+                        body = body.substring(2);
+                    } else if (body.startsWith("0x")) {
+                        radix = 16;
+                        body = body.substring(2);
+                    }
+                    if (!body.isEmpty()) {
+                        java.math.BigInteger value = new java.math.BigInteger(body, radix);
+                        if (negative) {
+                            value = value.negate();
+                        }
+                        if (value.bitLength() < 32) {
+                            return value.intValue();
+                        }
+                        if (value.bitLength() < 64) {
+                            return value.longValue();
+                        }
+                        return value;
+                    }
+                } catch (NumberFormatException ignored) {
+                    // 交给 SnakeYAML 兜底
+                }
+            }
             return constructObject(node);
         }
     }

@@ -486,6 +486,9 @@ public final class LspFeatures {
         for (int i = Math.min(line, lines.size() - 1); i >= 0; i--) {
             String text = lines.get(i);
             if (indentOf(text).isEmpty()) {
+                if (i >= line) {
+                    return -1;
+                }
                 return text.trim().equals("recipes:") ? i : -1;
             }
             if (text.trim().equals("recipes:") && indentOf(text).length() < currentIndent) {
