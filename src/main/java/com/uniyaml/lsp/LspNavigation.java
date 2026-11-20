@@ -46,6 +46,26 @@ public final class LspNavigation {
                 result.add(symbol(entry.key(), entry.value(), entry.keySpan(), 0));
             }
         }
+        // include/extends 是“外部文件边界”，不能把别人的行号塞进本文档；
+        // Outline 里给出可点击入口，内容在目标文件里看。
+        Pattern compose = Pattern.compile(
+                "^\\s*(?:[A-Za-z0-9_.-]+\\s*:\\s*)?(!include\\s+|(?:-\\s+)?extends\\s*:\\s*)([\"']?)([^\"'\\s]+)");
+        String[] lines = doc.text().split("\\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            Matcher matcher = compose.matcher(lines[i]);
+            if (!matcher.find()) {
+                continue;
+            }
+            String label = (matcher.group(1).contains("!include") ? "!include " : "extends ")
+                    + matcher.group(3);
+            Map<String, Object> symbol = new LinkedHashMap<>();
+            symbol.put("name", label);
+            symbol.put("kind", 2);
+            symbol.put("detail", "外部文件");
+            symbol.put("range", range(i, matcher.start(3), i, matcher.end(3)));
+            symbol.put("selectionRange", range(i, matcher.start(3), i, matcher.end(3)));
+            result.add(symbol);
+        }
         return result;
     }
 
@@ -55,7 +75,29 @@ public final class LspNavigation {
         if (root != null) {
             collectFolds(root, ranges);
         }
+        collectCommentFolds(doc, ranges);
         return ranges;
+    }
+
+    /** 连续注释块单独折叠，和 YAML 节点折叠互补。 */
+    private static void collectCommentFolds(LspFeatures.Doc doc, List<Object> ranges) {
+        String[] lines = doc.text().split("\\n", -1);
+        int start = -1;
+        for (int i = 0; i <= lines.length; i++) {
+            boolean comment = i < lines.length && lines[i].trim().startsWith("#");
+            if (comment && start < 0) {
+                start = i;
+            } else if (!comment && start >= 0) {
+                if (i - 1 > start) {
+                    Map<String, Object> range = new LinkedHashMap<>();
+                    range.put("startLine", start);
+                    range.put("endLine", i - 1);
+                    range.put("kind", "comment");
+                    ranges.add(range);
+                }
+                start = -1;
+            }
+        }
     }
 
     public static List<Object> highlights(LspFeatures.Doc doc, int line, int character) {
@@ -148,12 +190,28 @@ public final class LspNavigation {
         locations.add(location);
     }
 
+    /** VS Code 在弹出重命名框前先问这里：返回可编辑范围与占位符，或 null。 */
+    public static Object prepareRename(LspFeatures.Doc doc, int line, int character) {
+        String token = tokenAt(doc, line, character);
+        if (token == null || !NAMESPACED.matcher(token).matches()
+                || token.startsWith("minecraft:")) {
+            return null;
+        }
+        String lineText = line < doc.lines().size() ? doc.lines().get(line) : "";
+        int start = LspFeatures.tokenStart(lineText, character);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("range", range(line, start, line, start + token.length()));
+        result.put("placeholder", token);
+        return result;
+    }
+
     /** 只允许重命名非 minecraft 命名空间的 id，避免把原版引用改坏。 */
     public static Object rename(LspFeatures.Doc doc, int line, int character, String newName) {
         String token = tokenAt(doc, line, character);
         if (token == null || newName == null
                 || !NAMESPACED.matcher(newName).matches()
-                || token.startsWith("minecraft:")) {
+                || token.startsWith("minecraft:")
+                || token.startsWith("#") != newName.startsWith("#")) {
             return null;
         }
         List<Object> refs = references(doc, line, character);

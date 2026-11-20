@@ -170,6 +170,12 @@ public final class LspMain {
                 respond(out, id, doc == null ? List.of()
                         : com.uniyaml.lsp.LspNavigation.highlights(doc, position[0], position[1]));
             }
+            case "textDocument/prepareRename" -> {
+                LspFeatures.Doc doc = featureDoc(params);
+                int[] position = positionOf(params);
+                respond(out, id, doc == null ? null
+                        : com.uniyaml.lsp.LspNavigation.prepareRename(doc, position[0], position[1]));
+            }
             case "textDocument/rename" -> {
                 LspFeatures.Doc doc = featureDoc(params);
                 int[] position = positionOf(params);
@@ -813,7 +819,7 @@ public final class LspMain {
         capabilities.put("foldingRangeProvider", true);
         capabilities.put("documentHighlightProvider", true);
         capabilities.put("referencesProvider", true);
-        capabilities.put("renameProvider", true);
+        capabilities.put("renameProvider", Map.of("prepareProvider", true));
         capabilities.put("codeActionProvider", true);
         capabilities.put("documentLinkProvider", Map.of("resolveProvider", false));
         capabilities.put("inlayHintProvider", true);

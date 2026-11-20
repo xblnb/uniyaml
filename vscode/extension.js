@@ -493,6 +493,19 @@ const referenceProvider = {
 };
 
 const renameProvider = {
+    async prepareRename(document, position) {
+        if (!server || !isUniYamlDocument(document)) {
+            return null;
+        }
+        const result = await request('textDocument/prepareRename', {
+            textDocument: { uri: documentId(document) },
+            position: { line: position.line, character: position.character }
+        });
+        if (!result) {
+            return null;
+        }
+        return { range: toRange(result.range), placeholder: result.placeholder };
+    },
     async provideRenameEdits(document, position, newName) {
         if (!server || !isUniYamlDocument(document)) {
             return null;

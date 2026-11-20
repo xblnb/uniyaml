@@ -28,6 +28,9 @@ VS Code 扩展只做 JSON-RPC 桥接。
 | UY113 Quick Fix | 自动在 `vars:` 里补变量定义 |
 | Inlay Hint | `${VAR}` 后内联显示变量值 |
 | 语义 References | id 声明 + 使用处；跳过注释行 |
+| Prepare Rename | 先校验 id 与范围，再弹重命名框；`#tag` 必须保持 `#` |
+| Include Outline | Outline 里显示 `!include` / `extends` 入口 |
+| 注释折叠 | 连续 `#` 注释块单独折叠 |
 
 ## 参考
 
