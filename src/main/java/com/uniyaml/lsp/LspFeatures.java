@@ -1949,6 +1949,31 @@ public final class LspFeatures {
             return null;
         }
 
+        java.util.List<com.uniyaml.lsp.WorkspaceIndex.Declaration> declarations =
+                com.uniyaml.lsp.WorkspaceIndex.INSTANCE.declarations(token);
+        if (!declarations.isEmpty()) {
+            com.uniyaml.lsp.WorkspaceIndex.Declaration first = declarations.get(0);
+            String label = switch (first.kind()) {
+                case "recipe" -> "配方";
+                case "item" -> "物品";
+                case "block" -> "方块";
+                case "advancement" -> "进度";
+                case "loot_table" -> "战利品表";
+                case "tag" -> "标签";
+                default -> first.kind();
+            };
+            String value = "**" + token + "** — " + label + "\n\n声明于 `"
+                    + first.file().getFileName() + ":" + first.keySpan().startLine() + "`";
+            if (declarations.size() > 1) {
+                value += "\n\n还有 " + (declarations.size() - 1) + " 处同名声明（VSCode 会提示重复）";
+            }
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("contents", Map.of("kind", "markdown", "value", value));
+            result.put("range", range(line, tokenStart(text, character), line,
+                    tokenStart(text, character) + token.length()));
+            return result;
+        }
+
         String markdown = null;
         var directive = DirectiveRegistry.builtin().get(token);
         if (directive.isPresent()) {

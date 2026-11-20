@@ -587,17 +587,23 @@ public final class LspNavigation {
     public static List<Object> workspaceSymbols(Path scripts, String query) {
         String lower = query == null ? "" : query.toLowerCase(java.util.Locale.ROOT);
         if (!WorkspaceIndex.INSTANCE.all().isEmpty()) {
-            List<Object> indexed = new ArrayList<>();
+            List<WorkspaceIndex.Declaration> found = new ArrayList<>();
             for (var entry : WorkspaceIndex.INSTANCE.all().entrySet()) {
-                if (!matches(entry.getKey(), lower)) {
-                    continue;
+                if (matches(entry.getKey(), lower)) {
+                    found.addAll(entry.getValue());
                 }
-                for (WorkspaceIndex.Declaration declaration : entry.getValue()) {
-                    indexed.add(symbol(declaration.id(), declaration.file(),
-                            declaration.keySpan(), declaration.kind()));
-                    if (indexed.size() >= 300) {
-                        return indexed;
-                    }
+            }
+            found.sort(java.util.Comparator
+                    .comparingInt((WorkspaceIndex.Declaration declaration) ->
+                            symbolScore(declaration.id(), lower))
+                    .thenComparingInt(declaration -> declaration.id().length())
+                    .thenComparing(WorkspaceIndex.Declaration::id));
+            List<Object> indexed = new ArrayList<>();
+            for (WorkspaceIndex.Declaration declaration : found) {
+                indexed.add(symbol(declaration.id(), declaration.file(),
+                        declaration.keySpan(), declaration.kind()));
+                if (indexed.size() >= 300) {
+                    break;
                 }
             }
             return indexed;
@@ -642,6 +648,14 @@ public final class LspNavigation {
             }
         }
         return results;
+    }
+
+    private static int symbolScore(String name, String query) {
+        if (query.isEmpty() || name.equalsIgnoreCase(query)) {
+            return 0;
+        }
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        return lower.startsWith(query) ? 1 : lower.contains(query) ? 2 : 3;
     }
 
     private static boolean matches(String name, String query) {

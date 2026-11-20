@@ -346,10 +346,22 @@ public final class LspMain {
             }
             CompiledScript compiled = new ScriptCompiler(REGISTRY)
                     .compile(new SourceFile(file, text));
-            Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("uri", file.toUri().toString());
-            payload.put("diagnostics", diagnosticItems(compiled.diagnostics()));
-            notify(out, "textDocument/publishDiagnostics", payload);
+            Map<String, List<Diagnostic>> grouped = new LinkedHashMap<>();
+            for (Diagnostic diagnostic : compiled.diagnostics()) {
+                Path source = diagnostic.span() == null || diagnostic.span().file() == null
+                        ? file : diagnostic.span().file();
+                grouped.computeIfAbsent(source.toUri().toString(),
+                        key -> new ArrayList<>()).add(diagnostic);
+            }
+            if (grouped.isEmpty()) {
+                grouped.put(file.toUri().toString(), List.of());
+            }
+            for (Map.Entry<String, List<Diagnostic>> group : grouped.entrySet()) {
+                Map<String, Object> payload = new LinkedHashMap<>();
+                payload.put("uri", group.getKey());
+                payload.put("diagnostics", diagnosticItems(group.getValue()));
+                notify(out, "textDocument/publishDiagnostics", payload);
+            }
         }
     }
 
