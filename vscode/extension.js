@@ -532,6 +532,29 @@ const documentLinkProvider = {
     }
 };
 
+const inlayHintProvider = {
+    async provideInlayHints(document) {
+        if (!server || !isUniYamlDocument(document)) {
+            return [];
+        }
+        const result = await request('textDocument/inlayHint', {
+            textDocument: { uri: documentId(document) },
+            range: {
+                start: { line: 0, character: 0 },
+                end: { line: document.lineCount, character: 0 }
+            }
+        });
+        return (Array.isArray(result) ? result : []).map((hint) => {
+            const inlay = new vscode.InlayHint(
+                new vscode.Position(hint.position.line, hint.position.character),
+                hint.label,
+                hint.kind === 2 ? vscode.InlayHintKind.Parameter : vscode.InlayHintKind.Type);
+            inlay.paddingLeft = hint.paddingLeft === true;
+            return inlay;
+        });
+    }
+};
+
 const workspaceSymbolProvider = {
     async provideWorkspaceSymbols(query) {
         if (!server) {
@@ -810,6 +833,7 @@ function activate(context) {
         vscode.languages.registerRenameProvider(yamlSelector, renameProvider),
         vscode.languages.registerDocumentLinkProvider(yamlSelector, documentLinkProvider),
         vscode.languages.registerWorkspaceSymbolProvider(workspaceSymbolProvider),
+        vscode.languages.registerInlayHintsProvider(yamlSelector, inlayHintProvider),
         vscode.languages.registerDocumentSemanticTokensProvider(yamlSelector,
             semanticProvider, semanticLegend)
     );

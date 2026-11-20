@@ -79,8 +79,13 @@ public final class LspNavigation {
         return result;
     }
 
-    /** 在工作区的脚本目录里找同一个 id 的所有出现位置。 */
+    /** 在工作区的脚本目录里找同一个 id 的所有出现位置；注释行不算。 */
     public static List<Object> references(LspFeatures.Doc doc, int line, int character) {
+        return references(doc, line, character, true);
+    }
+
+    public static List<Object> references(LspFeatures.Doc doc, int line, int character,
+                                          boolean includeDeclaration) {
         String token = tokenAt(doc, line, character);
         if (token == null) {
             return List.of();
@@ -92,6 +97,15 @@ public final class LspNavigation {
         Pattern pattern = Pattern.compile("(?<![A-Za-z0-9_./-])"
                 + Pattern.quote(token) + "(?![A-Za-z0-9_./-])");
         List<Object> locations = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        if (includeDeclaration) {
+            for (WorkspaceIndex.Declaration declaration : WorkspaceIndex.INSTANCE.declarations(token)) {
+                addLocation(locations, seen, declaration.file(),
+                        declaration.keySpan().startLine() - 1,
+                        declaration.keySpan().startColumn() - 1,
+                        declaration.keySpan().endColumn() - 1);
+            }
+        }
         List<Path> files = new ArrayList<>();
         try (var stream = Files.walk(scripts, 6)) {
             stream.filter(path -> path.toString().endsWith(".yaml")
@@ -99,7 +113,7 @@ public final class LspNavigation {
                     .limit(300)
                     .forEach(files::add);
         } catch (Exception ignored) {
-            return List.of();
+            return locations;
         }
         for (Path file : files) {
             String text;
@@ -110,16 +124,28 @@ public final class LspNavigation {
             }
             String[] lines = text.split("\n", -1);
             for (int i = 0; i < lines.length; i++) {
+                if (lines[i].trim().startsWith("#")) {
+                    continue;
+                }
                 Matcher matcher = pattern.matcher(lines[i]);
                 while (matcher.find()) {
-                    Map<String, Object> location = new LinkedHashMap<>();
-                    location.put("uri", file.toUri().toString());
-                    location.put("range", range(i, matcher.start(), i, matcher.end()));
-                    locations.add(location);
+                    addLocation(locations, seen, file, i, matcher.start(), matcher.end());
                 }
             }
         }
         return locations;
+    }
+
+    private static void addLocation(List<Object> locations, java.util.Set<String> seen,
+                                    Path file, int line, int start, int end) {
+        String key = file.toAbsolutePath().normalize() + "#" + line + ":" + start;
+        if (!seen.add(key)) {
+            return;
+        }
+        Map<String, Object> location = new LinkedHashMap<>();
+        location.put("uri", file.toUri().toString());
+        location.put("range", range(line, start, line, end));
+        locations.add(location);
     }
 
     /** 只允许重命名非 minecraft 命名空间的 id，避免把原版引用改坏。 */
@@ -152,6 +178,37 @@ public final class LspNavigation {
         Map<String, Object> workspaceEdit = new LinkedHashMap<>();
         workspaceEdit.put("changes", changes);
         return workspaceEdit;
+    }
+
+    /** 变量值的内联提示：${VAR} -> = value。 */
+    public static List<Object> inlayHints(LspFeatures.Doc doc) {
+        Map<String, Object> variables = LspFeatures.declaredVariables(doc);
+        Pattern pattern = Pattern.compile(
+                "\\$\\{([A-Za-z_][A-Za-z0-9_.-]*)(?::-([^}]*))?\\}"
+                        + "|\\{\\{\\s*([A-Za-z_][A-Za-z0-9_.-]*)"
+                        + "(?:\\s*\\|\\s*default\\([^)]*\\))?\\s*\\}\\}");
+        List<Object> hints = new ArrayList<>();
+        String[] lines = doc.text().split("\\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            Matcher matcher = pattern.matcher(lines[i]);
+            while (matcher.find()) {
+                String name = matcher.group(1) != null ? matcher.group(1) : matcher.group(3);
+                Object value = variables.get(name);
+                if (value == null || String.valueOf(value).startsWith("<")) {
+                    continue;
+                }
+                Map<String, Object> position = new LinkedHashMap<>();
+                position.put("line", i);
+                position.put("character", matcher.end());
+                Map<String, Object> hint = new LinkedHashMap<>();
+                hint.put("position", position);
+                hint.put("label", " = " + value);
+                hint.put("kind", 2);
+                hint.put("paddingLeft", true);
+                hints.add(hint);
+            }
+        }
+        return hints;
     }
 
     /** include / extends 的路径做成可点击链接。 */

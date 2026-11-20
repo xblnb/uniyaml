@@ -185,6 +185,8 @@ public final class LspMain {
             }
             case "textDocument/documentLink" -> respond(out, id,
                     com.uniyaml.lsp.LspNavigation.documentLinks(featureDoc(params)));
+            case "textDocument/inlayHint" -> respond(out, id,
+                    com.uniyaml.lsp.LspNavigation.inlayHints(featureDoc(params)));
             case "workspace/symbol" -> {
                 String query = params.get("query") instanceof String value ? value : "";
                 Path scripts = ROOT == null ? null : ROOT.resolve("config/uniyaml/scripts");
@@ -814,6 +816,7 @@ public final class LspMain {
         capabilities.put("renameProvider", true);
         capabilities.put("codeActionProvider", true);
         capabilities.put("documentLinkProvider", Map.of("resolveProvider", false));
+        capabilities.put("inlayHintProvider", true);
         capabilities.put("workspaceSymbolProvider", true);
         capabilities.put("semanticTokensProvider", Map.of(
                 "legend", Map.of(
