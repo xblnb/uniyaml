@@ -128,6 +128,11 @@ public final class LspNavigation {
 
     public static List<Object> references(LspFeatures.Doc doc, int line, int character,
                                           boolean includeDeclaration) {
+        String lineText = line >= 0 && line < doc.lines().size() ? doc.lines().get(line) : "";
+        Object[] variable = LspFeatures.variableAt(lineText, character);
+        if (variable != null) {
+            return variableReferences(doc, String.valueOf(variable[0]), includeDeclaration);
+        }
         String token = tokenAt(doc, line, character);
         if (token == null) {
             return List.of();
@@ -178,6 +183,65 @@ public final class LspNavigation {
         return locations;
     }
 
+    private static List<Object> variableReferences(LspFeatures.Doc doc, String name,
+                                                   boolean includeDeclaration) {
+        Path scripts = scriptsDir(doc.path());
+        List<Object> locations = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        if (scripts == null) {
+            return locations;
+        }
+        Pattern placeholder = Pattern.compile(
+                "\\$\\{" + Pattern.quote(name) + "(?::-([^}]*))?\\}"
+                        + "|\\{\\{\\s*" + Pattern.quote(name) + "\\s*\\}\\}");
+        Pattern declaration = Pattern.compile("^vars:\\s*$");
+        Pattern key = Pattern.compile("^\\s{2}" + Pattern.quote(name) + ":\\s*");
+        List<Path> files = new ArrayList<>();
+        try (var stream = Files.walk(scripts, 6)) {
+            stream.filter(path -> path.toString().endsWith(".yaml")
+                            || path.toString().endsWith(".yml"))
+                    .limit(300)
+                    .forEach(files::add);
+        } catch (Exception ignored) {
+            return locations;
+        }
+        for (Path file : files) {
+            String text;
+            try {
+                text = Files.readString(file, StandardCharsets.UTF_8);
+            } catch (Exception ignored) {
+                continue;
+            }
+            String[] lines = text.split("\n", -1);
+            boolean inVars = false;
+            for (int i = 0; i < lines.length; i++) {
+                String current = lines[i];
+                if (declaration.matcher(current).matches()) {
+                    inVars = true;
+                    continue;
+                }
+                if (inVars && !current.startsWith(" ") && !current.isBlank()) {
+                    inVars = false;
+                }
+                if (includeDeclaration && inVars) {
+                    Matcher keyMatcher = key.matcher(current);
+                    if (keyMatcher.find()) {
+                        addLocation(locations, seen, file, i, keyMatcher.start() + 2,
+                                keyMatcher.start() + 2 + name.length());
+                    }
+                }
+                if (current.trim().startsWith("#")) {
+                    continue;
+                }
+                Matcher matcher = placeholder.matcher(current);
+                while (matcher.find()) {
+                    addLocation(locations, seen, file, i, matcher.start(), matcher.end());
+                }
+            }
+        }
+        return locations;
+    }
+
     private static void addLocation(List<Object> locations, java.util.Set<String> seen,
                                     Path file, int line, int start, int end) {
         String key = file.toAbsolutePath().normalize() + "#" + line + ":" + start;
@@ -192,12 +256,19 @@ public final class LspNavigation {
 
     /** VS Code 在弹出重命名框前先问这里：返回可编辑范围与占位符，或 null。 */
     public static Object prepareRename(LspFeatures.Doc doc, int line, int character) {
+        String lineText = line >= 0 && line < doc.lines().size() ? doc.lines().get(line) : "";
+        Object[] variable = LspFeatures.variableAt(lineText, character);
+        if (variable != null) {
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("range", range(line, (Integer) variable[1], line, (Integer) variable[2]));
+            result.put("placeholder", String.valueOf(variable[0]));
+            return result;
+        }
         String token = tokenAt(doc, line, character);
         if (token == null || !NAMESPACED.matcher(token).matches()
                 || token.startsWith("minecraft:")) {
             return null;
         }
-        String lineText = line < doc.lines().size() ? doc.lines().get(line) : "";
         int start = LspFeatures.tokenStart(lineText, character);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("range", range(line, start, line, start + token.length()));
@@ -205,8 +276,16 @@ public final class LspNavigation {
         return result;
     }
 
-    /** 只允许重命名非 minecraft 命名空间的 id，避免把原版引用改坏。 */
+    /** 只允许重命名非 minecraft 命名空间的 id；变量走变量引用。 */
     public static Object rename(LspFeatures.Doc doc, int line, int character, String newName) {
+        String lineText = line >= 0 && line < doc.lines().size() ? doc.lines().get(line) : "";
+        Object[] variable = LspFeatures.variableAt(lineText, character);
+        if (variable != null) {
+            if (newName == null || !newName.matches("[A-Za-z_][A-Za-z0-9_.-]*")) {
+                return null;
+            }
+            return renameEdits(variableReferences(doc, String.valueOf(variable[0]), true), newName);
+        }
         String token = tokenAt(doc, line, character);
         if (token == null || newName == null
                 || !NAMESPACED.matcher(newName).matches()
@@ -214,7 +293,10 @@ public final class LspNavigation {
                 || token.startsWith("#") != newName.startsWith("#")) {
             return null;
         }
-        List<Object> refs = references(doc, line, character);
+        return renameEdits(references(doc, line, character), newName);
+    }
+
+    private static Object renameEdits(List<Object> refs, String newName) {
         if (refs.isEmpty()) {
             return null;
         }
@@ -236,6 +318,59 @@ public final class LspNavigation {
         Map<String, Object> workspaceEdit = new LinkedHashMap<>();
         workspaceEdit.put("changes", changes);
         return workspaceEdit;
+    }
+
+    /** 保守格式化：去行尾空白、保证末尾一个换行；不改缩进/注释/块标量内容。 */
+    public static List<Object> whitespaceEdits(LspFeatures.Doc doc) {
+        String text = doc.text();
+        String[] lines = text.split("\\n", -1);
+        StringBuilder out = new StringBuilder();
+        boolean inBlock = false;
+        int blockIndent = -1;
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
+            int indent = 0;
+            while (indent < line.length() && line.charAt(indent) == ' ') {
+                indent++;
+            }
+            if (inBlock) {
+                if (line.isBlank() || indent >= blockIndent) {
+                    out.append(line);
+                } else {
+                    inBlock = false;
+                    out.append(stripTrailing(line));
+                }
+            } else {
+                out.append(stripTrailing(line));
+                if (line.matches(".*:\\s*[|>][-+]?\\s*$")) {
+                    inBlock = true;
+                    blockIndent = indent + 2;
+                }
+            }
+            if (i < lines.length - 1) {
+                out.append('\n');
+            }
+        }
+        String formatted = out.toString();
+        if (!formatted.endsWith("\n")) {
+            formatted += "\n";
+        }
+        if (formatted.equals(text)) {
+            return List.of();
+        }
+        Map<String, Object> edit = new LinkedHashMap<>();
+        edit.put("range", range(0, 0, lines.length - 1,
+                lines.length == 0 ? 0 : lines[lines.length - 1].length()));
+        edit.put("newText", formatted);
+        return List.of(edit);
+    }
+
+    private static String stripTrailing(String line) {
+        int end = line.length();
+        while (end > 0 && (line.charAt(end - 1) == ' ' || line.charAt(end - 1) == '\t')) {
+            end--;
+        }
+        return line.substring(0, end);
     }
 
     /** 变量值的内联提示：${VAR} -> = value。 */

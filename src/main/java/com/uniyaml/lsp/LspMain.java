@@ -193,6 +193,22 @@ public final class LspMain {
                     com.uniyaml.lsp.LspNavigation.documentLinks(featureDoc(params)));
             case "textDocument/inlayHint" -> respond(out, id,
                     com.uniyaml.lsp.LspNavigation.inlayHints(featureDoc(params)));
+            case "textDocument/formatting" -> {
+                LspFeatures.Doc doc = featureDoc(params);
+                respond(out, id, doc == null ? List.of()
+                        : com.uniyaml.lsp.LspNavigation.whitespaceEdits(doc));
+            }
+            case "textDocument/diagnostic" -> {
+                LspFeatures.Doc doc = featureDoc(params);
+                if (doc == null) {
+                    respond(out, id, Map.of("kind", "full", "items", List.of()));
+                } else {
+                    CompiledScript compiled = new ScriptCompiler(REGISTRY)
+                            .compile(new SourceFile(doc.path(), doc.text()));
+                    respond(out, id, Map.of("kind", "full",
+                            "items", diagnosticItems(compiled.diagnostics())));
+                }
+            }
             case "workspace/symbol" -> {
                 String query = params.get("query") instanceof String value ? value : "";
                 Path scripts = ROOT == null ? null : ROOT.resolve("config/uniyaml/scripts");
@@ -823,6 +839,10 @@ public final class LspMain {
         capabilities.put("codeActionProvider", true);
         capabilities.put("documentLinkProvider", Map.of("resolveProvider", false));
         capabilities.put("inlayHintProvider", true);
+        capabilities.put("documentFormattingProvider", true);
+        capabilities.put("diagnosticProvider", Map.of(
+                "interFileDependencies", false,
+                "workspaceDiagnostics", false));
         capabilities.put("workspaceSymbolProvider", true);
         capabilities.put("semanticTokensProvider", Map.of(
                 "legend", Map.of(

@@ -31,6 +31,9 @@ VS Code 扩展只做 JSON-RPC 桥接。
 | Prepare Rename | 先校验 id 与范围，再弹重命名框；`#tag` 必须保持 `#` |
 | Include Outline | Outline 里显示 `!include` / `extends` 入口 |
 | 注释折叠 | 连续 `#` 注释块单独折叠 |
+| 格式化 | 去行尾空白、保证末尾换行；块标量内容不动 |
+| Pull Diagnostics | `textDocument/diagnostic` 返回 full report |
+| 变量 Rename | `${VAR}` / `{{ VAR }}` 与 `vars:` 声明一起改 |
 
 ## 参考
 

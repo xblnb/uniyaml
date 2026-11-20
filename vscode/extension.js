@@ -568,6 +568,20 @@ const inlayHintProvider = {
     }
 };
 
+const formattingProvider = {
+    async provideDocumentFormattingEdits(document) {
+        if (!server || !isUniYamlDocument(document)) {
+            return [];
+        }
+        const result = await request('textDocument/formatting', {
+            textDocument: { uri: documentId(document) },
+            options: { tabSize: 2, insertSpaces: true }
+        });
+        return (Array.isArray(result) ? result : []).map((edit) =>
+            vscode.TextEdit.replace(toRange(edit.range), edit.newText));
+    }
+};
+
 const workspaceSymbolProvider = {
     async provideWorkspaceSymbols(query) {
         if (!server) {
@@ -847,6 +861,7 @@ function activate(context) {
         vscode.languages.registerDocumentLinkProvider(yamlSelector, documentLinkProvider),
         vscode.languages.registerWorkspaceSymbolProvider(workspaceSymbolProvider),
         vscode.languages.registerInlayHintsProvider(yamlSelector, inlayHintProvider),
+        vscode.languages.registerDocumentFormattingEditProvider(yamlSelector, formattingProvider),
         vscode.languages.registerDocumentSemanticTokensProvider(yamlSelector,
             semanticProvider, semanticLegend)
     );
