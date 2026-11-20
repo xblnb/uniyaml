@@ -1974,6 +1974,50 @@ public final class LspFeatures {
             return result;
         }
 
+        if (com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.loaded()) {
+            var registry = com.uniyaml.core.registry.RegistrySnapshot.INSTANCE;
+            String markdown = null;
+            if (registry.hasItem(token)) {
+                markdown = "**" + token + "** — 物品";
+            } else if (registry.hasBlock(token)) {
+                markdown = "**" + token + "** — 方块";
+            } else if (registry.hasFluid(token)) {
+                markdown = "**" + token + "** — 流体";
+            }
+            if (markdown != null) {
+                String name = com.uniyaml.core.registry.ItemNames.INSTANCE.nameOf(token);
+                if (name != null && !name.isBlank() && !name.equals(token)) {
+                    markdown += "\n\n本地化名：`" + name + "`";
+                }
+                Map<String, Object> result = new LinkedHashMap<>();
+                result.put("contents", Map.of("kind", "markdown", "value", markdown));
+                result.put("range", range(line, tokenStart(text, character), line,
+                        tokenStart(text, character) + token.length()));
+                return result;
+            }
+            boolean itemTag = registry.hasItemTag(token);
+            boolean blockTag = registry.hasBlockTag(token);
+            if (itemTag || blockTag) {
+                List<String> members = itemTag ? registry.tagItems(token) : registry.tagBlocks(token);
+                StringBuilder value = new StringBuilder("**").append(token).append("** — ")
+                        .append(itemTag ? "物品标签" : "方块标签")
+                        .append("（").append(members.size()).append(" 项）");
+                if (!members.isEmpty()) {
+                    value.append("\n\n");
+                    for (int i = 0; i < Math.min(12, members.size()); i++) {
+                        value.append("- `").append(members.get(i)).append("`\n");
+                    }
+                    if (members.size() > 12) {
+                        value.append("- … 还有 ").append(members.size() - 12).append(" 项");
+                    }
+                }
+                Map<String, Object> result = new LinkedHashMap<>();
+                result.put("contents", Map.of("kind", "markdown", "value", value.toString()));
+                result.put("range", range(line, tokenStart(text, character), line,
+                        tokenStart(text, character) + token.length()));
+                return result;
+            }
+        }
         String markdown = null;
         var directive = DirectiveRegistry.builtin().get(token);
         if (directive.isPresent()) {
@@ -2288,6 +2332,9 @@ public final class LspFeatures {
         }
         // "recipes:" 这种键尾的冒号不属于标识符
         while (end > start && line.charAt(end - 1) == ':') {
+            end--;
+        }
+        while (end > start && (line.charAt(end - 1) == '}' || line.charAt(end - 1) == '{')) {
             end--;
         }
         return line.substring(start, end);
