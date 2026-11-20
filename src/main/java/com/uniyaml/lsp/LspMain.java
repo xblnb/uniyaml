@@ -346,8 +346,24 @@ public final class LspMain {
             }
             CompiledScript compiled = new ScriptCompiler(REGISTRY)
                     .compile(new SourceFile(file, text));
+            List<Diagnostic> allDiagnostics = new ArrayList<>(compiled.diagnostics());
+            Path normalized = file.toAbsolutePath().normalize();
+            for (Map.Entry<String, List<com.uniyaml.lsp.WorkspaceIndex.Declaration>> entry
+                    : com.uniyaml.lsp.WorkspaceIndex.INSTANCE.all().entrySet()) {
+                if (entry.getValue().size() <= 1) {
+                    continue;
+                }
+                for (com.uniyaml.lsp.WorkspaceIndex.Declaration declaration : entry.getValue()) {
+                    if (declaration.file().toAbsolutePath().normalize().equals(normalized)) {
+                        allDiagnostics.add(Diagnostic.warning("UY028", declaration.keySpan(),
+                                        "id `" + entry.getKey() + "` 在多个文件中重复声明（"
+                                                + entry.getValue().size() + " 处）")
+                                .withHint("工作区里同名 id 会互相覆盖，建议只保留一个声明"));
+                    }
+                }
+            }
             Map<String, List<Diagnostic>> grouped = new LinkedHashMap<>();
-            for (Diagnostic diagnostic : compiled.diagnostics()) {
+            for (Diagnostic diagnostic : allDiagnostics) {
                 Path source = diagnostic.span() == null || diagnostic.span().file() == null
                         ? file : diagnostic.span().file();
                 grouped.computeIfAbsent(source.toUri().toString(),
