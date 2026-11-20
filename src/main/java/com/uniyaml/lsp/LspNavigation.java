@@ -180,10 +180,26 @@ public final class LspNavigation {
 
     /** 工作区符号：所有脚本里的一级条目（配方、物品、进度……）。 */
     public static List<Object> workspaceSymbols(Path scripts, String query) {
+        String lower = query == null ? "" : query.toLowerCase(java.util.Locale.ROOT);
+        if (!WorkspaceIndex.INSTANCE.all().isEmpty()) {
+            List<Object> indexed = new ArrayList<>();
+            for (var entry : WorkspaceIndex.INSTANCE.all().entrySet()) {
+                if (!matches(entry.getKey(), lower)) {
+                    continue;
+                }
+                for (WorkspaceIndex.Declaration declaration : entry.getValue()) {
+                    indexed.add(symbol(declaration.id(), declaration.file(),
+                            declaration.keySpan(), declaration.kind()));
+                    if (indexed.size() >= 300) {
+                        return indexed;
+                    }
+                }
+            }
+            return indexed;
+        }
         if (scripts == null || !Files.isDirectory(scripts)) {
             return List.of();
         }
-        String lower = query == null ? "" : query.toLowerCase(java.util.Locale.ROOT);
         List<Object> results = new ArrayList<>();
         List<Path> files = new ArrayList<>();
         try (var stream = Files.walk(scripts, 6)) {
@@ -209,14 +225,14 @@ public final class LspNavigation {
                 if (entry.value() instanceof YamlMap children) {
                     for (YamlEntry child : children.entries()) {
                         if (matches(child.key(), lower)) {
-                            results.add(symbol(child.key(), file, child.keySpan()));
+                            results.add(symbol(child.key(), file, child.keySpan(), "unknown"));
                         }
                         if (results.size() >= 300) {
                             return results;
                         }
                     }
                 } else if (matches(entry.key(), lower)) {
-                    results.add(symbol(entry.key(), file, entry.keySpan()));
+                    results.add(symbol(entry.key(), file, entry.keySpan(), "unknown"));
                 }
             }
         }
@@ -227,7 +243,7 @@ public final class LspNavigation {
         return query.isEmpty() || name.toLowerCase(java.util.Locale.ROOT).contains(query);
     }
 
-    private static Map<String, Object> symbol(String name, Path file, SourceSpan span) {
+    private static Map<String, Object> symbol(String name, Path file, SourceSpan span, String kind) {
         Map<String, Object> location = new LinkedHashMap<>();
         location.put("uri", file.toUri().toString());
         location.put("range", range(span));

@@ -32,6 +32,7 @@ public final class QuickFixer {
         List<Fix> fixes = new ArrayList<>();
         switch (code) {
             case "UY025" -> pathFix(fixes, lines, line, sl, sc, el, ec, spanText);
+            case "UY113" -> defineVariableFix(fixes, lines, message);
             case "UY090" -> datapackShapeFix(fixes, lines, sl, message);
             case "UY092", "UY040" -> nearestFix(fixes, lines, sl, sc, el, ec, spanText, message);
             case "UY003" -> missingFieldFix(fixes, lines, sl, message);
@@ -48,6 +49,38 @@ public final class QuickFixer {
     }
 
     // ---------------------------------------------------------------- 各类修复
+
+    private static void defineVariableFix(List<Fix> fixes, List<String> lines, String message) {
+        int start = message.indexOf("变量 ");
+        int tick = start < 0 ? -1 : message.indexOf((char) 96, start);
+        int end = tick < 0 ? -1 : message.indexOf((char) 96, tick + 1);
+        if (tick < 0 || end < 0) {
+            return;
+        }
+        String name = message.substring(tick + 1, end);
+        if (name.isBlank() || name.indexOf((char) 96) >= 0) {
+            return;
+        }
+        int varsLine = -1;
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).matches("^vars:\\s*$")) {
+                varsLine = i;
+                break;
+            }
+        }
+        if (varsLine < 0) {
+            fixes.add(new Fix("在 vars: 中定义 " + name, 0, 0, 0, 0,
+                    "vars:\n  " + name + ": \"\"\n\n"));
+            return;
+        }
+        int insertLine = varsLine + 1;
+        while (insertLine < lines.size() && lines.get(insertLine).startsWith("  ")
+                && !lines.get(insertLine).isBlank()) {
+            insertLine++;
+        }
+        fixes.add(new Fix("在 vars: 中定义 " + name, insertLine, 0, insertLine, 0,
+                "  " + name + ": \"\"\n"));
+    }
 
     private static void pathFix(List<Fix> fixes, List<String> lines, String line,
                                 int sl, int sc, int el, int ec, String spanText) {

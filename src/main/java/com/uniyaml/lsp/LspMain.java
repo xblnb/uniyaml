@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.uniyaml.core.CompiledScript;
 import com.uniyaml.core.Diagnostic;
 import com.uniyaml.core.Directive;
 import com.uniyaml.core.DirectiveRegistry;
@@ -145,8 +146,7 @@ public final class LspMain {
             case "initialize" -> respond(out, id, Map.of(
                     "capabilities", serverCapabilities(),
                     "serverInfo", Map.of("name", "uniyaml-lsp", "version", "0.1.0")));
-            case "initialized" -> {
-            }
+            case "initialized" -> publishWorkspace(out);
             case "shutdown" -> respond(out, id, null);
             case "exit" -> System.exit(0);
             case "textDocument/didOpen", "textDocument/didChange" -> publish(out, params);
@@ -298,11 +298,59 @@ public final class LspMain {
         PUBLISHED_FILES.addAll(grouped.keySet());
     }
 
+    /** initialized 时先扫一遍 scripts，让未打开的文件也有诊断。 */
+    private static void publishWorkspace(OutputStream out) throws IOException {
+        Path scripts = ROOT == null ? null : ROOT.resolve("config/uniyaml/scripts");
+        if (scripts == null || !java.nio.file.Files.isDirectory(scripts)) {
+            return;
+        }
+        java.util.List<Path> files = new java.util.ArrayList<>();
+        try (var stream = java.nio.file.Files.walk(scripts, 6)) {
+            stream.filter(path -> path.toString().endsWith(".yaml")
+                            || path.toString().endsWith(".yml"))
+                    .limit(500)
+                    .forEach(files::add);
+        } catch (Exception e) {
+            return;
+        }
+        for (Path file : files) {
+            String text;
+            try {
+                text = java.nio.file.Files.readString(file, StandardCharsets.UTF_8);
+            } catch (Exception e) {
+                continue;
+            }
+            CompiledScript compiled = new ScriptCompiler(REGISTRY)
+                    .compile(new SourceFile(file, text));
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("uri", file.toUri().toString());
+            payload.put("diagnostics", diagnosticItems(compiled.diagnostics()));
+            notify(out, "textDocument/publishDiagnostics", payload);
+        }
+    }
+
+    private static List<Object> diagnosticItems(List<Diagnostic> diagnostics) {
+        List<Object> items = new ArrayList<>();
+        for (Diagnostic diagnostic : diagnostics) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("range", range(diagnostic.span()));
+            item.put("severity", diagnostic.isError() ? 1 : 2);
+            item.put("code", diagnostic.code());
+            item.put("source", "uniyaml");
+            item.put("message", diagnostic.hint() == null || diagnostic.hint().isBlank()
+                    ? diagnostic.message()
+                    : diagnostic.message() + "\n" + diagnostic.hint());
+            items.add(item);
+        }
+        return items;
+    }
+
     // ---------------------------------------------------------------- 上下文刷新
 
     private static void refreshWorkspaceIds() {
         Path scripts = ROOT == null ? null : ROOT.resolve("config/uniyaml/scripts");
         workspaceIds = com.uniyaml.core.registry.DeclaredIds.scan(scripts);
+        com.uniyaml.lsp.WorkspaceIndex.INSTANCE.refresh(scripts);
     }
 
     /** 脚本目录的声明 + 当前文档（可能未保存）的声明，一起喂给引用检查。 */
@@ -607,7 +655,17 @@ public final class LspMain {
                 return;
             }
             int[] position = positionOf(params);
-            respond(out, id, LspFeatures.definition(doc, position[0], position[1], ROOT));
+            List<Object> found = LspFeatures.definition(doc, position[0], position[1], ROOT);
+            if (found.isEmpty()) {
+                String line = position[0] < doc.lines().size() ? doc.lines().get(position[0]) : "";
+                String token = LspFeatures.tokenAt(line, position[1]);
+                List<com.uniyaml.lsp.WorkspaceIndex.Declaration> declarations =
+                        com.uniyaml.lsp.WorkspaceIndex.INSTANCE.declarations(token);
+                found = declarations.stream()
+                        .<Object>map(com.uniyaml.lsp.WorkspaceIndex::location)
+                        .collect(java.util.stream.Collectors.toList());
+            }
+            respond(out, id, found);
         } catch (Exception e) {
             System.err.println("uniyaml-lsp definition: " + e);
             respond(out, id, List.of());
