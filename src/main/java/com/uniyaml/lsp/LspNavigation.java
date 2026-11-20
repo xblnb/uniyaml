@@ -365,6 +365,7 @@ public final class LspNavigation {
         stack.add(new int[]{0, 0});
         boolean inBlock = false;
         int blockIndent = -1;
+        int blockTargetIndent = 0;
         int flowDepth = 0;
         for (int i = 0; i < lines.length; i++) {
             String original = lines[i];
@@ -380,8 +381,13 @@ public final class LspNavigation {
                 indent++;
             }
             if (inBlock) {
+                if (blockIndent < 0) {
+                    blockIndent = indent;
+                }
                 if (indent >= blockIndent) {
-                    out.append(original);
+                    String blockContent = original.substring(indent);
+                    int extra = Math.max(0, indent - blockIndent);
+                    out.append(" ".repeat(blockTargetIndent + 2 + extra)).append(blockContent);
                     if (i < lines.length - 1) {
                         out.append('\n');
                     }
@@ -412,7 +418,8 @@ public final class LspNavigation {
             out.append(" ".repeat(desired)).append(content);
             if (content.matches(".*:\\s*[|>][-+]?\\s*$")) {
                 inBlock = true;
-                blockIndent = indent + 2;
+                blockIndent = -1;
+                blockTargetIndent = desired;
             } else {
                 flowDepth += bracketDelta(content);
             }
