@@ -64,6 +64,12 @@ processResources {
     from('../src/main/resources/uniyaml-templates') {
         into 'uniyaml-templates'
     }
+    // 共享数据与第三方许可：拼音表、SnakeYAML 的 Apache-2.0 副本、第三方声明
+    from('../src/main/resources') {
+        include 'uniyaml-pinyin.tsv'
+        include 'META-INF/LICENSE-snakeyaml.txt'
+        include 'META-INF/THIRD-PARTY-NOTICES.md'
+    }
 }
 
 tasks.withType(JavaCompile).configureEach {
