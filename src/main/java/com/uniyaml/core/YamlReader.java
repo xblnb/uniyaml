@@ -120,6 +120,9 @@ public final class YamlReader {
         }
 
         if (node instanceof ScalarNode scalar) {
+            if ("!include".equals(scalar.getTag().getValue())) {
+                return new YamlInclude(scalar.getValue().trim(), span);
+            }
             Object value;
             try {
                 value = constructor.constructScalarValue(scalar);

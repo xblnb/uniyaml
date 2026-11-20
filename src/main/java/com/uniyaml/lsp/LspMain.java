@@ -40,6 +40,7 @@ public final class LspMain {
     private static Path recipesFile;
     private static Path ROOT;
     private static final Map<String, String> DOCUMENTS = com.uniyaml.lsp.LspDocuments.ALL;
+    private static final java.util.Set<String> PUBLISHED_FILES = new java.util.LinkedHashSet<>();
     private static final DirectiveRegistry REGISTRY = DirectiveRegistry.builtin();
 
     /** 脚本目录里已声明的 id（启动时扫一次，保存时刷新）。 */
@@ -254,23 +255,44 @@ public final class LspMain {
                     filtersOf(instructions), anchor, topologyOf(instructions)));
         }
 
-        List<Object> items = new ArrayList<>();
+        // include/extends 的错误可能落在别的文件：按 span.file 分组发，别把行号套到根文件上
+        Map<String, List<Diagnostic>> grouped = new LinkedHashMap<>();
         for (Diagnostic diagnostic : diagnostics) {
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("range", range(diagnostic.span()));
-            item.put("severity", diagnostic.isError() ? 1 : 2);
-            item.put("code", diagnostic.code());
-            item.put("source", "uniyaml");
-            item.put("message", diagnostic.hint() == null || diagnostic.hint().isBlank()
-                    ? diagnostic.message()
-                    : diagnostic.message() + "\n" + diagnostic.hint());
-            items.add(item);
+            Path file = diagnostic.span() == null ? document.path : diagnostic.span().file();
+            String uri = file == null ? document.uri
+                    : (file.toAbsolutePath().normalize()
+                    .equals(document.path.toAbsolutePath().normalize())
+                            ? document.uri : file.toUri().toString());
+            grouped.computeIfAbsent(uri, key -> new ArrayList<>()).add(diagnostic);
         }
-
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("uri", document.uri);
-        payload.put("diagnostics", items);
-        notify(out, "textDocument/publishDiagnostics", payload);
+        for (Map.Entry<String, List<Diagnostic>> group : grouped.entrySet()) {
+            List<Object> items = new ArrayList<>();
+            for (Diagnostic diagnostic : group.getValue()) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("range", range(diagnostic.span()));
+                item.put("severity", diagnostic.isError() ? 1 : 2);
+                item.put("code", diagnostic.code());
+                item.put("source", "uniyaml");
+                item.put("message", diagnostic.hint() == null || diagnostic.hint().isBlank()
+                        ? diagnostic.message()
+                        : diagnostic.message() + "\n" + diagnostic.hint());
+                items.add(item);
+            }
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("uri", group.getKey());
+            payload.put("diagnostics", items);
+            notify(out, "textDocument/publishDiagnostics", payload);
+        }
+        for (String previous : PUBLISHED_FILES) {
+            if (!grouped.containsKey(previous)) {
+                Map<String, Object> payload = new LinkedHashMap<>();
+                payload.put("uri", previous);
+                payload.put("diagnostics", List.of());
+                notify(out, "textDocument/publishDiagnostics", payload);
+            }
+        }
+        PUBLISHED_FILES.clear();
+        PUBLISHED_FILES.addAll(grouped.keySet());
     }
 
     // ---------------------------------------------------------------- 上下文刷新

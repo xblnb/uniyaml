@@ -37,7 +37,7 @@ public final class ScriptCompiler {
 
     public CompiledScript compile(SourceFile source) {
         List<Diagnostic> diagnostics = new ArrayList<>();
-        YamlReader.ReadResult read = YamlReader.read(source);
+        ScriptResolver.Resolved read = ScriptResolver.resolve(source);
         diagnostics.addAll(read.diagnostics());
 
         if (read.root() == null) {
@@ -57,6 +57,7 @@ public final class ScriptCompiler {
 
         // 生成器展开：纯 ${变量} 替换，展开后走正常校验
         root = com.uniyaml.core.generate.GeneratorExpander.expand(root, registry, diagnostics);
+        root = (YamlMap) VariableExpander.expand(root, read.variables(), diagnostics);
 
         List<Instruction> instructions = new ArrayList<>();
 
@@ -356,6 +357,7 @@ public final class ScriptCompiler {
                 }
                 yield result;
             }
+            case YamlInclude include -> Map.of("!include", include.target());
         };
     }
 
@@ -372,6 +374,7 @@ public final class ScriptCompiler {
             };
             case YamlSeq seq -> "列表（" + seq.items().size() + " 项）";
             case YamlMap map -> "映射（" + map.entries().size() + " 个键）";
+            case YamlInclude include -> "include `" + include.target() + "`";
         };
     }
 }

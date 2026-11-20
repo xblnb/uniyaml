@@ -902,6 +902,7 @@ src/main/java/com/uniyaml/
 docs/contracts-spec.md      契约格式公开规范（v1）
 docs/yaml.md                YAML 1.2 core 方言与自检
 docs/lsp.md                 语言服务器能力与 Java 定位
+docs/composition.md         include / 变量 / 深层合并
 docs/loaders.md             多加载器方案
 schema/                     契约 JSON Schema（公开标准）
 spec/conformance/           一致性用例约定

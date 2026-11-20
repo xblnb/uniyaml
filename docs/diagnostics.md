@@ -92,3 +92,10 @@ budget (p95 < 100 ms): OK
 
 真机一致性用 `examples/parity/` 语料：把它放进 `config/uniyaml/scripts/` 启动一次服务端，
 对比日志里的 `UY0xx` 与同目录 `lint.ps1` 的输出。
+| `UY110` | include / extends 文件不存在或读不了 |
+| `UY111` | include 循环引用 |
+| `UY112` | include / extends 超过 32 层 |
+| `UY113` | 变量未定义且没有默认值 |
+| `UY114` | extends 循环引用 |
+| `UY115` | `extends` 值不是路径/路径列表 |
+| `UY116` | `vars` 不是映射 |

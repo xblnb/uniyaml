@@ -71,6 +71,11 @@ public final class RawJson {
                 }
                 yield ok ? Result.of(entries) : Result.invalid();
             }
+            case YamlInclude include -> {
+                diagnostics.add(Diagnostic.error("UY026", include.span(),
+                        "未展开的 include：`" + include.target() + "`"));
+                yield Result.invalid();
+            }
         };
     }
 }

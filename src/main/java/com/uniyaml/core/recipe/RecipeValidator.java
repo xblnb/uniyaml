@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 import com.uniyaml.core.Diagnostic;
 import com.uniyaml.core.JsonWriter;
 import com.uniyaml.core.YamlEntry;
+import com.uniyaml.core.YamlInclude;
 import com.uniyaml.core.YamlMap;
 import com.uniyaml.core.YamlNode;
 import com.uniyaml.core.YamlScalar;
@@ -628,6 +629,7 @@ public final class RecipeValidator {
                 }
                 yield result;
             }
+            case YamlInclude include -> null;
         };
     }
 
@@ -649,6 +651,7 @@ public final class RecipeValidator {
             };
             case YamlSeq seq -> "列表（" + seq.items().size() + " 项）";
             case YamlMap map -> "映射（" + map.entries().size() + " 个键）";
+            case YamlInclude include -> "include `" + include.target() + "`";
         };
     }
 }
