@@ -692,6 +692,13 @@ const codeActionProvider = {
                     fix.edit.replace(vscode.Uri.parse(target), toRange(edit.range), edit.newText);
                 }
             }
+            if (action.command) {
+                fix.command = {
+                    title: action.command.title,
+                    command: action.command.command,
+                    arguments: action.command.arguments
+                };
+            }
             return fix;
         });
     }
@@ -802,6 +809,22 @@ async function replaceWithExample(recipeId) {
     await editor.edit(builder => builder.insert(editor.selection.active, block.join('\n')));
 }
 
+async function createIncludeFile(documentUri, relativePath) {
+    if (!documentUri || !relativePath) {
+        return;
+    }
+    const source = await vscode.workspace.openTextDocument(vscode.Uri.parse(documentUri));
+    const target = path.resolve(path.dirname(source.fileName), relativePath);
+    const uri = vscode.Uri.file(target);
+    try {
+        await vscode.workspace.fs.stat(uri);
+    } catch {
+        await vscode.workspace.fs.writeFile(uri, Buffer.from('# created by UniYAML\n', 'utf8'));
+    }
+    const document = await vscode.workspace.openTextDocument(uri);
+    await vscode.window.showTextDocument(document);
+}
+
 function activate(context) {
     extensionContext = context;
     diagnostics = vscode.languages.createDiagnosticCollection('uniyaml');
@@ -819,7 +842,8 @@ function activate(context) {
         () => vscode.commands.executeCommand('editor.action.triggerSuggest')));
     context.subscriptions.push(
         vscode.commands.registerCommand('uniyaml.showRecipeJson', showRecipeJson),
-        vscode.commands.registerCommand('uniyaml.replaceWithExample', replaceWithExample));
+        vscode.commands.registerCommand('uniyaml.replaceWithExample', replaceWithExample),
+        vscode.commands.registerCommand('uniyaml.createIncludeFile', createIncludeFile));
 
     // 只在本工作区确实有 UniYAML 文件时才启动（打开无关 YAML 时不打扰）
     const initial = vscode.workspace.textDocuments.find(isUniYamlDocument);

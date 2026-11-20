@@ -553,6 +553,20 @@ public final class LspMain {
                             lastLine, column, block, diagnostic));
                 }
             }
+            if ("UY110".equals(code)) {
+                String missing = betweenBackticks(message);
+                if (missing != null && !missing.isBlank()) {
+                    Map<String, Object> action = new LinkedHashMap<>();
+                    action.put("title", "创建文件 `" + missing + "`");
+                    action.put("kind", "quickfix");
+                    action.put("diagnostics", List.of(diagnostic));
+                    action.put("command", Map.of(
+                            "title", "创建文件 `" + missing + "`",
+                            "command", "uniyaml.createIncludeFile",
+                            "arguments", List.of(uri, missing)));
+                    actions.add(action);
+                }
+            }
             // 其余诊断走通用修复规则（数据包路径/形状、缺字段、引用、枚举、引号…）
             for (com.uniyaml.core.QuickFixer.Fix fix : com.uniyaml.core.QuickFixer.fixes(
                     document, code, range[0], range[1], range[2], range[3], message)) {
@@ -626,6 +640,12 @@ public final class LspMain {
         action.put("edit", Map.of("changes", changes));
         action.put("diagnostics", List.of(diagnostic));
         return action;
+    }
+
+    private static String betweenBackticks(String message) {
+        int start = message.indexOf((char) 96);
+        int end = start < 0 ? -1 : message.indexOf((char) 96, start + 1);
+        return start < 0 || end < 0 ? null : message.substring(start + 1, end);
     }
 
     private static Map<String, Object> action(String title, String uri, int line, int character,
