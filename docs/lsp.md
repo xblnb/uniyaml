@@ -23,6 +23,9 @@ VS Code 扩展只做 JSON-RPC 桥接。
 | Include/Var 定义 | 跳到 `vars:` 声明；include 跳到目标文件 |
 | Document Link | include / extends 路径可点击 |
 | Workspace Symbol | 跨脚本搜索配方/物品/进度 |
+| 工作区 id 跳转 | 配方/物品/方块/进度/战利品表/标签 id 跳到声明 |
+| 全工作区诊断 | 启动时扫描 `config/uniyaml/scripts`，未打开文件也报诊断 |
+| UY113 Quick Fix | 自动在 `vars:` 里补变量定义 |
 
 ## 参考
 
