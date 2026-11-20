@@ -453,6 +453,74 @@ public final class LspNavigation {
         return line.substring(0, end);
     }
 
+    /** 基于 YAML AST 的语义高亮：键、命名空间 id、数字、type 值。 */
+    public static Map<String, Object> semanticTokens(LspFeatures.Doc doc) {
+        YamlNode root = parse(doc);
+        List<int[]> tokens = new ArrayList<>();
+        if (root != null) {
+            collectTokens(root, "", tokens);
+        }
+        tokens.sort((a, b) -> a[0] != b[0] ? Integer.compare(a[0], b[0])
+                : Integer.compare(a[1], b[1]));
+        List<Integer> data = new ArrayList<>();
+        int previousLine = 0;
+        int previousStart = 0;
+        int previousEnd = -1;
+        for (int[] token : tokens) {
+            if (token[0] == previousLine && token[1] < previousEnd) {
+                continue;
+            }
+            previousEnd = token[1] + token[2];
+            int deltaLine = token[0] - previousLine;
+            int deltaStart = deltaLine == 0 ? token[1] - previousStart : token[1];
+            data.add(deltaLine);
+            data.add(deltaStart);
+            data.add(token[2]);
+            data.add(token[3]);
+            data.add(0);
+            previousLine = token[0];
+            previousStart = token[1];
+        }
+        return Map.of("data", data);
+    }
+
+    private static void collectTokens(YamlNode node, String parentKey, List<int[]> tokens) {
+        if (node instanceof YamlMap map) {
+            for (YamlEntry entry : map.entries()) {
+                addToken(tokens, entry.keySpan(),
+                        NAMESPACED.matcher(entry.key()).matches() ? 0 : 1);
+                collectTokens(entry.value(), entry.key(), tokens);
+            }
+            return;
+        }
+        if (node instanceof YamlSeq seq) {
+            for (YamlNode item : seq.items()) {
+                collectTokens(item, parentKey, tokens);
+            }
+            return;
+        }
+        if (!(node instanceof YamlScalar scalar)) {
+            return;
+        }
+        if ("type".equals(parentKey) && scalar.value() instanceof String) {
+            addToken(tokens, scalar.span(), 3);
+        } else if (scalar.value() instanceof String text
+                && NAMESPACED.matcher(text).matches()) {
+            addToken(tokens, scalar.span(), 0);
+        } else if (scalar.value() instanceof Number) {
+            addToken(tokens, scalar.span(), 2);
+        }
+    }
+
+    private static void addToken(List<int[]> tokens, SourceSpan span, int type) {
+        int line = span.startLine() - 1;
+        int start = span.startColumn() - 1;
+        int width = span.endColumn() - span.startColumn();
+        if (line < 0 || start < 0 || width <= 0 || span.endLine() != span.startLine()) {
+            return;
+        }
+        tokens.add(new int[]{line, start, width, type});
+    }
     /** 变量值的内联提示：${VAR} -> = value。 */
     public static List<Object> inlayHints(LspFeatures.Doc doc) {
         Map<String, Object> variables = LspFeatures.declaredVariables(doc);

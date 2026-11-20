@@ -767,61 +767,8 @@ public final class LspMain {
     /** 语义高亮：命名空间 id / 键 / 数字 / 类型 id。 */
     private static void semanticTokens(OutputStream out, Object id, Map<?, ?> params) throws IOException {
         LspFeatures.Doc doc = featureDoc(params);
-        if (doc == null) {
-            respond(out, id, Map.of("data", java.util.List.of()));
-            return;
-        }
-        java.util.List<Integer> data = new java.util.ArrayList<>();
-        int prevLine = 0;
-        int prevStart = 0;
-        java.util.regex.Pattern key = java.util.regex.Pattern
-                .compile("^(\\s*)([A-Za-z0-9_.:-]+)(\\s*:)");
-        java.util.regex.Pattern namespaced = java.util.regex.Pattern
-                .compile("#?[a-z0-9_.-]+:[a-z0-9_./-]+");
-        java.util.regex.Pattern number = java.util.regex.Pattern
-                .compile(":\\s*(-?\\d+(?:\\.\\d+)?)");
-        for (int line = 0; line < doc.lines().size(); line++) {
-            String text = doc.lines().get(line);
-            if (text.trim().startsWith("#")) {
-                continue;
-            }
-            java.util.List<int[]> tokens = new java.util.ArrayList<>();
-            java.util.regex.Matcher keyMatcher = key.matcher(text);
-            if (keyMatcher.find()) {
-                tokens.add(new int[]{keyMatcher.start(2),
-                        keyMatcher.end(2) - keyMatcher.start(2), 1});
-            }
-            java.util.regex.Matcher idMatcher = namespaced.matcher(text);
-            while (idMatcher.find()) {
-                boolean type = text.substring(0, idMatcher.start())
-                        .matches(".*\\btype\\s*:\\s*");
-                tokens.add(new int[]{idMatcher.start(),
-                        idMatcher.end() - idMatcher.start(), type ? 3 : 0});
-            }
-            java.util.regex.Matcher numberMatcher = number.matcher(text);
-            while (numberMatcher.find()) {
-                tokens.add(new int[]{numberMatcher.start(1),
-                        numberMatcher.end(1) - numberMatcher.start(1), 2});
-            }
-            tokens.sort((a, b) -> Integer.compare(a[0], b[0]));
-            int lastEnd = -1;
-            for (int[] token : tokens) {
-                if (token[0] < lastEnd) {
-                    continue;
-                }
-                lastEnd = token[0] + token[1];
-                int deltaLine = line - prevLine;
-                int deltaStart = deltaLine == 0 ? token[0] - prevStart : token[0];
-                data.add(deltaLine);
-                data.add(deltaStart);
-                data.add(token[1]);
-                data.add(token[2]);
-                data.add(0);
-                prevLine = line;
-                prevStart = token[0];
-            }
-        }
-        respond(out, id, Map.of("data", data));
+        respond(out, id, doc == null ? Map.of("data", List.of())
+                : LspNavigation.semanticTokens(doc));
     }
 
     private static Map<String, Object> serverCapabilities() {

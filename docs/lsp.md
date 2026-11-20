@@ -11,7 +11,7 @@ VS Code 扩展只做 JSON-RPC 桥接。
 | 补全 | 指令 / 类型 / 字段 / 物品 / 标签 / 流体 / 战利品表 / 客户端资源 |
 | Hover | 指令、字段、类型说明 |
 | 跳转定义 | 脚本内声明的 id 跳回声明处 |
-| 语义高亮 | 键、字符串 id、数字、关键字 |
+| 语义高亮 | 基于 YAML AST：键、字符串 id、数字、type 值 |
 | Code Action | 拼写纠正、补必填字段、去自循环等 |
 | Document Symbol | Outline：指令 → 条目 → 字段 |
 | Folding Range | 按 YAML 节点折叠 |
