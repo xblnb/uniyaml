@@ -825,6 +825,15 @@ async function createIncludeFile(documentUri, relativePath) {
     await vscode.window.showTextDocument(document);
 }
 
+async function renameAt(documentUri, line, character) {
+    const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(documentUri));
+    const editor = await vscode.window.showTextDocument(document);
+    const position = new vscode.Position(line, character);
+    editor.selection = new vscode.Selection(position, position);
+    editor.revealRange(new vscode.Range(position, position));
+    await vscode.commands.executeCommand('editor.action.rename');
+}
+
 function activate(context) {
     extensionContext = context;
     diagnostics = vscode.languages.createDiagnosticCollection('uniyaml');
@@ -843,7 +852,8 @@ function activate(context) {
     context.subscriptions.push(
         vscode.commands.registerCommand('uniyaml.showRecipeJson', showRecipeJson),
         vscode.commands.registerCommand('uniyaml.replaceWithExample', replaceWithExample),
-        vscode.commands.registerCommand('uniyaml.createIncludeFile', createIncludeFile));
+        vscode.commands.registerCommand('uniyaml.createIncludeFile', createIncludeFile),
+        vscode.commands.registerCommand('uniyaml.renameAt', renameAt));
 
     // 只在本工作区确实有 UniYAML 文件时才启动（打开无关 YAML 时不打扰）
     const initial = vscode.workspace.textDocuments.find(isUniYamlDocument);

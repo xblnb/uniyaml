@@ -153,6 +153,7 @@ public final class LspMain {
             case "textDocument/didSave" -> {
                 refreshWorkspaceIds();
                 publish(out, params);
+                publishWorkspace(out);
             }
             case "textDocument/completion" -> complete(out, id, params);
             case "textDocument/semanticTokens/full" -> semanticTokens(out, id, params);
@@ -580,6 +581,17 @@ public final class LspMain {
                     actions.add(action("允许这个循环（写入 topology.allowed_cycles）", uri,
                             lastLine, column, block, diagnostic));
                 }
+            }
+            if ("UY028".equals(code)) {
+                Map<String, Object> action = new LinkedHashMap<>();
+                action.put("title", "重命名这个声明");
+                action.put("kind", "quickfix");
+                action.put("diagnostics", List.of(diagnostic));
+                action.put("command", Map.of(
+                        "title", "重命名这个声明",
+                        "command", "uniyaml.renameAt",
+                        "arguments", List.of(uri, line, range[1])));
+                actions.add(action);
             }
             if ("UY110".equals(code)) {
                 String missing = betweenBackticks(message);
