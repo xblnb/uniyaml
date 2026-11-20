@@ -546,7 +546,12 @@ public final class LspNavigation {
             YamlNode node = map.entry(directive).map(YamlEntry::value).orElse(null);
             if (node instanceof YamlMap entries) {
                 for (YamlEntry entry : entries.entries()) {
-                    if (!entry.key().equals("modify")) {
+                    if (entry.key().equals("modify") && entry.value() instanceof YamlMap targets) {
+                        for (YamlEntry target : targets.entries()) {
+                            addLens(lenses, target.keySpan(), "复制目标表 id",
+                                    "uniyaml.copyId", target.key());
+                        }
+                    } else {
                         addLens(lenses, entry.keySpan(), "复制 id",
                                 "uniyaml.copyId", entry.key());
                     }
@@ -666,7 +671,23 @@ public final class LspNavigation {
                         + "(?:\\s*\\|\\s*default\\([^)]*\\))?\\s*\\}\\}");
         List<Object> hints = new ArrayList<>();
         String[] lines = doc.text().split("\\n", -1);
+        Pattern includePath = Pattern.compile(
+                "^\\s*(?:[A-Za-z0-9_.-]+\\s*:\\s*)?(!include\\s+|(?:-\\s+)?extends\\s*:\\s*)([\"']?)([^\"'\\s]+)");
         for (int i = 0; i < lines.length; i++) {
+            Matcher include = includePath.matcher(lines[i]);
+            if (include.find()) {
+                String target = include.group(3);
+                Path resolved = LspFeatures.resolveCompositionPath(doc.path(), target);
+                Map<String, Object> position = new LinkedHashMap<>();
+                position.put("line", i);
+                position.put("character", include.end(3));
+                Map<String, Object> hint = new LinkedHashMap<>();
+                hint.put("position", position);
+                hint.put("label", resolved == null ? " → 缺失" : " → " + resolved.getFileName());
+                hint.put("kind", 2);
+                hint.put("paddingLeft", true);
+                hints.add(hint);
+            }
             Matcher matcher = pattern.matcher(lines[i]);
             while (matcher.find()) {
                 String name = matcher.group(1) != null ? matcher.group(1) : matcher.group(3);
