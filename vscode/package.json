@@ -32,8 +32,8 @@
       "properties": {
         "uniyaml.javaPath": {
           "type": "string",
-          "default": "java",
-          "description": "Java 可执行文件路径"
+          "default": "",
+          "description": "Java 可执行文件路径；留空自动查找 JAVA_HOME、PATH、常见 JDK 安装目录"
         },
         "uniyaml.lspClasspath": {
           "type": "string",

@@ -163,6 +163,29 @@ public final class LspMain {
             case "uniyaml/recipeTemplate" -> recipeTemplate(out, id, params);
             case "textDocument/hover" -> hoverRequest(out, id, params);
             case "textDocument/definition" -> definitionRequest(out, id, params);
+            case "textDocument/documentSymbol" -> respond(out, id,
+                    com.uniyaml.lsp.LspNavigation.symbols(featureDoc(params)));
+            case "textDocument/foldingRange" -> respond(out, id,
+                    com.uniyaml.lsp.LspNavigation.foldingRanges(featureDoc(params)));
+            case "textDocument/documentHighlight" -> {
+                LspFeatures.Doc doc = featureDoc(params);
+                int[] position = positionOf(params);
+                respond(out, id, doc == null ? List.of()
+                        : com.uniyaml.lsp.LspNavigation.highlights(doc, position[0], position[1]));
+            }
+            case "textDocument/rename" -> {
+                LspFeatures.Doc doc = featureDoc(params);
+                int[] position = positionOf(params);
+                String newName = params.get("newName") instanceof String value ? value : "";
+                respond(out, id, doc == null ? null
+                        : com.uniyaml.lsp.LspNavigation.rename(doc, position[0], position[1], newName));
+            }
+            case "textDocument/references" -> {
+                LspFeatures.Doc doc = featureDoc(params);
+                int[] position = positionOf(params);
+                respond(out, id, doc == null ? List.of()
+                        : com.uniyaml.lsp.LspNavigation.references(doc, position[0], position[1]));
+            }
             case "textDocument/codeAction" -> {
                 try {
                     codeActions(out, id, params);

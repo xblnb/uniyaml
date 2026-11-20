@@ -3,6 +3,7 @@ const vscode = require('vscode');
 const cp = require('child_process');
 const path = require('path');
 const discover = require('./discover');
+const javaLocator = require('./java');
 
 function log(...args) {
     const line = args.map((value) => String(value)).join(' ');
@@ -17,6 +18,7 @@ function log(...args) {
 }
 
 let server = null;
+let extensionContext = null;
 let diagnostics = null;
 let output = null;
 let statusItem = null;
@@ -122,6 +124,34 @@ function promptForJar() {
     });
 }
 
+async function promptForJava() {
+    const picked = await vscode.window.showOpenDialog({
+        canSelectFiles: true,
+        canSelectFolders: false,
+        canSelectMany: false,
+        title: '选择 java.exe（JDK 21）',
+        filters: process.platform === 'win32' ? { 'Java': ['exe'] } : undefined
+    });
+    if (!picked || picked.length === 0) {
+        return;
+    }
+    const chosen = picked[0].fsPath;
+    await config().update('javaPath', chosen, vscode.ConfigurationTarget.Global);
+    log('已选择 Java：' + chosen);
+    restartServer();
+}
+
+function restartServer() {
+    if (server) {
+        server.kill();
+        server = null;
+    }
+    if (extensionContext) {
+        start(extensionContext, vscode.window.activeTextEditor
+            ? vscode.window.activeTextEditor.document : undefined);
+    }
+}
+
 function start(context, document) {
     if (server) {
         return;
@@ -132,7 +162,14 @@ function start(context, document) {
         promptForJar();
         return;
     }
-    const java = config().get('javaPath') || 'java';
+    const javaInfo = javaLocator.resolveJava(config().get('javaPath'));
+    if (!javaInfo) {
+        log('未找到 Java：设置 uniyaml.javaPath，或安装 JDK 21');
+        promptForJava();
+        return;
+    }
+    const java = javaInfo.path;
+    log('使用 Java（' + javaInfo.source + '）：' + java);
     const root = resolveRoot(documentPath);
     const args = ['-Dfile.encoding=UTF-8', '-cp', classpath, 'com.uniyaml.lsp.LspMain'];
     if (root) {
@@ -149,7 +186,14 @@ function start(context, document) {
 
     server = cp.spawn(java, args, { stdio: ['pipe', 'pipe', 'pipe'] });
     server.on('error', (error) => {
-        vscode.window.showErrorMessage(`UniYAML: 无法启动 Java 语言服务器（${java}）：${error.message}`);
+        server = null;
+        const hint = error.code === 'ENOENT'
+            ? '找不到 Java。安装 JDK 21，或在设置里指定 uniyaml.javaPath'
+            : error.message;
+        vscode.window.showErrorMessage(`UniYAML: 无法启动 Java 语言服务器（${java}）：${hint}`);
+        if (error.code === 'ENOENT') {
+            promptForJava();
+        }
     });
     server.stderr.on('data', (chunk) => console.error('[uniyaml-lsp]', chunk.toString()));
     server.stdout.on('data', (chunk) => onData(chunk));
@@ -587,6 +631,7 @@ async function replaceWithExample(recipeId) {
 }
 
 function activate(context) {
+    extensionContext = context;
     diagnostics = vscode.languages.createDiagnosticCollection('uniyaml');
     context.subscriptions.push(diagnostics);
     output = vscode.window.createOutputChannel('UniYAML');

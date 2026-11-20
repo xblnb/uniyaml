@@ -1,0 +1,271 @@
+package com.uniyaml.lsp;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import com.uniyaml.core.SourceFile;
+import com.uniyaml.core.SourceSpan;
+import com.uniyaml.core.YamlEntry;
+import com.uniyaml.core.YamlMap;
+import com.uniyaml.core.YamlNode;
+import com.uniyaml.core.YamlReader;
+import com.uniyaml.core.YamlScalar;
+import com.uniyaml.core.YamlSeq;
+
+/**
+ * 导航类 LSP 能力：outline（documentSymbol）、折叠（foldingRange）、
+ * 同标识符高亮（documentHighlight）、引用（references）。
+ *
+ * <p>这些是 Spyglass 一类 Minecraft 数据包 LSP 的标配导航能力；
+ * 这里只读取已解析的 YAML 树，不执行脚本、不改文件。</p>
+ */
+public final class LspNavigation {
+
+    private static final Pattern NAMESPACED =
+            Pattern.compile("#?[a-z0-9_.-]+:[a-z0-9_./-]+");
+    private static final Pattern KEY = Pattern.compile("[A-Za-z0-9_.-]+");
+
+    private LspNavigation() {
+    }
+
+    public static List<Object> symbols(LspFeatures.Doc doc) {
+        YamlNode root = parse(doc);
+        if (root == null) {
+            return List.of();
+        }
+        List<Object> result = new ArrayList<>();
+        if (root instanceof YamlMap map) {
+            for (YamlEntry entry : map.entries()) {
+                result.add(symbol(entry.key(), entry.value(), entry.keySpan(), 0));
+            }
+        }
+        return result;
+    }
+
+    public static List<Object> foldingRanges(LspFeatures.Doc doc) {
+        YamlNode root = parse(doc);
+        List<Object> ranges = new ArrayList<>();
+        if (root != null) {
+            collectFolds(root, ranges);
+        }
+        return ranges;
+    }
+
+    public static List<Object> highlights(LspFeatures.Doc doc, int line, int character) {
+        String token = tokenAt(doc, line, character);
+        if (token == null) {
+            return List.of();
+        }
+        List<Object> result = new ArrayList<>();
+        Pattern pattern = Pattern.compile("(?<![A-Za-z0-9_./-])"
+                + Pattern.quote(token) + "(?![A-Za-z0-9_./-])");
+        String[] lines = doc.text().split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            Matcher matcher = pattern.matcher(lines[i]);
+            while (matcher.find()) {
+                Map<String, Object> highlight = new LinkedHashMap<>();
+                highlight.put("range", range(i, matcher.start(), i, matcher.end()));
+                highlight.put("kind", 1);
+                result.add(highlight);
+            }
+        }
+        return result;
+    }
+
+    /** 在工作区的脚本目录里找同一个 id 的所有出现位置。 */
+    public static List<Object> references(LspFeatures.Doc doc, int line, int character) {
+        String token = tokenAt(doc, line, character);
+        if (token == null) {
+            return List.of();
+        }
+        Path scripts = scriptsDir(doc.path());
+        if (scripts == null) {
+            return List.of();
+        }
+        Pattern pattern = Pattern.compile("(?<![A-Za-z0-9_./-])"
+                + Pattern.quote(token) + "(?![A-Za-z0-9_./-])");
+        List<Object> locations = new ArrayList<>();
+        List<Path> files = new ArrayList<>();
+        try (var stream = Files.walk(scripts, 6)) {
+            stream.filter(path -> path.toString().endsWith(".yaml")
+                            || path.toString().endsWith(".yml"))
+                    .limit(300)
+                    .forEach(files::add);
+        } catch (Exception ignored) {
+            return List.of();
+        }
+        for (Path file : files) {
+            String text;
+            try {
+                text = Files.readString(file, StandardCharsets.UTF_8);
+            } catch (Exception ignored) {
+                continue;
+            }
+            String[] lines = text.split("\n", -1);
+            for (int i = 0; i < lines.length; i++) {
+                Matcher matcher = pattern.matcher(lines[i]);
+                while (matcher.find()) {
+                    Map<String, Object> location = new LinkedHashMap<>();
+                    location.put("uri", file.toUri().toString());
+                    location.put("range", range(i, matcher.start(), i, matcher.end()));
+                    locations.add(location);
+                }
+            }
+        }
+        return locations;
+    }
+
+    /** 只允许重命名非 minecraft 命名空间的 id，避免把原版引用改坏。 */
+    public static Object rename(LspFeatures.Doc doc, int line, int character, String newName) {
+        String token = tokenAt(doc, line, character);
+        if (token == null || newName == null
+                || !NAMESPACED.matcher(newName).matches()
+                || token.startsWith("minecraft:")) {
+            return null;
+        }
+        List<Object> refs = references(doc, line, character);
+        if (refs.isEmpty()) {
+            return null;
+        }
+        Map<String, List<Object>> changes = new LinkedHashMap<>();
+        for (Object item : refs) {
+            if (!(item instanceof Map<?, ?> location)
+                    || !(location.get("uri") instanceof String uri)
+                    || !(location.get("range") instanceof Map<?, ?> range)) {
+                continue;
+            }
+            Map<String, Object> edit = new LinkedHashMap<>();
+            edit.put("range", range);
+            edit.put("newText", newName);
+            changes.computeIfAbsent(uri, key -> new ArrayList<>()).add(edit);
+        }
+        if (changes.isEmpty()) {
+            return null;
+        }
+        Map<String, Object> workspaceEdit = new LinkedHashMap<>();
+        workspaceEdit.put("changes", changes);
+        return workspaceEdit;
+    }
+
+    // ---------------------------------------------------------------- 内部
+
+    private static YamlNode parse(LspFeatures.Doc doc) {
+        try {
+            return YamlReader.read(new SourceFile(doc.path(), doc.text())).root();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static Map<String, Object> symbol(String name, YamlNode value,
+                                              SourceSpan keySpan, int depth) {
+        Map<String, Object> symbol = new LinkedHashMap<>();
+        symbol.put("name", name);
+        symbol.put("kind", depth == 0 ? 3 : (value instanceof YamlMap ? 19 : 7));
+        symbol.put("range", range(value.span()));
+        symbol.put("selectionRange", range(keySpan));
+        List<Object> children = new ArrayList<>();
+        if (depth < 3) {
+            if (value instanceof YamlMap map) {
+                for (YamlEntry entry : map.entries()) {
+                    if (children.size() >= 80) {
+                        break;
+                    }
+                    children.add(symbol(entry.key(), entry.value(), entry.keySpan(), depth + 1));
+                }
+            } else if (value instanceof YamlSeq seq) {
+                int index = 0;
+                for (YamlNode item : seq.items()) {
+                    if (children.size() >= 40) {
+                        break;
+                    }
+                    children.add(symbol("[" + index++ + "]", item, item.span(), depth + 1));
+                }
+            }
+        }
+        if (!children.isEmpty()) {
+            symbol.put("children", children);
+        }
+        return symbol;
+    }
+
+    private static void collectFolds(YamlNode node, List<Object> ranges) {
+        SourceSpan span = node.span();
+        if (span.endLine() > span.startLine()) {
+            Map<String, Object> range = new LinkedHashMap<>();
+            range.put("startLine", span.startLine() - 1);
+            range.put("endLine", span.endLine() - 1);
+            range.put("kind", "region");
+            ranges.add(range);
+        }
+        if (node instanceof YamlMap map) {
+            for (YamlEntry entry : map.entries()) {
+                collectFolds(entry.value(), ranges);
+            }
+        } else if (node instanceof YamlSeq seq) {
+            for (YamlNode item : seq.items()) {
+                collectFolds(item, ranges);
+            }
+        }
+    }
+
+    private static String tokenAt(LspFeatures.Doc doc, int line, int character) {
+        String[] lines = doc.text().split("\n", -1);
+        if (line < 0 || line >= lines.length) {
+            return null;
+        }
+        String text = lines[line];
+        Matcher namespaced = NAMESPACED.matcher(text);
+        while (namespaced.find()) {
+            if (character >= namespaced.start() && character <= namespaced.end()) {
+                return namespaced.group();
+            }
+        }
+        Matcher key = KEY.matcher(text);
+        while (key.find()) {
+            if (character >= key.start() && character <= key.end()) {
+                return key.group();
+            }
+        }
+        return null;
+    }
+
+    private static Path scriptsDir(Path path) {
+        Path current = path == null ? null : path.getParent();
+        while (current != null) {
+            String name = current.getFileName() == null ? "" : current.getFileName().toString();
+            if (name.equals("scripts")) {
+                return current;
+            }
+            current = current.getParent();
+        }
+        return null;
+    }
+
+    private static Map<String, Object> range(SourceSpan span) {
+        return range(span.startLine() - 1, span.startColumn() - 1,
+                Math.max(span.endLine() - 1, span.startLine() - 1),
+                Math.max(span.endColumn() - 1, 0));
+    }
+
+    private static Map<String, Object> range(int startLine, int startColumn,
+                                             int endLine, int endColumn) {
+        Map<String, Object> start = new LinkedHashMap<>();
+        start.put("line", Math.max(0, startLine));
+        start.put("character", Math.max(0, startColumn));
+        Map<String, Object> end = new LinkedHashMap<>();
+        end.put("line", Math.max(0, endLine));
+        end.put("character", Math.max(0, endColumn));
+        Map<String, Object> range = new LinkedHashMap<>();
+        range.put("start", start);
+        range.put("end", end);
+        return range;
+    }
+}

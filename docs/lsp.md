@@ -1,0 +1,42 @@
+# 语言服务器能力
+
+UniYAML 的 LSP 是一个独立的 Java 进程（mod jar 里带 `com.uniyaml.lsp.LspMain`），
+VS Code 扩展只做 JSON-RPC 桥接。
+
+## 能力清单
+
+| 能力 | 说明 |
+| --- | --- |
+| 诊断 | UY 系列，带精确行列和 Quick Fix |
+| 补全 | 指令 / 类型 / 字段 / 物品 / 标签 / 流体 / 战利品表 / 客户端资源 |
+| Hover | 指令、字段、类型说明 |
+| 跳转定义 | 脚本内声明的 id 跳回声明处 |
+| 语义高亮 | 键、字符串 id、数字、关键字 |
+| Code Action | 拼写纠正、补必填字段、去自循环等 |
+| Document Symbol | Outline：指令 → 条目 → 字段 |
+| Folding Range | 按 YAML 节点折叠 |
+| Document Highlight | 同 id / 同键高亮 |
+| References | 在 `config/uniyaml/scripts` 下找同一个 id |
+| Rename | 只允许非 `minecraft:` 命名空间，避免改坏原版引用 |
+
+## 参考
+
+导航/重构这部分参考了 [Spyglass](https://github.com/SpyglassMC/Spyglass) 的
+Minecraft 数据包 IntelliSense 思路（实时诊断、补全、语义着色、代码导航、重构），
+以及早期的 [datapack-language-server](https://github.com/SPGoding/datapack-language-server)。
+
+没有照搬它们的数据包目录假设：UniYAML 的脚本是单一 YAML DSL，
+所以符号/折叠/引用都直接基于 `YamlNode` 树和 `config/uniyaml/scripts` 目录。
+
+## Java 定位
+
+扩展启动 LSP 前按以下顺序找 Java：
+
+1. 设置 `uniyaml.javaPath`；
+2. `JAVA_HOME/bin/java`；
+3. 进程 `PATH` / `where java`；
+4. 常见 JDK 安装目录；
+5. 盘符根目录浅扫（如 `E:\jdk-21\...`）。
+
+都找不到时弹文件选择框，选中的路径会写回设置。这样从桌面图标启动、
+没有继承 PATH/JAVA_HOME 的 VS Code 也能跑。
