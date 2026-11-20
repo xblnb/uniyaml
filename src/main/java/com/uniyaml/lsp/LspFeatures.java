@@ -1773,14 +1773,14 @@ public final class LspFeatures {
     // ---------------------------------------------------------------- include / vars
 
     private static final Pattern COMPOSE_PATH = Pattern.compile(
-            "^\\s*(?:!include\\s+|(?:-\\s+)?extends\\s*:\\s*)([\"']?)([^\"'\\s]*)$");
+            "^\\s*(?:[A-Za-z0-9_.-]+\\s*:\\s*)?(!include\\s+|(?:-\\s+)?extends\\s*:\\s*)([\"']?)([^\"'\\s]*)$");
     private static final Pattern VAR_TAIL = Pattern.compile(
             ".*(?:\\$\\{|\\{\\{\\s*)([A-Za-z0-9_.-]*)$");
 
     private static List<Object> compositionItems(Doc doc, String prefix) {
         Matcher path = COMPOSE_PATH.matcher(prefix);
         if (path.matches()) {
-            return includeFileItems(doc, path.group(2));
+            return includeFileItems(doc, path.group(3));
         }
         Matcher var = VAR_TAIL.matcher(prefix);
         if (var.matches()) {

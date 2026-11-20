@@ -692,14 +692,14 @@ public final class LspNavigation {
     public static List<Object> documentLinks(LspFeatures.Doc doc) {
         List<Object> links = new ArrayList<>();
         Pattern pattern = Pattern.compile(
-                "^\\s*(?:!include\\s+|(?:-\\s+)?extends\\s*:\\s*)([\"']?)([^\"'\\s]+)");
+                "^\\s*(?:[A-Za-z0-9_.-]+\\s*:\\s*)?(!include\\s+|(?:-\\s+)?extends\\s*:\\s*)([\"']?)([^\"'\\s]+)");
         String[] lines = doc.text().split("\\n", -1);
         for (int i = 0; i < lines.length; i++) {
             Matcher matcher = pattern.matcher(lines[i]);
             if (!matcher.find()) {
                 continue;
             }
-            Path resolved = LspFeatures.resolveCompositionPath(doc.path(), matcher.group(2));
+            Path resolved = LspFeatures.resolveCompositionPath(doc.path(), matcher.group(3));
             if (resolved == null) {
                 continue;
             }
