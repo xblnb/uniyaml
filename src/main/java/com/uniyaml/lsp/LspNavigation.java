@@ -154,7 +154,99 @@ public final class LspNavigation {
         return workspaceEdit;
     }
 
+    /** include / extends 的路径做成可点击链接。 */
+    public static List<Object> documentLinks(LspFeatures.Doc doc) {
+        List<Object> links = new ArrayList<>();
+        Pattern pattern = Pattern.compile(
+                "^\\s*(?:!include\\s+|(?:-\\s+)?extends\\s*:\\s*)([\"']?)([^\"'\\s]+)");
+        String[] lines = doc.text().split("\\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            Matcher matcher = pattern.matcher(lines[i]);
+            if (!matcher.find()) {
+                continue;
+            }
+            Path resolved = LspFeatures.resolveCompositionPath(doc.path(), matcher.group(2));
+            if (resolved == null) {
+                continue;
+            }
+            Map<String, Object> link = new LinkedHashMap<>();
+            link.put("range", range(i, matcher.start(2), i, matcher.end(2)));
+            link.put("target", resolved.toUri().toString());
+            link.put("tooltip", resolved.toString());
+            links.add(link);
+        }
+        return links;
+    }
+
+    /** 工作区符号：所有脚本里的一级条目（配方、物品、进度……）。 */
+    public static List<Object> workspaceSymbols(Path scripts, String query) {
+        if (scripts == null || !Files.isDirectory(scripts)) {
+            return List.of();
+        }
+        String lower = query == null ? "" : query.toLowerCase(java.util.Locale.ROOT);
+        List<Object> results = new ArrayList<>();
+        List<Path> files = new ArrayList<>();
+        try (var stream = Files.walk(scripts, 6)) {
+            stream.filter(path -> path.toString().endsWith(".yaml")
+                            || path.toString().endsWith(".yml"))
+                    .limit(500)
+                    .forEach(files::add);
+        } catch (Exception ignored) {
+            return List.of();
+        }
+        for (Path file : files) {
+            String text;
+            try {
+                text = Files.readString(file, StandardCharsets.UTF_8);
+            } catch (Exception ignored) {
+                continue;
+            }
+            YamlNode root = parse(file, text);
+            if (!(root instanceof YamlMap map)) {
+                continue;
+            }
+            for (YamlEntry entry : map.entries()) {
+                if (entry.value() instanceof YamlMap children) {
+                    for (YamlEntry child : children.entries()) {
+                        if (matches(child.key(), lower)) {
+                            results.add(symbol(child.key(), file, child.keySpan()));
+                        }
+                        if (results.size() >= 300) {
+                            return results;
+                        }
+                    }
+                } else if (matches(entry.key(), lower)) {
+                    results.add(symbol(entry.key(), file, entry.keySpan()));
+                }
+            }
+        }
+        return results;
+    }
+
+    private static boolean matches(String name, String query) {
+        return query.isEmpty() || name.toLowerCase(java.util.Locale.ROOT).contains(query);
+    }
+
+    private static Map<String, Object> symbol(String name, Path file, SourceSpan span) {
+        Map<String, Object> location = new LinkedHashMap<>();
+        location.put("uri", file.toUri().toString());
+        location.put("range", range(span));
+        Map<String, Object> symbol = new LinkedHashMap<>();
+        symbol.put("name", name);
+        symbol.put("kind", 19);
+        symbol.put("location", location);
+        return symbol;
+    }
+
     // ---------------------------------------------------------------- 内部
+
+    private static YamlNode parse(Path file, String text) {
+        try {
+            return YamlReader.read(new SourceFile(file, text)).root();
+        } catch (Exception e) {
+            return null;
+        }
+    }
 
     private static YamlNode parse(LspFeatures.Doc doc) {
         try {

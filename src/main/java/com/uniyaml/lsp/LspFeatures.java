@@ -22,6 +22,7 @@ import com.uniyaml.core.SourceFile;
 import com.uniyaml.core.SourceSpan;
 import com.uniyaml.core.YamlEntry;
 import com.uniyaml.core.YamlMap;
+import com.uniyaml.core.YamlNode;
 import com.uniyaml.core.YamlReader;
 import com.uniyaml.core.YamlScalar;
 import com.uniyaml.core.YamlSeq;
@@ -56,6 +57,11 @@ public final class LspFeatures {
         List<String> lines = doc.lines();
         String current = line < lines.size() ? lines.get(line) : "";
         String prefix = current.substring(0, Math.min(character, current.length()));
+
+        List<Object> composition = compositionItems(doc, prefix);
+        if (composition != null) {
+            return composition;
+        }
 
         if (prefix.matches(".*\\btype:\\s*[^#]*")) {
             return typeItems();
@@ -1764,12 +1770,180 @@ public final class LspFeatures {
 
     // ---------------------------------------------------------------- 悬停
 
+    // ---------------------------------------------------------------- include / vars
+
+    private static final Pattern COMPOSE_PATH = Pattern.compile(
+            "^\\s*(?:!include\\s+|(?:-\\s+)?extends\\s*:\\s*)([\"']?)([^\"'\\s]*)$");
+    private static final Pattern VAR_TAIL = Pattern.compile(
+            ".*(?:\\$\\{|\\{\\{\\s*)([A-Za-z0-9_.-]*)$");
+
+    private static List<Object> compositionItems(Doc doc, String prefix) {
+        Matcher path = COMPOSE_PATH.matcher(prefix);
+        if (path.matches()) {
+            return includeFileItems(doc, path.group(2));
+        }
+        Matcher var = VAR_TAIL.matcher(prefix);
+        if (var.matches()) {
+            return variableItems(doc, var.group(1));
+        }
+        return null;
+    }
+
+    private static List<Object> includeFileItems(Doc doc, String token) {
+        Path base = doc.path() == null ? null : doc.path().getParent();
+        if (base == null || !Files.isDirectory(base)) {
+            return null;
+        }
+        List<Path> files = new ArrayList<>();
+        try (var stream = Files.walk(base, 4)) {
+            stream.filter(Files::isRegularFile)
+                    .filter(file -> file.toString().endsWith(".yaml")
+                            || file.toString().endsWith(".yml"))
+                    .limit(200)
+                    .forEach(files::add);
+        } catch (Exception ignored) {
+            return null;
+        }
+        List<Object> items = new ArrayList<>();
+        for (Path file : files) {
+            String relative = base.relativize(file).toString().replace('\\', '/');
+            if (!relative.startsWith(".")) {
+                relative = "./" + relative;
+            }
+            if (!token.isEmpty() && !relative.toLowerCase(Locale.ROOT)
+                    .contains(token.toLowerCase(Locale.ROOT))) {
+                continue;
+            }
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("label", relative);
+            item.put("kind", 17);
+            item.put("detail", "文件 · include");
+            item.put("filterText", token + " " + relative);
+            item.put("insertText", relative);
+            items.add(item);
+            if (items.size() >= 60) {
+                break;
+            }
+        }
+        return items.isEmpty() ? null : items;
+    }
+
+    private static List<Object> variableItems(Doc doc, String token) {
+        Map<String, Object> vars = declaredVariables(doc);
+        if (vars.isEmpty()) {
+            return null;
+        }
+        List<Object> items = new ArrayList<>();
+        for (Map.Entry<String, Object> entry : vars.entrySet()) {
+            if (!token.isEmpty() && !entry.getKey().toLowerCase(Locale.ROOT)
+                    .startsWith(token.toLowerCase(Locale.ROOT))) {
+                continue;
+            }
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("label", entry.getKey());
+            item.put("kind", 6);
+            item.put("detail", "变量 = " + String.valueOf(entry.getValue()));
+            item.put("filterText", token + " " + entry.getKey());
+            item.put("insertText", entry.getKey());
+            items.add(item);
+        }
+        return items.isEmpty() ? null : items;
+    }
+
+    /** 当前文件的 vars + 内置变量；不解析 include，够补全/悬停用。 */
+    static Map<String, Object> declaredVariables(Doc doc) {
+        Map<String, Object> vars = new LinkedHashMap<>();
+        vars.put("file", doc.path() == null ? "" : String.valueOf(doc.path().getFileName()));
+        vars.put("dir", doc.path() == null || doc.path().getParent() == null ? ""
+                : doc.path().getParent().toString());
+        try {
+            var read = YamlReader.read(new SourceFile(doc.path(), doc.text()));
+            if (read.root() instanceof YamlMap root) {
+                YamlNode raw = root.entry("vars").map(YamlEntry::value).orElse(null);
+                if (raw instanceof YamlMap map) {
+                    for (YamlEntry field : map.entries()) {
+                        vars.put(field.key(), field.value() instanceof YamlScalar scalar
+                                ? scalar.value() : "<映射/列表>");
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // 解析失败交给编译器
+        }
+        return vars;
+    }
+
+    /** 光标所在的 ${VAR} / {{ VAR }}；返回 [name, start, end]。 */
+    static Object[] variableAt(String text, int character) {
+        Matcher matcher = Pattern.compile(
+                "\\$\\{([A-Za-z_][A-Za-z0-9_.-]*)(?::-([^}]*))?\\}"
+                        + "|\\{\\{\\s*([A-Za-z_][A-Za-z0-9_.-]*)"
+                        + "(?:\\s*\\|\\s*default\\([^)]*\\))?\\s*\\}\\}")
+                .matcher(text);
+        while (matcher.find()) {
+            if (character >= matcher.start() && character <= matcher.end()) {
+                String name = matcher.group(1) != null ? matcher.group(1) : matcher.group(3);
+                return new Object[]{name, matcher.start(), matcher.end()};
+            }
+        }
+        return null;
+    }
+
+    private static Object compositionHover(Doc doc, String text, int character) {
+        Object[] variable = variableAt(text, character);
+        if (variable != null) {
+            String name = String.valueOf(variable[0]);
+            Object value = declaredVariables(doc).get(name);
+            String markdown = value == null
+                    ? "**" + name + "** — 未定义变量"
+                    : "**" + name + "** = `" + value + "`\n\n来自 `vars:` 或内置变量";
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("contents", Map.of("kind", "markdown", "value", markdown));
+            return result;
+        }
+        Matcher include = Pattern.compile(
+                        "^\\s*(!include\\s+|(?:-\\s+)?extends\\s*:\\s*)([\"']?)([^\"'\\s]+)")
+                .matcher(text);
+        if (include.find() && character >= include.start(3) && character <= include.end(3)) {
+            Path resolved = resolveCompositionPath(doc.path(), include.group(3));
+            String markdown = "**" + include.group(1).trim() + "** `" + include.group(3) + "`\n\n"
+                    + (resolved == null ? "文件不存在" : "→ `" + resolved + "`");
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("contents", Map.of("kind", "markdown", "value", markdown));
+            return result;
+        }
+        return null;
+    }
+
+    static Path resolveCompositionPath(Path from, String target) {
+        if (target == null || target.isBlank() || from == null || from.getParent() == null) {
+            return null;
+        }
+        Path candidate = from.getParent().resolve(target).normalize();
+        if (Files.isRegularFile(candidate)) {
+            return candidate;
+        }
+        if (!target.contains(".")) {
+            for (String suffix : List.of(".yaml", ".yml")) {
+                Path withSuffix = Path.of(candidate + suffix);
+                if (Files.isRegularFile(withSuffix)) {
+                    return withSuffix;
+                }
+            }
+        }
+        return null;
+    }
+
     public static Object hover(Doc doc, int line, int character, Path workspaceRoot) {
         List<String> lines = doc.lines();
         if (line < 0 || line >= lines.size()) {
             return null;
         }
         String text = lines.get(line);
+        Object compositionHover = compositionHover(doc, text, character);
+        if (compositionHover != null) {
+            return compositionHover;
+        }
         String token = tokenAt(text, character);
         if (token.isEmpty()) {
             return null;
@@ -1889,12 +2063,65 @@ public final class LspFeatures {
     public record Location(String label, String uri, Map<String, Object> range) {
     }
 
+    private static List<Object> compositionDefinition(Doc doc, String text, int character) {
+        Object[] variable = variableAt(text, character);
+        if (variable != null) {
+            String name = String.valueOf(variable[0]);
+            try {
+                var read = YamlReader.read(new SourceFile(doc.path(), doc.text()));
+                if (read.root() instanceof YamlMap root) {
+                    YamlNode raw = root.entry("vars").map(YamlEntry::value).orElse(null);
+                    if (raw instanceof YamlMap vars) {
+                        for (YamlEntry entry : vars.entries()) {
+                            if (entry.key().equals(name)) {
+                                return List.of(location(doc.path(), entry.keySpan()));
+                            }
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+                return List.of();
+            }
+            return List.of();
+        }
+        Matcher include = Pattern.compile(
+                        "^\\s*(!include\\s+|(?:-\\s+)?extends\\s*:\\s*)([\"']?)([^\"'\\s]+)")
+                .matcher(text);
+        if (include.find() && character >= include.start(3) && character <= include.end(3)) {
+            Path resolved = resolveCompositionPath(doc.path(), include.group(3));
+            if (resolved != null) {
+                return List.of(location(resolved, SourceSpan.point(resolved, 1, 1)));
+            }
+        }
+        return List.of();
+    }
+
+    private static Map<String, Object> location(Path file, SourceSpan span) {
+        Map<String, Object> start = new LinkedHashMap<>();
+        start.put("line", Math.max(0, span.startLine() - 1));
+        start.put("character", Math.max(0, span.startColumn() - 1));
+        Map<String, Object> end = new LinkedHashMap<>();
+        end.put("line", Math.max(0, span.endLine() - 1));
+        end.put("character", Math.max(0, span.endColumn() - 1));
+        Map<String, Object> range = new LinkedHashMap<>();
+        range.put("start", start);
+        range.put("end", end);
+        Map<String, Object> location = new LinkedHashMap<>();
+        location.put("uri", file.toUri().toString());
+        location.put("range", range);
+        return location;
+    }
+
     public static List<Object> definition(Doc doc, int line, int character, Path workspaceRoot) {
         List<String> lines = doc.lines();
         if (line < 0 || line >= lines.size()) {
             return List.of();
         }
         String text = lines.get(line);
+        List<Object> composition = compositionDefinition(doc, text, character);
+        if (!composition.isEmpty()) {
+            return composition;
+        }
         List<String> names = templateReferenceNames(text);
         if (names.isEmpty()) {
             return List.of();

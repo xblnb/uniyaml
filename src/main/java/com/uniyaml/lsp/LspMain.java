@@ -143,11 +143,7 @@ public final class LspMain {
 
         switch (method) {
             case "initialize" -> respond(out, id, Map.of(
-                    "capabilities", Map.of(
-                            "textDocumentSync", 1,
-                            "completionProvider", Map.of("triggerCharacters", List.of(" ", ":")),
-                            "hoverProvider", true,
-                            "definitionProvider", true),
+                    "capabilities", serverCapabilities(),
                     "serverInfo", Map.of("name", "uniyaml-lsp", "version", "0.1.0")));
             case "initialized" -> {
             }
@@ -186,6 +182,13 @@ public final class LspMain {
                 int[] position = positionOf(params);
                 respond(out, id, doc == null ? List.of()
                         : com.uniyaml.lsp.LspNavigation.references(doc, position[0], position[1]));
+            }
+            case "textDocument/documentLink" -> respond(out, id,
+                    com.uniyaml.lsp.LspNavigation.documentLinks(featureDoc(params)));
+            case "workspace/symbol" -> {
+                String query = params.get("query") instanceof String value ? value : "";
+                Path scripts = ROOT == null ? null : ROOT.resolve("config/uniyaml/scripts");
+                respond(out, id, com.uniyaml.lsp.LspNavigation.workspaceSymbols(scripts, query));
             }
             case "textDocument/codeAction" -> {
                 try {
@@ -737,6 +740,29 @@ public final class LspMain {
             }
         }
         respond(out, id, Map.of("data", data));
+    }
+
+    private static Map<String, Object> serverCapabilities() {
+        Map<String, Object> capabilities = new LinkedHashMap<>();
+        capabilities.put("textDocumentSync", 1);
+        capabilities.put("completionProvider", Map.of("triggerCharacters",
+                List.of(" ", ":", "$", "{", "/", ".")));
+        capabilities.put("hoverProvider", true);
+        capabilities.put("definitionProvider", true);
+        capabilities.put("documentSymbolProvider", true);
+        capabilities.put("foldingRangeProvider", true);
+        capabilities.put("documentHighlightProvider", true);
+        capabilities.put("referencesProvider", true);
+        capabilities.put("renameProvider", true);
+        capabilities.put("codeActionProvider", true);
+        capabilities.put("documentLinkProvider", Map.of("resolveProvider", false));
+        capabilities.put("workspaceSymbolProvider", true);
+        capabilities.put("semanticTokensProvider", Map.of(
+                "legend", Map.of(
+                        "tokenTypes", List.of("namespace", "property", "number", "keyword"),
+                        "tokenModifiers", List.of()),
+                "full", true));
+        return capabilities;
     }
 
     private static void respond(OutputStream out, Object id, Object result) throws IOException {

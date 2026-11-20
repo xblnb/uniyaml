@@ -423,6 +423,128 @@ const definitionProvider = {
     }
 };
 
+// ---------------------------------------------------------------- 导航 / 重构
+
+function toDocumentSymbol(symbol) {
+    const range = toRange(symbol.range);
+    const selection = symbol.selectionRange ? toRange(symbol.selectionRange) : range;
+    const result = new vscode.DocumentSymbol(symbol.name, '', symbol.kind || 19,
+        range, selection);
+    if (Array.isArray(symbol.children)) {
+        result.children = symbol.children.map(toDocumentSymbol);
+    }
+    return result;
+}
+
+const documentSymbolProvider = {
+    async provideDocumentSymbols(document) {
+        if (!server || !isUniYamlDocument(document)) {
+            return [];
+        }
+        const result = await request('textDocument/documentSymbol', {
+            textDocument: { uri: documentId(document) }
+        });
+        return Array.isArray(result) ? result.map(toDocumentSymbol) : [];
+    }
+};
+
+const foldingProvider = {
+    async provideFoldingRanges(document) {
+        if (!server || !isUniYamlDocument(document)) {
+            return [];
+        }
+        const result = await request('textDocument/foldingRange', {
+            textDocument: { uri: documentId(document) }
+        });
+        return (Array.isArray(result) ? result : []).map((range) =>
+            new vscode.FoldingRange(range.startLine, range.endLine,
+                range.kind === 'comment' ? vscode.FoldingRangeKind.Comment
+                    : vscode.FoldingRangeKind.Region));
+    }
+};
+
+const highlightProvider = {
+    async provideDocumentHighlights(document, position) {
+        if (!server || !isUniYamlDocument(document)) {
+            return [];
+        }
+        const result = await request('textDocument/documentHighlight', {
+            textDocument: { uri: documentId(document) },
+            position: { line: position.line, character: position.character }
+        });
+        return (Array.isArray(result) ? result : []).map((item) =>
+            new vscode.DocumentHighlight(toRange(item.range), item.kind));
+    }
+};
+
+const referenceProvider = {
+    async provideReferences(document, position) {
+        if (!server || !isUniYamlDocument(document)) {
+            return [];
+        }
+        const result = await request('textDocument/references', {
+            textDocument: { uri: documentId(document) },
+            position: { line: position.line, character: position.character },
+            context: { includeDeclaration: true }
+        });
+        return (Array.isArray(result) ? result : []).map((item) =>
+            new vscode.Location(vscode.Uri.parse(item.uri), toRange(item.range)));
+    }
+};
+
+const renameProvider = {
+    async provideRenameEdits(document, position, newName) {
+        if (!server || !isUniYamlDocument(document)) {
+            return null;
+        }
+        const result = await request('textDocument/rename', {
+            textDocument: { uri: documentId(document) },
+            position: { line: position.line, character: position.character },
+            newName
+        });
+        if (!result || !result.changes) {
+            return null;
+        }
+        const edit = new vscode.WorkspaceEdit();
+        for (const [uri, edits] of Object.entries(result.changes)) {
+            for (const change of edits) {
+                edit.replace(vscode.Uri.parse(uri), toRange(change.range), change.newText);
+            }
+        }
+        return edit;
+    }
+};
+
+const documentLinkProvider = {
+    async provideDocumentLinks(document) {
+        if (!server || !isUniYamlDocument(document)) {
+            return [];
+        }
+        const result = await request('textDocument/documentLink', {
+            textDocument: { uri: documentId(document) }
+        });
+        return (Array.isArray(result) ? result : []).map((item) => {
+            const link = new vscode.DocumentLink(toRange(item.range),
+                vscode.Uri.parse(item.target));
+            link.tooltip = item.tooltip;
+            return link;
+        });
+    }
+};
+
+const workspaceSymbolProvider = {
+    async provideWorkspaceSymbols(query) {
+        if (!server) {
+            return [];
+        }
+        const result = await request('workspace/symbol', { query: query || '' });
+        return (Array.isArray(result) ? result : []).map((item) =>
+            new vscode.SymbolInformation(item.name, item.kind || 19, '',
+                new vscode.Location(vscode.Uri.parse(item.location.uri),
+                    toRange(item.location.range))));
+    }
+};
+
 function isUniYamlDocument(document) {
     const normalized = document.fileName.replace(/\\/g, '/').toLowerCase();
     if (!normalized.endsWith('.yaml') && !normalized.endsWith('.yml')
@@ -677,9 +799,17 @@ function activate(context) {
         vscode.languages.registerCodeActionsProvider(yamlSelector, codeActionProvider, {
             providedCodeActionKinds: [vscode.CodeActionKind.QuickFix]
         }),
-        vscode.languages.registerCompletionItemProvider(yamlSelector, completionProvider, ' ', ':', '#'),
+        vscode.languages.registerCompletionItemProvider(yamlSelector, completionProvider,
+            ' ', ':', '#', '$', '{', '/', '.'),
         vscode.languages.registerHoverProvider(yamlSelector, hoverProvider),
         vscode.languages.registerDefinitionProvider(yamlSelector, definitionProvider),
+        vscode.languages.registerDocumentSymbolProvider(yamlSelector, documentSymbolProvider),
+        vscode.languages.registerFoldingRangeProvider(yamlSelector, foldingProvider),
+        vscode.languages.registerDocumentHighlightProvider(yamlSelector, highlightProvider),
+        vscode.languages.registerReferenceProvider(yamlSelector, referenceProvider),
+        vscode.languages.registerRenameProvider(yamlSelector, renameProvider),
+        vscode.languages.registerDocumentLinkProvider(yamlSelector, documentLinkProvider),
+        vscode.languages.registerWorkspaceSymbolProvider(workspaceSymbolProvider),
         vscode.languages.registerDocumentSemanticTokensProvider(yamlSelector,
             semanticProvider, semanticLegend)
     );

@@ -18,6 +18,11 @@ VS Code 扩展只做 JSON-RPC 桥接。
 | Document Highlight | 同 id / 同键高亮 |
 | References | 在 `config/uniyaml/scripts` 下找同一个 id |
 | Rename | 只允许非 `minecraft:` 命名空间，避免改坏原版引用 |
+| Include/Var 补全 | `${` / `{{` 补变量；`!include` / `extends:` 补文件路径 |
+| Include/Var 悬停 | 变量值、include 解析后的绝对路径 |
+| Include/Var 定义 | 跳到 `vars:` 声明；include 跳到目标文件 |
+| Document Link | include / extends 路径可点击 |
+| Workspace Symbol | 跨脚本搜索配方/物品/进度 |
 
 ## 参考
 
