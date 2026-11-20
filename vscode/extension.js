@@ -587,6 +587,28 @@ const codeLensProvider = {
     }
 };
 
+function toSelectionRange(node) {
+    return new vscode.SelectionRange(
+        toRange(node.range),
+        node.parent ? toSelectionRange(node.parent) : undefined);
+}
+
+const selectionRangeProvider = {
+    async provideSelectionRanges(document, positions) {
+        if (!server || !isUniYamlDocument(document)) {
+            return [];
+        }
+        const result = await request('textDocument/selectionRange', {
+            textDocument: { uri: documentId(document) },
+            positions: positions.map((position) => ({
+                line: position.line,
+                character: position.character
+            }))
+        });
+        return (Array.isArray(result) ? result : []).map(toSelectionRange);
+    }
+};
+
 const formattingProvider = {
     async provideDocumentFormattingEdits(document) {
         if (!server || !isUniYamlDocument(document)) {
@@ -916,6 +938,7 @@ function activate(context) {
         vscode.languages.registerInlayHintsProvider(yamlSelector, inlayHintProvider),
         vscode.languages.registerDocumentFormattingEditProvider(yamlSelector, formattingProvider),
         vscode.languages.registerCodeLensProvider(yamlSelector, codeLensProvider),
+        vscode.languages.registerSelectionRangeProvider(yamlSelector, selectionRangeProvider),
         vscode.languages.registerDocumentSemanticTokensProvider(yamlSelector,
             semanticProvider, semanticLegend)
     );

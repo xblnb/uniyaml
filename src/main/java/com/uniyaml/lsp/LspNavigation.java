@@ -551,6 +551,85 @@ public final class LspNavigation {
         }
         return lenses;
     }
+    /** 扩展选择：词 → 行 → 同缩进块 → 整个文档。 */
+    public static List<Object> selectionRanges(LspFeatures.Doc doc, List<int[]> positions) {
+        String[] lines = doc.text().split("\\n", -1);
+        List<Object> result = new ArrayList<>();
+        int lastLine = Math.max(0, lines.length - 1);
+        int lastChar = lines.length == 0 ? 0 : lines[lastLine].length();
+        for (int[] position : positions) {
+            int line = Math.max(0, Math.min(position[0], lastLine));
+            int character = Math.max(0, Math.min(position[1], lines[line].length()));
+            Map<String, Object> documentRange = range(0, 0, lastLine, lastChar);
+            int indent = 0;
+            while (indent < lines[line].length() && lines[line].charAt(indent) == ' ') {
+                indent++;
+            }
+            int blockStart = line;
+            while (blockStart > 0) {
+                String previous = lines[blockStart - 1];
+                if (previous.isBlank()) {
+                    break;
+                }
+                int previousIndent = 0;
+                while (previousIndent < previous.length()
+                        && previous.charAt(previousIndent) == ' ') {
+                    previousIndent++;
+                }
+                if (previousIndent < indent) {
+                    break;
+                }
+                blockStart--;
+            }
+            int blockEnd = line;
+            while (blockEnd + 1 < lines.length) {
+                String next = lines[blockEnd + 1];
+                if (next.isBlank()) {
+                    break;
+                }
+                int nextIndent = 0;
+                while (nextIndent < next.length() && next.charAt(nextIndent) == ' ') {
+                    nextIndent++;
+                }
+                if (nextIndent < indent) {
+                    break;
+                }
+                blockEnd++;
+            }
+            Map<String, Object> blockRange = range(blockStart, 0, blockEnd,
+                    lines[blockEnd].length());
+            Map<String, Object> lineRange = range(line, 0, line, lines[line].length());
+            int tokenStart = character;
+            while (tokenStart > 0 && isTokenChar(lines[line].charAt(tokenStart - 1))) {
+                tokenStart--;
+            }
+            int tokenEnd = character;
+            while (tokenEnd < lines[line].length() && isTokenChar(lines[line].charAt(tokenEnd))) {
+                tokenEnd++;
+            }
+            Map<String, Object> wordRange = range(line, tokenStart, line, tokenEnd);
+
+            Map<String, Object> current = documentRange;
+            if (!sameRange(blockRange, documentRange)) {
+                current = Map.of("range", blockRange, "parent", current);
+            }
+            current = Map.of("range", lineRange, "parent", current);
+            if (tokenEnd > tokenStart) {
+                current = Map.of("range", wordRange, "parent", current);
+            }
+            result.add(current);
+        }
+        return result;
+    }
+
+    private static boolean isTokenChar(char c) {
+        return Character.isLetterOrDigit(c) || c == '_' || c == ':' || c == '.'
+                || c == '/' || c == '#' || c == '-';
+    }
+
+    private static boolean sameRange(Map<String, Object> a, Map<String, Object> b) {
+        return String.valueOf(a).equals(String.valueOf(b));
+    }
     /** 变量值的内联提示：${VAR} -> = value。 */
     public static List<Object> inlayHints(LspFeatures.Doc doc) {
         Map<String, Object> variables = LspFeatures.declaredVariables(doc);

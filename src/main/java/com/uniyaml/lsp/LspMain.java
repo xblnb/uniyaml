@@ -196,6 +196,23 @@ public final class LspMain {
                     com.uniyaml.lsp.LspNavigation.inlayHints(featureDoc(params)));
             case "textDocument/codeLens" -> respond(out, id,
                     com.uniyaml.lsp.LspNavigation.codeLenses(featureDoc(params)));
+            case "textDocument/selectionRange" -> {
+                LspFeatures.Doc doc = featureDoc(params);
+                List<int[]> positions = new ArrayList<>();
+                if (params.get("positions") instanceof List<?> list) {
+                    for (Object item : list) {
+                        if (item instanceof Map<?, ?> position) {
+                            int line = position.get("line") instanceof Number number
+                                    ? number.intValue() : 0;
+                            int character = position.get("character") instanceof Number number
+                                    ? number.intValue() : 0;
+                            positions.add(new int[]{line, character});
+                        }
+                    }
+                }
+                respond(out, id, doc == null ? List.of()
+                        : com.uniyaml.lsp.LspNavigation.selectionRanges(doc, positions));
+            }
             case "textDocument/formatting" -> {
                 LspFeatures.Doc doc = featureDoc(params);
                 respond(out, id, doc == null ? List.of()
@@ -849,6 +866,7 @@ public final class LspMain {
         capabilities.put("documentLinkProvider", Map.of("resolveProvider", false));
         capabilities.put("inlayHintProvider", true);
         capabilities.put("codeLensProvider", Map.of("resolveProvider", false));
+        capabilities.put("selectionRangeProvider", true);
         capabilities.put("documentFormattingProvider", true);
         capabilities.put("diagnosticProvider", Map.of(
                 "interFileDependencies", false,
