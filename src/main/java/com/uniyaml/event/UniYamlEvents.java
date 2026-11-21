@@ -34,7 +34,7 @@ public final class UniYamlEvents {
     public static void onServerStarted(ServerStartedEvent event) {
         // 先探针并写入最新契约，再加载脚本；否则第一次启动会用上一轮旧契约校验，
         // 出现“codec 实测通过、契约却缺字段”的假象。
-        boolean contractsRefreshed = com.uniyaml.probe.ContractProbeRunner.runIfConfigured(event.getServer());
-        CommonHooks.onServerStarted(event.getServer(), contractsRefreshed);
+        // 契约生成是显式命令，不在启动线程里抢跑。
+        CommonHooks.onServerStarted(event.getServer());
     }
 }
