@@ -21,6 +21,8 @@ public final class ItemNames {
     private volatile Map<String, String> names = Map.of();
     private volatile Map<String, String> fluids = Map.of();
     private final Map<Path, Long> mtimes = new java.util.HashMap<>();
+    /** 游戏语言：优先用这个语言的 names 文件（没有则回退到其它）。 */
+    private volatile String preferred = "";
 
     private ItemNames() {
     }
@@ -38,6 +40,15 @@ public final class ItemNames {
     }
 
     /** 配置目录里任意 names*.json 变了才重读（编辑器每次发布前调用）。 */
+    /** 游戏语言（{@code zh_cn} / {@code en_us}）：该语言的 names 文件优先，其余兜底。 */
+    public synchronized void setPreferredLanguage(String language) {
+        this.preferred = language == null ? "" : language.trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private boolean preferredMatches(String fileName) {
+        return !preferred.isEmpty() && fileName.equals("names." + preferred + ".json");
+    }
+
     public synchronized void loadIfChanged(Path configDir) {
         if (configDir == null || !Files.isDirectory(configDir)) {
             return;
@@ -51,7 +62,16 @@ public final class ItemNames {
                         String name = path.getFileName().toString();
                         return name.startsWith("names") && name.endsWith(".json");
                     })
-                    .sorted((a, b) -> a.getFileName().toString().compareTo(b.getFileName().toString()))
+                    // 选中的语言排最后：后读的覆盖前面的，缺的条目仍由其它语言兜底
+                    .sorted((a, b) -> {
+                        boolean pa = preferredMatches(a.getFileName().toString());
+                        boolean pb = preferredMatches(b.getFileName().toString());
+                        if (pa != pb) {
+                            return pa ? 1 : -1;
+                        }
+                        return a.getFileName().toString()
+                                .compareTo(b.getFileName().toString());
+                    })
                     .toList();
             for (Path file : files) {
                 long mtime = Files.getLastModifiedTime(file).toMillis();

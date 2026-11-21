@@ -89,13 +89,18 @@ const doc = [
     '  - typ',                                                         // 70 筛选器字段
     'topology:',                                                       // 71
     '  dis',                                                           // 72 拓扑字段
+    'worldgen:',                                                       // 73
+    '  uniyaml:probe_ore2:',                                           // 74
+    '    ore:',                                                        // 75
+    '      block: tie',                                                // 76 拼音
+    '      block: 铁',                                                  // 77 中文名
     ''
 ].join('\n');
 fs.writeFileSync(file, doc, 'utf8');
 // 有零启动扫描的快照就带上，否则物品补全必然是 0 项（看不到候选集是否"对"）
 const scan = path.join(root, 'x-lint', 'scan-out');
 if (fs.existsSync(scan)) {
-    for (const name of ['registry.json', 'names.en_us.json']) {
+    for (const name of ['registry.json', 'names.en_us.json', 'names.zh_cn.json']) {
         if (fs.existsSync(path.join(scan, name))) {
             fs.copyFileSync(path.join(scan, name), path.join(work, 'config', 'uniyaml', name));
         }
@@ -103,7 +108,12 @@ if (fs.existsSync(scan)) {
 }
 const uri = 'file:///' + file.replace(/\\/g, '/');
 
-const server = spawn(java, ['-Dfile.encoding=UTF-8', '-cp', `${classes};${snake}`,
+const lang = process.env.UNIYAML_LSP_LANG || '';
+const localeArgs = lang
+    ? ['-Duniyaml.lsp.lang=' + lang,
+       '-Duniyaml.lsp.names=' + (lang === 'en' ? 'en_us' : 'zh_cn')]
+    : [];
+const server = spawn(java, ['-Dfile.encoding=UTF-8', ...localeArgs, '-cp', `${classes};${snake}`,
     'com.uniyaml.lsp.LspMain', '--root', work], { stdio: ['pipe', 'pipe', 'pipe'] });
 
 let buffer = Buffer.alloc(0);
@@ -179,12 +189,24 @@ const labels = (result) => {
         ['when: 的表达式属性（player.hea）', 68, 19],
         ['recipe_remove: 的筛选字段（typ）', 70, 7],
         ['topology: 的字段（dis）', 72, 6],
+        ['block 槽的拼音搜索（tie）', 76, 19],
+        ['block 槽的中文搜索（铁）', 77, 17],
     ];
     let failures = 0;
     const check = (ok, name, detail) => {
         console.log(`  [${ok ? 'OK' : 'FAIL'}]   ${name}${ok ? '' : '  <- ' + detail}`);
         if (!ok) failures++;
     };
+
+    // 英文环境：detail 应该是英文（跟游戏语言一致，不中英混排）
+    if (lang === 'en') {
+        const result = await request('textDocument/completion', {
+            textDocument: { uri }, position: { line: 30, character: 15 }
+        });
+        const items = Array.isArray(result) ? result : (result && result.items) || [];
+        const detail = String((items.find((i) => i.label === 'item') || {}).detail || '');
+        check(detail === 'Item id', '英文环境下掉落字段 detail 是英文', detail);
+    }
 
     for (const [name, line, character] of probes) {
         const result = await request('textDocument/completion', {
@@ -256,6 +278,12 @@ const labels = (result) => {
             check(list.includes('type'), '筛选字段含 type', list.join(','));
         } else if (name.startsWith('topology: 的字段')) {
             check(list.includes('disabled'), '拓扑字段含 disabled', list.join(','));
+        } else if (name.startsWith('block 槽的拼音搜索')) {
+            check(list.length > 0 && list.every((l) => String(l).includes(':')),
+                '拼音 tie 命中铁类方块', list.slice(0, 3).join(','));
+        } else if (name.startsWith('block 槽的中文搜索')) {
+            check(list.length > 0 && list.every((l) => String(l).includes(':')),
+                '中文 铁 命中方块', list.slice(0, 3).join(','));
         }
     }
     send({ id: 99, method: 'shutdown' });

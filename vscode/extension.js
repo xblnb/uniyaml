@@ -166,6 +166,47 @@ function resolveServerClasspath(documentPath) {
 }
 
 /** 工程根：显式设置 > 从文件路径推 <instance> > 工作区目录。 */
+/**
+ * Interface language for the LSP: explicit setting > game language (options.txt)
+ * > which names snapshot exists > VS Code display language. The item display
+ * names use the same language, otherwise you get English UI with Chinese names.
+ */
+function detectLocale(root) {
+    const setting = String(config().get('locale') || 'auto').toLowerCase();
+    if (setting.startsWith('zh')) {
+        return { lang: 'zh', names: 'zh_cn' };
+    }
+    if (setting.startsWith('en')) {
+        return { lang: 'en', names: 'en_us' };
+    }
+    if (root) {
+        try {
+            const options = fs.readFileSync(path.join(root, 'options.txt'), 'utf8');
+            const match = /^lang:(\S+)/m.exec(options);
+            if (match) {
+                const code = match[1].replace('-', '_').toLowerCase();
+                return { lang: code.startsWith('zh') ? 'zh' : 'en', names: code };
+            }
+        } catch (ignored) {
+            // no options.txt (server-style instance), fall through
+        }
+        try {
+            const dir = path.join(root, 'config', 'uniyaml');
+            const hasZh = fs.existsSync(path.join(dir, 'names.zh_cn.json'));
+            const hasEn = fs.existsSync(path.join(dir, 'names.en_us.json'));
+            if (hasZh && !hasEn) {
+                return { lang: 'zh', names: 'zh_cn' };
+            }
+            if (hasEn && !hasZh) {
+                return { lang: 'en', names: 'en_us' };
+            }
+        } catch (ignored) {
+            // ignore
+        }
+    }
+    const chinese = /^zh/i.test(String(vscode.env.language || ''));
+    return chinese ? { lang: 'zh', names: 'zh_cn' } : { lang: 'en', names: 'en_us' };
+}
 function resolveRoot(documentPath) {
     const explicit = resolveSetting(config().get('root'));
     if (explicit) {
@@ -239,7 +280,11 @@ function start(context, document) {
     const java = javaInfo.path;
     log('使用 Java（' + javaInfo.source + '）：' + java);
     const root = resolveRoot(documentPath);
-    const args = ['-Dfile.encoding=UTF-8', '-cp', classpath, 'com.uniyaml.lsp.LspMain'];
+    const locale = detectLocale(root);
+    const args = ['-Dfile.encoding=UTF-8',
+        '-Duniyaml.lsp.lang=' + locale.lang,
+        '-Duniyaml.lsp.names=' + locale.names,
+        '-cp', classpath, 'com.uniyaml.lsp.LspMain'];
     if (root) {
         args.push('--root', root);
     }

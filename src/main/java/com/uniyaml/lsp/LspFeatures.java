@@ -526,7 +526,7 @@ public final class LspFeatures {
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("label", label);
         item.put("kind", 15);
-        item.put("detail", detail);
+        item.put("detail", LspText.detail(detail));
         item.put("sortText", sortText);
         item.put("insertTextFormat", 2);
         item.put("insertText", insertText);
@@ -1464,11 +1464,24 @@ public final class LspFeatures {
         if (!snapshot.loaded()) {
             return List.of();
         }
-        String needle = token == null ? "" : token.toLowerCase(Locale.ROOT);
         Set<String> ids = new TreeSet<>();
         ids.addAll(snapshot.items());
         ids.addAll(snapshot.blocks());
+        return scoredItems(ids, token);
+    }
 
+    /** 方块槽：和物品槽共用同一套 id / 英文名 / 中文名 / 拼音 打分。 */
+    private static List<Object> blockItems(String token) {
+        RegistrySnapshot snapshot = RegistrySnapshot.INSTANCE;
+        if (!snapshot.loaded()) {
+            return List.of();
+        }
+        return scoredItems(new TreeSet<>(snapshot.blocks()), token);
+    }
+
+    /** 打分候选：id、显示名、拼音都能搜，分数越小越靠前。 */
+    private static List<Object> scoredItems(java.util.Collection<String> ids, String token) {
+        String needle = token == null ? "" : token.toLowerCase(Locale.ROOT);
         List<Candidate> candidates = new ArrayList<>();
         for (String id : ids) {
             String name = ItemNames.INSTANCE.nameOf(id);
@@ -2545,18 +2558,6 @@ public final class LspFeatures {
         return items;
     }
 
-    private static List<Object> blockItems(String token) {
-        var snapshot = com.uniyaml.core.registry.RegistrySnapshot.INSTANCE;
-        List<Object> items = new ArrayList<>();
-        for (String id : snapshot.blocks()) {
-            if (!matchesToken(id, token)) {
-                continue;
-            }
-            items.add(plainItem(id, "方块", 12, token));
-        }
-        return items;
-    }
-
     private static List<Object> effectItems(String token) {
         var ids = com.uniyaml.core.registry.UniverseSnapshot.INSTANCE.ids("effect");
         if (ids == null || ids.isEmpty()) {
@@ -2577,7 +2578,7 @@ public final class LspFeatures {
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("label", label);
         item.put("kind", kind);
-        item.put("detail", detail);
+        item.put("detail", LspText.detail(detail));
         item.put("filterText", label.replace(":", ""));
         item.put("sortText", label);
         item.put("insertText", label);
@@ -2648,7 +2649,7 @@ public final class LspFeatures {
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("label", id);
         item.put("kind", 12);
-        item.put("detail", detail);
+        item.put("detail", LspText.detail(detail));
         item.put("sortText", "0" + id);
         item.put("filterText", id);
         item.put("documentation", Map.of("kind", "markdown", "value",

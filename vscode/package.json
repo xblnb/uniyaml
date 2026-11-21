@@ -68,7 +68,12 @@
                     "default": "",
                     "description": "契约目录（用于未知配方类型的字段校验）；留空则用 <root>/config/uniyaml/contracts"
                 },
-                "uniyaml.allYaml": {
+                "uniyaml.locale": {
+                    "type": "string",
+                    "enum": ["auto", "en", "zh-cn"],
+                    "default": "auto",
+                    "description": "Interface language for diagnostics/completions. auto follows the game language (options.txt), then the VS Code display language."
+                },                "uniyaml.allYaml": {
                     "type": "boolean",
                     "default": false,
                     "description": "对工作区内所有 YAML 启用（默认只处理路径含 uniyaml/ 或 .uyaml 的文件）"
