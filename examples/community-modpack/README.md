@@ -64,3 +64,25 @@ $files = Get-ChildItem runs\server\config\uniyaml\scripts\community-*.yaml | For
 - 实体掉落走 `loot.modify`，不覆盖原版表；
 - 附魔走 `datapack:`，因为 1.21 附魔是数据驱动；
 - `community-02` 故意删除基础配方，会触发 `UY042`/`UY043`；这是安全修改/影响分析的测试素材，不是错误。
+
+## 本次运行结果
+
+- 测试环境：`runs/server`，63 个模组；
+- TaCZ、SlashBlade、JEI、Xaero、FTB Quests/Library/Teams 均进入 Mod List；
+- FTB Quests 需要 FTB Library `2101.1.40+`，已按此版本固定；
+- 服务端成功启动：
+
+  ```text
+  [Server thread/INFO] [minecraft/DedicatedServer]: Done (1.870s)!
+  ```
+
+- 265 处脚本全部加载；
+- 自定义物品/方块使用 `uniyaml:` 命名空间后成功注册（如 `uniyaml:community_food_01`）。
+
+### 测试发现的告警
+
+这些是测试结果，不是启动失败：
+
+- `UY048` / `UY038`：Create 配方契约未包含 `processing_time`，且 result 元素契约只列 `id`，测试脚本使用 `count` 时被提示；说明契约需要补全；
+- `UY056`：部分 `recipes_patch` 没有匹配到目标，属于故意构造的“无效补丁”样例；
+- `UY042` / `UY043`：删除基础配方、增加配方形成的拓扑影响，是安全修改/影响分析的测试素材。
