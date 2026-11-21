@@ -11,11 +11,11 @@ import java.util.List;
 public record Directive(String id, ValueKind kind, List<FieldSpec> fields, String doc, String example) {
 
     public static Directive scalar(String id, ValueKind kind, String doc, String example) {
-        return new Directive(id, kind, List.of(), doc, example);
+        return new Directive(id, kind, List.of(), Docs.tr(doc), example);
     }
 
     public static Directive mapping(String id, List<FieldSpec> fields, String doc, String example) {
-        return new Directive(id, ValueKind.MAP, List.copyOf(fields), doc, example);
+        return new Directive(id, ValueKind.MAP, List.copyOf(fields), Docs.tr(doc), example);
     }
 
     public List<String> fieldNames() {

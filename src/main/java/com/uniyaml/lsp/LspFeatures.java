@@ -143,7 +143,7 @@ public final class LspFeatures {
             return typeItems();
         }
         if (ctx.slot() == CompletionContext.Slot.KEY && "recipes".equals(ctx.directive())
-                && ctx.path().size() == 1) {
+                && ctx.path().size() == 1 && current.trim().isEmpty()) {
             return recipeBodyTemplates(2, nextRecipeId(lines));
         }
 

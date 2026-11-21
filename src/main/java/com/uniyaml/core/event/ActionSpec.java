@@ -20,7 +20,7 @@ public record ActionSpec(String id, String doc, Map<String, FieldSpec> fields) {
             map.put(field.name(), field);
         }
         // 保序：错误信息里的"可用字段"顺序必须稳定
-        return new ActionSpec(id, doc, java.util.Collections.unmodifiableMap(map));
+        return new ActionSpec(id, com.uniyaml.core.Docs.tr(doc), java.util.Collections.unmodifiableMap(map));
     }
 
     public List<String> fieldNames() {

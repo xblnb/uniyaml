@@ -46,6 +46,6 @@ public enum ValueKind {
     }
 
     public String label() {
-        return label;
+        return com.uniyaml.core.Docs.tr(label);
     }
 }
