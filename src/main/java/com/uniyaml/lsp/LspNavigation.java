@@ -573,9 +573,8 @@ public final class LspNavigation {
             for (YamlEntry entry : recipes.entries()) {
                 addLens(lenses, entry.keySpan(), "查看配方 JSON",
                         "uniyaml.showRecipeJson", entry.key());
-                addLens(lenses, entry.keySpan(), "安全删除…", "uniyaml.safeDelete",
-                        List.of(doc.path().toUri().toString(),
-                                entry.keySpan().startLine(), entry.keySpan().startColumn()));
+                addLens(lenses, entry.keySpan(), "安全修改…", "uniyaml.safeModify",
+                        List.of());
             }
         }
         for (String directive : List.of("items", "blocks", "advancement", "loot")) {

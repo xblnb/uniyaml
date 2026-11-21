@@ -89,8 +89,7 @@
 | Code Action | 80 个诊断上的 11 类确定性 Quick Fix；UY110 创建 include 文件；UY028 重命名声明 |
 | 诊断 | 语法、指令、字段、类型、id、标签、include、变量、契约、universe、datapack、loot 等 |
 | Pull Diagnostics | `textDocument/diagnostic` full report；客户端保存时主动拉取 |
-| 安全删除 | 配方 CodeLens / 命令；删除前 QuickPick 影响摘要；确认后 `WorkspaceEdit` |
-| 影响分析 | `uniyaml/impact`：配方层唯一来源、替代来源、删除范围；只读报告 |
+| 安全修改 | 配方 CodeLens / `Ctrl+Alt+Shift+M`；对比上次保存，预览失去/新增来源；确认后保存 |
 | 行内图标 | 物品/方块 id 前绘制本地 16×16 贴图 |
 | QuickPick | `Ctrl+Alt+I`，带贴图、中文名、id 过滤 |
 

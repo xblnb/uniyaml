@@ -32,113 +32,6 @@ public final class ImpactAnalyzer {
     private ImpactAnalyzer() {
     }
 
-    public static Map<String, Object> analyze(LspFeatures.Doc doc, int line, int character) {
-        Map<String, Object> error = new LinkedHashMap<>();
-        if (doc == null) {
-            error.put("error", "没有打开的文档");
-            return error;
-        }
-        YamlEntry targetEntry;
-        try {
-            YamlNode root = YamlReader.read(new SourceFile(doc.path(), doc.text())).root();
-            if (!(root instanceof YamlMap map)) {
-                error.put("error", "根节点不是映射");
-                return error;
-            }
-            YamlNode recipes = map.entry("recipes").map(YamlEntry::value).orElse(null);
-            if (!(recipes instanceof YamlMap entries)) {
-                error.put("error", "当前文档没有 recipes 映射");
-                return error;
-            }
-            targetEntry = null;
-            for (YamlEntry entry : entries.entries()) {
-                if (contains(entry.keySpan(), line, character)
-                        || contains(entry.value().span(), line, character)) {
-                    targetEntry = entry;
-                    break;
-                }
-            }
-            if (targetEntry == null && entries.entries().size() == 1) {
-                targetEntry = entries.entries().get(0);
-            }
-        } catch (Exception e) {
-            error.put("error", "解析失败：" + e.getMessage());
-            return error;
-        }
-        if (targetEntry == null) {
-            error.put("error", "光标不在配方声明上");
-            return error;
-        }
-
-        String id = targetEntry.key();
-        Map<String, RecipeGraph.Entry> merged = new LinkedHashMap<>();
-        for (RecipeGraph.Entry entry : TopologyBaseline.INSTANCE.entries()) {
-            merged.put(entry.id(), entry);
-        }
-        List<RecipeGraph.Entry> documentEntries = documentEntries(doc);
-        for (RecipeGraph.Entry entry : documentEntries) {
-            merged.put(entry.id(), entry);
-        }
-        RecipeGraph.Entry target = merged.remove(id);
-        if (target == null) {
-            error.put("error", "配方 `" + id + "` 没有生成条目，无法做影响分析");
-            return error;
-        }
-
-        Map<String, List<String>> producers = new LinkedHashMap<>();
-        for (RecipeGraph.Entry entry : merged.values()) {
-            for (String output : entry.outputs()) {
-                producers.computeIfAbsent(output, key -> new ArrayList<>()).add(entry.id());
-            }
-        }
-
-        List<Map<String, Object>> onlySource = new ArrayList<>();
-        List<Map<String, Object>> stillAvailable = new ArrayList<>();
-        Set<String> seen = new LinkedHashSet<>();
-        for (String output : target.outputs()) {
-            if (output.startsWith("#") || !seen.add(output)) {
-                continue;
-            }
-            List<String> remaining = producers.getOrDefault(output, List.of());
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("item", output);
-            if (remaining.isEmpty()) {
-                row.put("kind", "only_source");
-                onlySource.add(row);
-            } else {
-                row.put("kind", "still_available");
-                row.put("producers", remaining.size());
-                row.put("examples", remaining.subList(0, Math.min(3, remaining.size())));
-                stillAvailable.add(row);
-            }
-        }
-
-        Map<String, Object> counts = new LinkedHashMap<>();
-        counts.put("onlySource", onlySource.size());
-        counts.put("stillAvailable", stillAvailable.size());
-        counts.put("outputs", target.outputs().size());
-        counts.put("affected", onlySource.size());
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("id", id);
-        result.put("kind", "recipe");
-        result.put("type", target.type());
-        result.put("inputs", target.inputs());
-        result.put("outputs", target.outputs());
-        result.put("onlySource", onlySource);
-        result.put("stillAvailable", stillAvailable);
-        result.put("counts", counts);
-        result.put("analysisScope", "配方层");
-        result.put("baselineLoaded", TopologyBaseline.INSTANCE.loaded());
-        result.put("baselineRecipes", TopologyBaseline.INSTANCE.entries().size());
-        result.put("documentRecipes", documentEntries.size());
-        result.put("deleteRange", rangeJson(doc.text(), targetEntry));
-        result.put("message", onlySource.isEmpty()
-                ? "删除后，该配方的产出仍可从其他配方获得"
-                : "删除后，" + onlySource.size() + " 个物品失去唯一配方来源");
-        return result;
-    }
-
     /** 当前文档相对 originalText 的修改影响（配方层）。 */
     public static Map<String, Object> analyzeModification(LspFeatures.Doc doc, String originalText) {
         Map<String, Object> error = new LinkedHashMap<>();
@@ -213,10 +106,6 @@ public final class ImpactAnalyzer {
         }
         return producers;
     }
-    private static List<RecipeGraph.Entry> documentEntries(LspFeatures.Doc doc) {
-        return entriesFor(doc.path(), doc.text());
-    }
-
     private static List<RecipeGraph.Entry> entriesFor(Path path, String text) {
         List<RecipeGraph.Entry> entries = new ArrayList<>();
         try {

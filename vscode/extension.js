@@ -1043,30 +1043,23 @@ function htmlEscape(value) {
         .replace(/"/g, '&quot;');
 }
 
-function safeEditHtml(impact, mode) {
-    const deleting = mode === 'delete';
-    const title = deleting ? '安全删除' : '安全修改';
-    const action = deleting ? '仍然删除' : '应用修改';
-    const only = deleting ? (impact.onlySource || []) : (impact.lostSources || []);
-    const extra = deleting ? (impact.stillAvailable || []) : (impact.gainedSources || []);
+function safeEditHtml(impact) {
+    const title = '安全修改';
+    const action = '应用修改';
+    const only = impact.lostSources || [];
+    const extra = impact.gainedSources || [];
     const count = only.length;
     const summary = count
-        ? (deleting
-            ? '删除后，' + count + ' 个物品将失去唯一配方来源。'
-            : '修改后，' + count + ' 个物品失去唯一配方来源。')
+        ? '修改后，' + count + ' 个物品失去唯一配方来源。'
         : '当前修改没有让任何物品失去唯一配方来源。';
     const rows = only.map((row) => {
-        const detail = deleting
-            ? (row.kind === 'only_source' ? '唯一来源将消失' : '')
-            : ('修改前来源：' + (row.before || []).join(', '));
+        const detail = '修改前：' + (row.before || []).join(', ');
         return '<div class="row"><span class="warn">!</span><code>'
             + htmlEscape(row.item) + '</code><span class="detail">'
             + htmlEscape(detail) + '</span></div>';
     }).join('');
     const extraRows = extra.map((row) => {
-        const detail = deleting
-            ? ('仍有 ' + (row.producers || 0) + ' 条配方')
-            : ('新增来源：' + (row.after || []).join(', '));
+        const detail = '新增：' + (row.after || []).join(', ');
         return '<div class="row muted"><span class="ok">✓</span><code>'
             + htmlEscape(row.item) + '</code><span class="detail">'
             + htmlEscape(detail) + '</span></div>';
@@ -1078,7 +1071,7 @@ function safeEditHtml(impact, mode) {
 <style>
   :root { color-scheme: light dark; }
   html, body { height: 100%; }
-  body { margin: 0; padding: 16px 16px 88px; font-family: var(--vscode-font-family); color: var(--vscode-foreground); background: var(--vscode-editor-background); box-sizing: border-box; overflow: auto; }
+  body { margin: 0; padding: 16px; font-family: var(--vscode-font-family); color: var(--vscode-foreground); background: var(--vscode-editor-background); box-sizing: border-box; overflow: auto; }
   .dialog { max-width: 760px; margin: 0 auto; border: 1px solid var(--vscode-widget-border); background: var(--vscode-editorWidget-background); box-shadow: 0 8px 24px rgba(0,0,0,.25); }
   .head { display: flex; align-items: center; gap: 10px; padding: 16px 20px; border-bottom: 1px solid var(--vscode-widget-border); }
   .head .icon { width: 22px; height: 22px; border-radius: 50%; background: var(--vscode-inputValidation-warningBorder); color: var(--vscode-editor-background); display: flex; align-items: center; justify-content: center; font-weight: 700; }
@@ -1116,10 +1109,10 @@ function safeEditHtml(impact, mode) {
         ${rows || '<div class="empty">无。</div>'}
       </div>
       <div class="section">
-        <h2>${deleting ? '仍有其他配方来源' : '新增来源'}（${extra.length}）</h2>
+        <h2>新增来源（${extra.length}）</h2>
         ${extraRows || '<div class="empty">无。</div>'}
       </div>
-      <div class="note">只分析配方层来源，不包含战利品表、交易、世界生成；“失去唯一配方来源”不等于“物品不可获得”。</div>
+      <div class="note">仅分析配方层来源，不含战利品/交易/世界生成。</div>
     </div>
   </div>
   <script>
@@ -1140,10 +1133,10 @@ async function openTextDiff(oldText, newText, title) {
 
 function showSafeEditPanel(impact, options) {
     const panel = vscode.window.createWebviewPanel('uniyaml.safeEdit',
-        options.mode === 'delete' ? '安全删除' : '安全修改',
+        '安全修改',
         vscode.ViewColumn.Active,
         { enableScripts: true, retainContextWhenHidden: true });
-    panel.webview.html = safeEditHtml(impact, options.mode);
+    panel.webview.html = safeEditHtml(impact);
     panel.webview.onDidReceiveMessage(async (message) => {
         if (!message || !message.action) {
             return;
@@ -1154,100 +1147,17 @@ function showSafeEditPanel(impact, options) {
         }
         if (message.action === 'preview') {
             const document = options.document;
-            const oldText = options.mode === 'delete'
-                ? document.getText()
-                : (savedTexts.get(document.uri.toString()) || document.getText());
-            let newText = document.getText();
-            if (options.mode === 'delete' && impact.deleteRange) {
-                const range = toRange(impact.deleteRange);
-                newText = oldText.slice(0, document.offsetAt(range.start))
-                    + oldText.slice(document.offsetAt(range.end));
-            }
-            await openTextDiff(oldText, newText,
-                options.mode === 'delete' ? '安全删除预览' : '安全修改预览');
+            const oldText = savedTexts.get(document.uri.toString()) || document.getText();
+            await openTextDiff(oldText, document.getText(), '安全修改预览');
             return;
         }
         if (message.action === 'apply') {
-            if (options.mode === 'delete') {
-                const edit = new vscode.WorkspaceEdit();
-                edit.delete(options.document.uri, toRange(impact.deleteRange));
-                await vscode.workspace.applyEdit(edit);
-                vscode.window.setStatusBarMessage('UniYAML: 已删除 ' + impact.id, 3000);
-            } else {
-                await options.document.save();
-                vscode.window.setStatusBarMessage('UniYAML: 已应用修改', 3000);
-            }
+            await options.document.save();
+            vscode.window.setStatusBarMessage('UniYAML: 已应用修改', 3000);
             panel.dispose();
         }
     });
     panel.reveal(vscode.ViewColumn.Active);
-}
-
-async function showImpactReport(impact) {
-    const lines = [];
-    lines.push('# 删除影响：' + impact.id);
-    lines.push('');
-    lines.push('- 分析范围：' + (impact.analysisScope || '配方层'));
-    lines.push('- 基线配方：' + (impact.baselineRecipes || 0)
-        + ' 条' + (impact.baselineLoaded ? '' : '（快照未加载）'));
-    lines.push('- 当前文档配方：' + (impact.documentRecipes || 0) + ' 条');
-    lines.push('');
-    const only = impact.onlySource || [];
-    const still = impact.stillAvailable || [];
-    lines.push('## 失去唯一配方来源（' + only.length + '）');
-    if (!only.length) {
-        lines.push('');
-        lines.push('无。');
-    }
-    for (const item of only) {
-        lines.push('');
-        lines.push('- `' + item.item + '`');
-    }
-    lines.push('');
-    lines.push('## 仍有其他配方来源（' + still.length + '）');
-    if (!still.length) {
-        lines.push('');
-        lines.push('无。');
-    }
-    for (const item of still) {
-        lines.push('');
-        lines.push('- `' + item.item + '` — 还有 ' + item.producers + ' 条配方');
-        for (const example of item.examples || []) {
-            lines.push('  - `' + example + '`');
-        }
-    }
-    lines.push('');
-    lines.push('## 说明');
-    lines.push('');
-    lines.push('本报告只分析**配方层**来源，不包含战利品表、交易、世界生成等其他来源。');
-    lines.push('因此“失去唯一配方来源”不等于“物品不可获得”。');
-    const document = await vscode.workspace.openTextDocument({
-        language: 'markdown',
-        content: lines.join('\n')
-    });
-    await vscode.window.showTextDocument(document, {
-        viewColumn: vscode.ViewColumn.Beside,
-        preview: true
-    });
-}
-
-async function showImpactNow() {
-    const editor = vscode.window.activeTextEditor;
-    if (!editor || !isUniYamlDocument(editor.document)) {
-        vscode.window.showWarningMessage('UniYAML: 请在 YAML 配方声明上查看影响');
-        return;
-    }
-    const position = editor.selection.active;
-    const impact = await request('uniyaml/impact', {
-        textDocument: { uri: documentId(editor.document) },
-        position: { line: position.line, character: position.character }
-    });
-    if (!impact || impact.error) {
-        vscode.window.showWarningMessage('UniYAML: '
-            + ((impact && impact.error) || '影响分析失败'));
-        return;
-    }
-    await showImpactReport(impact);
 }
 
 async function safeModify() {
@@ -1275,35 +1185,7 @@ async function safeModify() {
             + ((impact && impact.error) || '修改影响分析失败'));
         return;
     }
-    showSafeEditPanel(impact, { mode: 'modify', document: editor.document });
-}
-
-async function safeDelete(uri, line, character) {
-    let document;
-    if (uri) {
-        document = await vscode.workspace.openTextDocument(vscode.Uri.parse(String(uri)));
-    } else if (vscode.window.activeTextEditor) {
-        document = vscode.window.activeTextEditor.document;
-    }
-    if (!document || !isUniYamlDocument(document)) {
-        vscode.window.showWarningMessage('UniYAML: 请在 YAML 配方声明上执行安全删除');
-        return;
-    }
-    const position = (typeof line === 'number' && typeof character === 'number')
-        ? new vscode.Position(line, character)
-        : (vscode.window.activeTextEditor
-            ? vscode.window.activeTextEditor.selection.active
-            : new vscode.Position(0, 0));
-    const impact = await request('uniyaml/impact', {
-        textDocument: { uri: documentId(document) },
-        position: { line: position.line, character: position.character }
-    });
-    if (!impact || impact.error) {
-        vscode.window.showWarningMessage('UniYAML: '
-            + ((impact && impact.error) || '影响分析失败'));
-        return;
-    }
-    showSafeEditPanel(impact, { mode: 'delete', document });
+    showSafeEditPanel(impact, { document: editor.document });
 }
 
 async function createIncludeFile(documentUri, relativePath) {
@@ -1352,9 +1234,7 @@ function activate(context) {
         vscode.commands.registerCommand('uniyaml.createIncludeFile', createIncludeFile),
         vscode.commands.registerCommand('uniyaml.renameAt', renameAt),
         vscode.commands.registerCommand('uniyaml.copyId', copyId),
-        vscode.commands.registerCommand('uniyaml.safeDelete', safeDelete),
         vscode.commands.registerCommand('uniyaml.safeModify', safeModify),
-        vscode.commands.registerCommand('uniyaml.showImpact', showImpactNow),
         vscode.commands.registerCommand('uniyaml.pickItem', pickItem));
 
     // 只在本工作区确实有 UniYAML 文件时才启动（打开无关 YAML 时不打扰）
