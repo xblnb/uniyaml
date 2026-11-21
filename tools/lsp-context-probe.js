@@ -215,6 +215,15 @@ const labels = (result) => {
         const list = labels(result);
         console.log(`\n[${name}] 共 ${list.length} 项，前 8 个：`);
         console.log('  ' + (list.slice(0, 8).join(' | ') || '（无）'));
+        if (lang === 'en') {
+            // 物品/方块的 detail 是显示名（数据，可能没有英文名），不当作界面文案审计
+            const visible = list.filter((label) => !String(label).includes(':')).map((label, index) => {
+                const item = (Array.isArray(result) ? result : (result && result.items) || [])[index] || {};
+                return String(label) + ' ' + String(item.detail || '');
+            });
+            check(visible.every((text) => !/[\u4e00-\u9fff]/.test(text)),
+                '补全 label/detail 无中文', visible.filter((t) => /[\u4e00-\u9fff]/.test(t)).slice(0, 3).join(' | '));
+        }
         if (name.startsWith('loot JSON')) {
             check(!list.some((l) => String(l).startsWith('minecraft:crafting_')),
                 '战利品 JSON 的 type 不再给配方类型', list.slice(0, 3).join(','));

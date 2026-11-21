@@ -10,6 +10,12 @@ package com.uniyaml.core;
  */
 public record Diagnostic(String code, Severity severity, SourceSpan span, String message, String hint) {
 
+    /** 构造时把消息/提示过一次中英对照：所有产生诊断的地方都自动受益。 */
+    public Diagnostic {
+        message = DocsMsg.msg(message);
+        hint = DocsMsg.msg(hint);
+    }
+
     public static Diagnostic error(String code, SourceSpan span, String message) {
         return new Diagnostic(code, Severity.ERROR, span, message, null);
     }
@@ -63,7 +69,7 @@ public record Diagnostic(String code, Severity severity, SourceSpan span, String
 
         if (hint != null && !hint.isBlank()) {
             String[] lines = hint.split("\n", -1);
-            out.append("  = 提示: ").append(lines[0]).append('\n');
+            out.append("  = ").append(DocsMsg.msg("提示: ")).append(lines[0]).append("\n");
             for (int i = 1; i < lines.length; i++) {
                 out.append("          ").append(lines[i]).append('\n');
             }

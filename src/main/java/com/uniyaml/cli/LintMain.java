@@ -331,7 +331,7 @@ public final class LintMain {
 
         if (registryFile != null) {
             com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.load(registryFile);
-            out.printf("已加载注册表快照：%d 个条目%n",
+            out.printf(com.uniyaml.core.Docs.fmt("已加载注册表快照：%d 个条目%n", "Loaded registry snapshot: %d entries%n"),
                     com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.size());
             Path universe = registryFile.getParent() == null ? null
                     : registryFile.getParent().resolve("universe.json");
@@ -347,7 +347,7 @@ public final class LintMain {
 
         if (contractsDir != null) {
             com.uniyaml.core.contract.ContractLibrary.INSTANCE.load(contractsDir);
-            out.printf("已加载契约库：%d 个类型（%d 个文件，跳过 %d）%n",
+            out.printf(com.uniyaml.core.Docs.fmt("已加载契约库：%d 个类型（%d 个文件，跳过 %d）%n", "Loaded contract library: %d types (%d files, skipped %d)%n"),
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.typeCount(),
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.fileCount(),
                     com.uniyaml.core.contract.ContractLibrary.INSTANCE.skippedFiles());
@@ -552,12 +552,12 @@ public final class LintMain {
 
         long elapsedMillis = (System.nanoTime() - started) / 1_000_000;
 
-        out.printf("%n共 %d 个文件，%d 个通过，%d 个有错误；错误 %d 条，警告 %d 条，用时 %d ms%n",
+        out.printf(com.uniyaml.core.Docs.fmt("%n共 %d 个文件，%d 个通过，%d 个有错误；错误 %d 条，警告 %d 条，用时 %d ms%n", "%n%d files, %d passed, %d with errors; %d errors, %d warnings, %d ms%n"),
                 files.size(), files.size() - failedFiles, failedFiles, errors, warnings, elapsedMillis);
 
         if (recipesFile != null) {
             com.uniyaml.core.topology.TopologyBaseline.INSTANCE.load(recipesFile);
-            out.printf("已加载配方基线：%d 条%n",
+            out.printf(com.uniyaml.core.Docs.fmt("已加载配方基线：%d 条%n", "Loaded recipe baseline: %d recipes%n"),
                     com.uniyaml.core.topology.TopologyBaseline.INSTANCE.entries().size());
         }
         if (com.uniyaml.core.topology.TopologyBaseline.INSTANCE.loaded()) {
@@ -603,7 +603,7 @@ public final class LintMain {
 
             if (manifestCheck) {
                 out.println(com.uniyaml.core.ContentManifest.of(generated, ""));
-                out.printf("清单包含 %d 个文件%n", generated.size());
+                out.printf(com.uniyaml.core.Docs.fmt("清单包含 %d 个文件%n", "Manifest contains %d files%n"), generated.size());
             }
 
             if (emitDir != null) {
@@ -614,7 +614,7 @@ public final class LintMain {
             if (packDir != null) {
                 java.util.Map<String, String> complete = new java.util.LinkedHashMap<>(generated);
                 complete.put("pack.mcmeta", com.uniyaml.core.pack.PackMeta.json("UniYAML scripts"));
-                out.printf("已写出资源包（含 pack.mcmeta）%d 个文件到 %s%n",
+                out.printf(com.uniyaml.core.Docs.fmt("已写出资源包（含 pack.mcmeta）%d 个文件到 %s%n", "Wrote resource pack (%d files, incl. pack.mcmeta) to %s%n"),
                         writeFiles(packDir, complete), packDir.toAbsolutePath());
             }
 

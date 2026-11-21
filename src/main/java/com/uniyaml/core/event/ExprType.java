@@ -13,6 +13,6 @@ public enum ExprType {
     }
 
     public String label() {
-        return label;
+        return com.uniyaml.core.Docs.tr(label);
     }
 }

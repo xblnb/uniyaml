@@ -211,6 +211,10 @@ public final class Docs {
         return LANG == Lang.EN;
     }
 
+    /** 语言相关的格式串（printf 用）：英文环境取 {@code en}。 */
+    public static String fmt(String zh, String en) {
+        return LANG == Lang.EN ? en : zh;
+    }
     /** 中文原样返回（中文环境），否则查表；查不到的保留中文。 */
     public static String tr(String zh) {
         if (zh == null || zh.isEmpty() || LANG == Lang.ZH) {

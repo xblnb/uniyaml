@@ -88,6 +88,28 @@ public final class LspText {
             {"载荷指令", "Payload directive"},
     };
 
+    private static final String[][] TEMPLATE_EN = {
+            {"Create 粉碎", "Create crushing"},
+            {"Create 研磨", "Create milling"},
+            {"Create 压板", "Create pressing"},
+            {"Create 混合", "Create mixing"},
+            {"原版无序合成", "Vanilla shapeless"},
+            {"原版有序合成（九宫格）", "Vanilla shaped (3x3)"},
+            {"原版熔炼", "Vanilla smelting"},
+    };
+
+    /** 配方模板的显示名（英文环境）。 */
+    public static String templateDisplay(String zh) {
+        if (!L10n.english() || zh == null) {
+            return zh;
+        }
+        for (String[] pair : TEMPLATE_EN) {
+            if (pair[0].equals(zh)) {
+                return pair[1];
+            }
+        }
+        return zh;
+    }
     private LspText() {
     }
 
