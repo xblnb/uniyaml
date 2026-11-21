@@ -15,20 +15,20 @@ recipes_patch:
   - match: {type: create:crushing}
     replace_input: {from: minecraft:iron_ore, to: minecraft:copper_ore}
   - match: {type: create:milling}
-    replace_input: {from: minecraft:wheat, to: minecraft:rice}
+    replace_input: {from: minecraft:wheat, to: minecraft:sugar}
   - match: {type: create:crushing}
     replace_input: {from: minecraft:iron_ore, to: minecraft:copper_ore}
   - match: {type: create:milling}
-    replace_input: {from: minecraft:wheat, to: minecraft:rice}
+    replace_input: {from: minecraft:wheat, to: minecraft:sugar}
   - match: {type: create:crushing}
     replace_input: {from: minecraft:iron_ore, to: minecraft:copper_ore}
   - match: {type: create:milling}
-    replace_input: {from: minecraft:wheat, to: minecraft:rice}
+    replace_input: {from: minecraft:wheat, to: minecraft:sugar}
   - match: {type: create:crushing}
     replace_input: {from: minecraft:iron_ore, to: minecraft:copper_ore}
   - match: {type: create:milling}
-    replace_input: {from: minecraft:wheat, to: minecraft:rice}
+    replace_input: {from: minecraft:wheat, to: minecraft:sugar}
   - match: {type: create:crushing}
     replace_input: {from: minecraft:iron_ore, to: minecraft:copper_ore}
   - match: {type: create:milling}
-    replace_input: {from: minecraft:wheat, to: minecraft:rice}
+    replace_input: {from: minecraft:wheat, to: minecraft:sugar}

@@ -130,7 +130,7 @@ public final class LootCompiler {
             List<Object> pools = new ArrayList<>();
             boolean ok = true;
             for (YamlNode item : seq.items()) {
-                Map<String, Object> pool = pool(item, "minecraft:generic", diagnostics);
+                Map<String, Object> pool = pool(item, paramSetFor(target.key()), diagnostics);
                 if (pool == null) {
                     ok = false;
                 } else {
@@ -144,7 +144,9 @@ public final class LootCompiler {
             String slug = target.key().replace(':', '_').replace('/', '_') + "_" + index;
             String subTableId = "uniyaml:modify/" + slug;
             Map<String, Object> table = new LinkedHashMap<>();
-            table.put("type", "minecraft:generic");
+            // 1.21 没有 minecraft:generic 这个 param set；类型必须跟目标表一致，
+            // 否则整张子表加载失败，GLM 里的引用又变成 "Unknown registry key"
+            table.put("type", paramSetFor(target.key()));
             table.put("pools", pools);
             table.put("random_sequence", subTableId);
             tables.add(new LootTable(subTableId,
@@ -162,6 +164,34 @@ public final class LootCompiler {
                     "data/uniyaml/loot_modifiers/" + slug + ".json",
                     JsonWriter.write(glm), "uniyaml:" + slug));
         }
+    }
+
+    /** 战利品表类型（LootContextParamSets）跟着目标表走。 */
+    private static String paramSetFor(String tableId) {
+        int colon = tableId.indexOf(':');
+        String path = colon >= 0 ? tableId.substring(colon + 1) : tableId;
+        if (path.startsWith("blocks/")) {
+            return "minecraft:block";
+        }
+        if (path.startsWith("chests/")) {
+            return "minecraft:chest";
+        }
+        if (path.startsWith("entities/") || path.startsWith("entity/")) {
+            return "minecraft:entity";
+        }
+        if (path.startsWith("gameplay/fishing")) {
+            return "minecraft:fishing";
+        }
+        if (path.startsWith("archaeology/")) {
+            return "minecraft:archaeology";
+        }
+        if (path.startsWith("gameplay/hero_of_the_village")) {
+            return "minecraft:gift";
+        }
+        if (path.startsWith("gameplay/")) {
+            return "minecraft:entity";
+        }
+        return "minecraft:empty";
     }
 
     /** 在原始表上删/换/改 rolls，再整表替换。 */
@@ -229,7 +259,7 @@ public final class LootCompiler {
                 return;
             }
             for (YamlNode item : seq.items()) {
-                Map<String, Object> pool = pool(item, "minecraft:generic", diagnostics);
+                Map<String, Object> pool = pool(item, paramSetFor(target.key()), diagnostics);
                 if (pool == null) {
                     return;
                 }

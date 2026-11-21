@@ -30,7 +30,7 @@ import com.uniyaml.core.registry.RegistrySnapshot;
 public final class ReferenceChecker {
 
     private static final Set<String> TAG_KEYS = Set.of("tag");
-    private static final Set<String> ITEM_KEYS = Set.of("item", "result", "results", "ingredients",
+    private static final Set<String> ITEM_KEYS = Set.of("item", "result", "results", "from", "to", "ingredients",
             "ingredient", "input", "output", "outputs", "base", "addition", "template");
     /** 这些键下面的 {@code id:} 是物品 id（1.21 的 result 写法）。 */
     private static final Set<String> RESULT_KEYS = Set.of("result", "results", "output", "outputs");

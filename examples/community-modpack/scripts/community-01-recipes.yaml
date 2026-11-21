@@ -235,27 +235,22 @@ recipes:
     type: create:pressing
     ingredients: [{item: minecraft:iron_ingot}]
     results: [{id: create:iron_sheet, count: 1}]
-    processing_time: 200
   community:create_07:
     type: create:pressing
     ingredients: [{item: minecraft:copper_ingot}]
     results: [{id: create:copper_sheet, count: 1}]
-    processing_time: 220
   community:create_08:
     type: create:pressing
     ingredients: [{item: minecraft:gold_ingot}]
     results: [{id: create:golden_sheet, count: 1}]
-    processing_time: 240
   community:create_09:
     type: create:mixing
     ingredients: [{item: minecraft:andesite}]
     results: [{id: create:andesite_alloy, count: 1}]
-    processing_time: 260
   community:create_10:
     type: create:mixing
     ingredients: [{item: minecraft:iron_ingot}]
     results: [{id: create:crushed_raw_iron, count: 1}]
-    processing_time: 280
   community:cut_01:
     type: minecraft:stonecutting
     ingredient: minecraft:stone

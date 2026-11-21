@@ -132,7 +132,7 @@ loot:
           chance: 0.3
     minecraft:blocks/iron_ore:
       drops:
-        - item: minecraft:copper_nugget
+        - item: create:copper_nugget
           chance: 0.4
     minecraft:blocks/gold_ore:
       drops:

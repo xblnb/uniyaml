@@ -1,5 +1,7 @@
 package com.uniyaml.platform;
 
+import java.nio.file.Path;
+
 import com.mojang.brigadier.CommandDispatcher;
 import com.uniyaml.command.UniYamlCommand;
 import com.uniyaml.script.ScriptManager;
@@ -93,6 +95,54 @@ public final class CommonHooks {
         com.uniyaml.runtime.EventRuntime.dispatch("server.started", java.util.Map.of(), null, null);
 
         verifyWorldgen(server);
+        validateIfRequested(server);
+    }
+
+    /**
+     * 真实运行验收：{@code -Duniyaml.validate=true}。
+     *
+     * <p>做强制的资源重载（保证游戏真的读了一遍我们生成的包），等它完成后：</p>
+     * <ol>
+     *   <li>把游戏自己日志里的相关/错误行原样打到控制台（也是 {@code last-run.log}）；</li>
+     *   <li>把"我们生成的 id"与"游戏内存里真实存在的 id"做差集（配方/进度/战利品/标签）；</li>
+     *   <li>按差集是否为空退出（0 / 2）。</li>
+     * </ol>
+     *
+     * <p>判据是"游戏真的加载到了吗"，不是 codec 解析——codec 只能证形状，
+     * 证不了标签、原料解析、撞 id、加载器条件与模组加载期改写。</p>
+     */
+    private static void validateIfRequested(MinecraftServer server) {
+        if (!Boolean.getBoolean("uniyaml.validate")) {
+            return;
+        }
+        var log = com.uniyaml.UniYamlCommon.LOGGER;
+        log.info("UniYAML: 真实运行验收模式（无客户端），加载完成后自动退出");
+        server.reloadResources(server.getPackRepository().getSelectedIds())
+                .whenComplete((ignored, error) -> server.execute(() -> {
+                    if (error != null) {
+                        log.error("UniYAML: 资源重载失败", error);
+                    }
+                    Path dir = Platforms.get().configDir().resolve("uniyaml");
+                    RealRunReport.Report report = RealRunReport.build(server);
+                    RealRunReport.write(dir, report);
+
+                    log.info("UniYAML: === 游戏日志（原文，与我们相关 / 错误行）===");
+                    for (String line : report.logLines()) {
+                        log.info("UniYAML: | {}", line);
+                    }
+                    log.info("UniYAML: === 期望 vs 实际 ===");
+                    for (RealRunReport.Missing missing : report.missing()) {
+                        log.error("UniYAML: 游戏没有加载 {} {}（来自 {}）",
+                                missing.kind(), missing.id(), missing.source());
+                    }
+                    log.info("UniYAML: {}；报告 {}，日志 {}",
+                            report.summary(), dir.resolve("last-run.json"),
+                            dir.resolve("last-run.log"));
+                    int code = report.ok() ? 0 : 2;
+                    log.info("UniYAML: 验收{}，退出码 {}", report.ok() ? "通过" : "失败", code);
+                    server.halt(false);
+                    System.exit(code);
+                }));
     }
 
     /**

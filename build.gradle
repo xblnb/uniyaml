@@ -67,7 +67,13 @@ runs {
 
     server {
         programArgument '--nogui'
+        // 无头校验：gradlew runServer -Pvalidate
+        // 加载模组 + 数据包 → 把生成物交给游戏 codec 校验 → 按结果退出（无客户端、无人工操作）
+        if (project.hasProperty('validate')) {
+            systemProperty 'uniyaml.validate', 'true'
+        }
     }
+
 
     data {
         programArguments.addAll(

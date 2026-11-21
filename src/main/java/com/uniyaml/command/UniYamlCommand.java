@@ -39,7 +39,8 @@ public final class UniYamlCommand {
                         .then(Commands.literal("all").executes(UniYamlCommand::probeAll))
                         .then(Commands.argument("type", StringArgumentType.greedyString())
                                 .executes(UniYamlCommand::probe)))
-                .then(Commands.literal("errors").executes(UniYamlCommand::errors));
+                .then(Commands.literal("errors").executes(UniYamlCommand::errors))
+;
 
         // 指令名作为字面量子命令注册：顺手获得 tab 补全，且不用引入参数类型
         LiteralArgumentBuilder<CommandSourceStack> docs =

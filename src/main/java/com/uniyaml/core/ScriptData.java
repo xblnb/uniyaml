@@ -79,6 +79,13 @@ public final class ScriptData {
         return snapshot;
     }
 
+    /** 路径 → 条目（带来源文件），用于把校验结果映射回具体脚本。 */
+    public Map<String, Entry> entries() {
+        synchronized (files) {
+            return new LinkedHashMap<>(files);
+        }
+    }
+
     public int size() {
         return files.size();
     }

@@ -97,7 +97,10 @@ create.forEach((row, index) => {
     lines.push(`    type: ${row[0]}`);
     lines.push(`    ingredients: [{item: ${row[1]}}]`);
     lines.push(`    results: [{id: ${row[2]}, count: ${row[3]}}]`);
-    lines.push(`    processing_time: ${100 + index * 20}`);
+    // pressing 不接受 processing_time（游戏会整条丢弃）
+    if (row[0] !== 'create:pressing') {
+        lines.push(`    processing_time: ${100 + index * 20}`);
+    }
 });
 const cutting = [
     ['minecraft:stone', 'minecraft:stone_stairs', 1],
@@ -133,7 +136,7 @@ removals.forEach((id) => editLines.push(`  - id: ${id}`));
 editLines.push('', 'recipes_patch:');
 for (let i = 0; i < 10; i++) {
     editLines.push(`  - match: {type: create:${i % 2 === 0 ? 'crushing' : 'milling'}}`);
-    editLines.push(`    replace_input: {from: ${i % 2 === 0 ? 'minecraft:iron_ore' : 'minecraft:wheat'}, to: ${i % 2 === 0 ? 'minecraft:copper_ore' : 'minecraft:rice'}}`);
+    editLines.push(`    replace_input: {from: ${i % 2 === 0 ? 'minecraft:iron_ore' : 'minecraft:wheat'}, to: ${i % 2 === 0 ? 'minecraft:copper_ore' : 'minecraft:sugar'}}`);
 }
 write('community-02-recipe-edits.yaml', editLines, 20);
 counts.recipeEdits = 20;
@@ -181,7 +184,7 @@ lootLines.push('', '  modify:');
 modifyTargets.forEach((target, index) => {
     lootLines.push(`    ${target}:`);
     lootLines.push(`      drops:`);
-    lootLines.push(`        - item: ${['minecraft:iron_nugget', 'minecraft:gold_nugget', 'minecraft:copper_nugget', 'minecraft:flint', 'minecraft:coal', 'minecraft:redstone', 'minecraft:lapis_lazuli', 'minecraft:emerald', 'minecraft:apple', 'minecraft:nether_brick'][index]}`);
+    lootLines.push(`        - item: ${['minecraft:iron_nugget', 'minecraft:gold_nugget', 'create:copper_nugget', 'minecraft:flint', 'minecraft:coal', 'minecraft:redstone', 'minecraft:lapis_lazuli', 'minecraft:emerald', 'minecraft:apple', 'minecraft:nether_brick'][index]}`);
     lootLines.push(`          chance: 0.${2 + index % 4}`);
 });
 for (let i = 0; i < 5; i++) {
