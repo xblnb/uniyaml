@@ -264,18 +264,23 @@ counts.blocks = 15;
 const enchLines = ['# 1.21 数据包附魔：社区常见数值改法。', 'datapack:'];
 for (let i = 0; i < 20; i++) {
     enchLines.push(`  enchantment/community_ench_${String(i + 1).padStart(2, '0')}:`);
-    enchLines.push(`    description: "Community Enchantment ${i + 1}"`);
+    enchLines.push('    description:');
+    enchLines.push(`      translate: "enchantment.uniyaml.community_ench_${String(i + 1).padStart(2, '0')}"`);
     enchLines.push(`    supported_items: "#minecraft:enchantable/${i % 2 === 0 ? 'weapon' : 'armor'}"`);
     enchLines.push(`    weight: ${1 + i % 5}`);
     enchLines.push(`    max_level: ${2 + i % 4}`);
     enchLines.push('    min_cost: {base: 1, per_level_above_first: 8}');
     enchLines.push('    max_cost: {base: 21, per_level_above_first: 8}');
     enchLines.push('    anvil_cost: 1');
-    enchLines.push(`    slots: [${i % 2 === 0 ? 'mainhand' : 'chest'}]`);
+    enchLines.push(`    slots: [${i % 2 === 0 ? 'mainhand' : 'armor'}]`);
     enchLines.push('    effects:');
     enchLines.push(`      minecraft:${i % 2 === 0 ? 'damage' : 'damage_protection'}:`);
-    enchLines.push('        type: add');
-    enchLines.push(`        value: {base: ${1 + i % 4}, per_level_above_first: 0.5}`);
+    enchLines.push('        - effect:');
+    enchLines.push('            type: minecraft:add');
+    enchLines.push('            value:');
+    enchLines.push('              type: minecraft:linear');
+    enchLines.push(`              base: ${1 + i % 4}`);
+    enchLines.push('              per_level_above_first: 0.5');
 }
 write('community-06-enchantments.yaml', enchLines, 20);
 counts.enchantments = 20;
