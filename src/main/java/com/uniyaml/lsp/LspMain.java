@@ -229,8 +229,12 @@ public final class LspMain {
                 } else {
                     CompiledScript compiled = new ScriptCompiler(REGISTRY)
                             .compile(new SourceFile(doc.path(), doc.text()));
+                    List<Diagnostic> pulled = new ArrayList<>(compiled.diagnostics());
+                    if (isIncludedFragment(doc.path())) {
+                        pulled.removeIf(d -> "UY007".equals(d.code()));
+                    }
                     respond(out, id, Map.of("kind", "full",
-                            "items", diagnosticItems(compiled.diagnostics())));
+                            "items", diagnosticItems(pulled)));
                 }
             }
             case "workspace/symbol" -> {
@@ -256,6 +260,43 @@ public final class LspMain {
 
     // ---------------------------------------------------------------- 诊断
 
+    private static boolean isIncludedFragment(Path target) {
+        if (ROOT == null || target == null) {
+            return false;
+        }
+        Path scripts = ROOT.resolve("config/uniyaml/scripts");
+        if (!Files.isDirectory(scripts)) {
+            return false;
+        }
+        Path normalized = target.toAbsolutePath().normalize();
+        try (var stream = Files.walk(scripts, 6)) {
+            for (Path file : stream.filter(path -> path.toString().endsWith(".yaml")
+                    || path.toString().endsWith(".yml")).toList()) {
+                if (file.toAbsolutePath().normalize().equals(normalized)) {
+                    continue;
+                }
+                String text;
+                try {
+                    text = Files.readString(file, StandardCharsets.UTF_8);
+                } catch (Exception ignored) {
+                    continue;
+                }
+                var matcher = java.util.regex.Pattern.compile(
+                        "!include\\s+[\"']?([^\"'\\s]+)").matcher(text);
+                while (matcher.find()) {
+                    Path resolved = com.uniyaml.lsp.LspFeatures.resolveCompositionPath(
+                            file, matcher.group(1));
+                    if (resolved != null && resolved.toAbsolutePath().normalize().toString()
+                            .equalsIgnoreCase(normalized.toString())) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            return false;
+        }
+        return false;
+    }
     private static void publish(OutputStream out, Map<?, ?> params) throws IOException {
         Document document = document(params);
         if (document == null) {
@@ -290,6 +331,10 @@ public final class LspMain {
         List<Diagnostic> emitDiagnostics = new ArrayList<>();
         com.uniyaml.core.DatapackEmitter.emit(instructions, emitDiagnostics);
         diagnostics.addAll(emitDiagnostics);
+        if (isIncludedFragment(document.path)) {
+            // include 片段允许根节点是列表，不按独立脚本报 UY007
+            diagnostics.removeIf(d -> "UY007".equals(d.code()));
+        }
 
         if (TopologyBaseline.INSTANCE.loaded()) {
             Map<String, String> generated = new LinkedHashMap<>();
