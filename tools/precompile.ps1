@@ -234,6 +234,10 @@ if ($DryRun) {
 }
 
 $started = Get-Date
+# The game writes to stderr on failures; with $ErrorActionPreference='Stop' that would abort
+# the script *before* cleanup. Run it with stderr as data, then restore the preference.
+$previousPreference = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
 # run from the throwaway universe dir so server.properties (flat world, no structures) is the one used
 Push-Location -LiteralPath $universeDir
 try {
@@ -241,7 +245,9 @@ try {
     $code = $LASTEXITCODE
 } finally {
     Pop-Location
+    $ErrorActionPreference = $previousPreference
 }
+if ($null -eq $code) { $code = 1 }
 $elapsed = [int]((Get-Date) - $started).TotalSeconds
 
 # ---- cleanup: never leave a save or a world behind ----
