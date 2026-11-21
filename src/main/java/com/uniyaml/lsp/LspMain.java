@@ -440,9 +440,10 @@ public final class LspMain {
                 for (com.uniyaml.lsp.WorkspaceIndex.Declaration declaration : entry.getValue()) {
                     if (declaration.file().toAbsolutePath().normalize().equals(normalized)) {
                         allDiagnostics.add(Diagnostic.warning("UY028", declaration.keySpan(),
-                                        "id `" + entry.getKey() + "` 在多个文件中重复声明（"
-                                                + entry.getValue().size() + " 处）")
-                                .withHint("工作区里同名 id 会互相覆盖，建议只保留一个声明"));
+                                "id `" + entry.getKey() + "` 在多个文件中重复声明（"
+                                        + entry.getValue().size() + L10n.tr(" 处）", " place(s)"))
+                                .withHint(L10n.tr("工作区里同名 id 会互相覆盖，建议只保留一个声明",
+                                        "The same id declared in several files overrides itself; keep one declaration")));
                     }
                 }
             }
@@ -681,7 +682,7 @@ public final class LspMain {
             if ("UY042".equals(code)) {
                 String indent = indentOf(lines, line);
                 int column = line < lines.size() ? lines.get(line).length() : 0;
-                actions.add(action("标记为有意：allow_orphans: true", uri, line, column,
+                actions.add(action(L10n.tr("标记为有意：allow_orphans: true", "Mark as intentional: allow_orphans: true"), uri, line, column,
                         "\n" + indent + "  allow_orphans: true", diagnostic));
             } else if ("UY043".equals(code)) {
                 String items = cycleItems(message);
@@ -690,17 +691,17 @@ public final class LspMain {
                     String block = "\ntopology:\n  allowed_cycles:\n    - [" + items + "]\n";
                     int lastLine = Math.max(0, lines.size() - 1);
                     int column = lines.isEmpty() ? 0 : lines.get(lastLine).length();
-                    actions.add(action("允许这个循环（写入 topology.allowed_cycles）", uri,
+                    actions.add(action(L10n.tr("允许这个循环（写入 topology.allowed_cycles）", "Allow this cycle (writes topology.allowed_cycles)"), uri,
                             lastLine, column, block, diagnostic));
                 }
             }
             if ("UY028".equals(code)) {
                 Map<String, Object> action = new LinkedHashMap<>();
-                action.put("title", "重命名这个声明");
+                action.put("title", L10n.tr("重命名这个声明", "Rename this declaration"));
                 action.put("kind", "quickfix");
                 action.put("diagnostics", List.of(diagnostic));
                 action.put("command", Map.of(
-                        "title", "重命名这个声明",
+                        "title", L10n.tr("重命名这个声明", "Rename this declaration"),
                         "command", "uniyaml.renameAt",
                         "arguments", List.of(uri, line, range[1])));
                 actions.add(action);
@@ -709,11 +710,11 @@ public final class LspMain {
                 String missing = betweenBackticks(message);
                 if (missing != null && !missing.isBlank()) {
                     Map<String, Object> action = new LinkedHashMap<>();
-                    action.put("title", "创建文件 `" + missing + "`");
+                    action.put("title", L10n.tr("创建文件 `", "Create file `") + missing + "`");
                     action.put("kind", "quickfix");
                     action.put("diagnostics", List.of(diagnostic));
                     action.put("command", Map.of(
-                            "title", "创建文件 `" + missing + "`",
+                            "title", L10n.tr("创建文件 `", "Create file `") + missing + "`",
                             "command", "uniyaml.createIncludeFile",
                             "arguments", List.of(uri, missing)));
                     actions.add(action);
@@ -751,7 +752,7 @@ public final class LspMain {
     }
 
     private static String cycleItems(String message) {
-        String marker = "循环依赖: ";
+        String marker = L10n.tr("循环依赖: ", "Circular dependency: ");
         int index = message.indexOf(marker);
         if (index < 0) {
             return "";

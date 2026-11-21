@@ -62,7 +62,7 @@ public final class LspNavigation {
             Map<String, Object> symbol = new LinkedHashMap<>();
             symbol.put("name", label);
             symbol.put("kind", 2);
-            symbol.put("detail", "外部文件");
+            symbol.put("detail", L10n.tr("外部文件", "External file"));
             symbol.put("range", range(i, matcher.start(3), i, matcher.end(3)));
             symbol.put("selectionRange", range(i, matcher.start(3), i, matcher.end(3)));
             result.add(symbol);
@@ -571,9 +571,9 @@ public final class LspNavigation {
         YamlNode recipesNode = map.entry("recipes").map(YamlEntry::value).orElse(null);
         if (recipesNode instanceof YamlMap recipes) {
             for (YamlEntry entry : recipes.entries()) {
-                addLens(lenses, entry.keySpan(), "查看配方 JSON",
+                addLens(lenses, entry.keySpan(), L10n.tr("查看配方 JSON", "View recipe JSON"),
                         "uniyaml.showRecipeJson", entry.key());
-                addLens(lenses, entry.keySpan(), "安全修改…", "uniyaml.safeModify",
+                addLens(lenses, entry.keySpan(), L10n.tr("安全修改…", "Safe edit…"), "uniyaml.safeModify",
                         List.of());
             }
         }
@@ -583,11 +583,11 @@ public final class LspNavigation {
                 for (YamlEntry entry : entries.entries()) {
                     if (entry.key().equals("modify") && entry.value() instanceof YamlMap targets) {
                         for (YamlEntry target : targets.entries()) {
-                            addLens(lenses, target.keySpan(), "复制目标表 id",
+                            addLens(lenses, target.keySpan(), L10n.tr("复制目标表 id", "Copy table id"),
                                     "uniyaml.copyId", target.key());
                         }
                     } else {
-                        addLens(lenses, entry.keySpan(), "复制 id",
+                        addLens(lenses, entry.keySpan(), L10n.tr("复制 id", "Copy id"),
                                 "uniyaml.copyId", entry.key());
                     }
                 }
@@ -598,7 +598,7 @@ public final class LspNavigation {
             for (YamlEntry kind : kinds.entries()) {
                 if (kind.value() instanceof YamlMap tags) {
                     for (YamlEntry tag : tags.entries()) {
-                        addLens(lenses, tag.keySpan(), "复制 #tag",
+                        addLens(lenses, tag.keySpan(), L10n.tr("复制 #tag", "Copy #tag"),
                                 "uniyaml.copyId", "#" + tag.key());
                     }
                 }
@@ -846,7 +846,7 @@ public final class LspNavigation {
                 position.put("character", include.end(3));
                 Map<String, Object> hint = new LinkedHashMap<>();
                 hint.put("position", position);
-                hint.put("label", resolved == null ? " → 缺失" : " → " + resolved.getFileName());
+                hint.put("label", resolved == null ? L10n.tr(" → 缺失", " → missing") : " → " + resolved.getFileName());
                 hint.put("kind", 2);
                 hint.put("paddingLeft", true);
                 hints.add(hint);

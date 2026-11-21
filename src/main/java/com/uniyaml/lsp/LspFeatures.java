@@ -1354,8 +1354,8 @@ public final class LspFeatures {
 
     private static String keyDescription(String key) {
         return switch (key) {
-            case "item" -> "物品";
-            case "tag" -> "标签";
+            case "item" -> L10n.tr("物品", "Item");
+            case "tag" -> L10n.tr("标签", "Tag");
             case "fluid" -> "流体";
             case "id" -> "物品 / 流体";
             case "amount" -> "数量";
@@ -2932,18 +2932,18 @@ public final class LspFeatures {
         if (!declarations.isEmpty()) {
             com.uniyaml.lsp.WorkspaceIndex.Declaration first = declarations.get(0);
             String label = switch (first.kind()) {
-                case "recipe" -> "配方";
-                case "item" -> "物品";
-                case "block" -> "方块";
-                case "advancement" -> "进度";
-                case "loot_table" -> "战利品表";
-                case "tag" -> "标签";
+                case "recipe" -> L10n.tr("配方", "Recipe");
+                case "item" -> L10n.tr("物品", "Item");
+                case "block" -> L10n.tr("方块", "Block");
+                case "advancement" -> L10n.tr("进度", "Advancement");
+                case "loot_table" -> L10n.tr("战利品表", "Loot table");
+                case "tag" -> L10n.tr("标签", "Tag");
                 default -> first.kind();
             };
-            String value = "**" + token + "** — " + label + "\n\n声明于 `"
+            String value = "**" + token + "** — " + label + L10n.tr("\n\n声明于 `", "\n\nDeclared in `")
                     + first.file().getFileName() + ":" + first.keySpan().startLine() + "`";
             if (declarations.size() > 1) {
-                value += "\n\n还有 " + (declarations.size() - 1) + " 处同名声明（VSCode 会提示重复）";
+                value += L10n.tr("\n\n还有 ", "\n\nAlso ") + (declarations.size() - 1) + L10n.tr(" 处同名声明（VSCode 会提示重复）", " more declaration(s) of this id");
             }
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("contents", Map.of("kind", "markdown", "value", value));
