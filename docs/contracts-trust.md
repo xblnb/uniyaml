@@ -78,3 +78,45 @@
 
 **这次的根因是“旧契约先于新探针被使用”，不是 codec 不可信。**  
 但“codec 接受样例”只能证明样例合法，不能证明 schema 完整；契约必须明确标注覆盖范围，才不会制造信任危机。
+
+## 方案 B：开发期预生成（当前采用）
+
+契约生成不再属于服务端启动流程。
+
+### 生成流程
+
+1. 启动一次服务端；
+2. 控制台执行：
+
+   ```text
+   /uniyaml probe all
+   ```
+
+3. 探针写出 `config/uniyaml/contracts/auto-*.json`；
+4. 命令内部重载脚本；
+5. 停止服务端；
+6. 把 `contracts/` 作为发布产物一起打包。
+
+### 启动流程
+
+- 启动时**不再自动探针**；
+- 只加载已有 contracts；
+- 没有 contracts 时进入 lenient，不用“没契约”制造字段错误；
+- 需要更新契约时，显式执行 `/uniyaml probe all`。
+
+### 为什么这样更稳
+
+- 没有“旧契约 → 新探针 → 再 reload”的竞态；
+- 契约是**构建产物**，不是运行时副作用；
+- 和 ProbeJS 的 `/probejs` 显式 dump 一致；
+- CI 可以检查 contracts 是否随 mod 版本更新。
+
+### 验证命令
+
+```text
+/uniyaml probe all
+/uniyaml reload
+/uniyaml errors
+```
+
+`/uniyaml errors` 里不应再出现 `UY038` / `UY048`（除非契约确实过期）。
