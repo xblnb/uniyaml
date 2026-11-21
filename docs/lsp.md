@@ -34,10 +34,19 @@ CompletionContext.resolve(doc, line, ch)
 | `recipes/<id>` 键 | 该类型的字段 |
 | `datapack:` | 原样透传 JSON：只给路径键与引用（物品/附魔/战利品表），**不给配方语义** |
 | `on:` | 绑定键 → 事件名 → 动作名 → 动作字段 → 字段值（`give.item` 物品、`set_block.block` 方块） |
+| `on: … when:` | 按当前事件的属性（`player.` / `event.` / `level.`）补全表达式 |
 | `tags:` | 种类 → 已有标签 id → `add`/`replace` → 成员（`#` 切标签） |
+| `loot:` | 目标表 → 条目字段 → drops 内的掉落字段 / 物品 / 标签 |
+| `recipes_patch:` / `recipe_remove:` | match 筛选器（type/id/output/input/mod）→ from/to 物品 |
+| `items:` / `blocks:` | 15 个物品字段 / 12 个方块字段 + 枚举（rarity/tool/tier、sound/block_type/model_type） |
+| `advancement:` | 12 个字段、icon→物品、frame→task/goal/challenge、parent→已导出进度 |
+| `worldgen:` | ore → 8 个矿石字段，block→方块、biomes→生物群系 |
+| `assert:` | 4 个固定谓词 + 参数（物品 / 语言 / bool） |
+| `generate:` | for_each(items/tag) → as → 载荷指令 |
+| `topology:` / `debug:` | 字段来自 `Directive.fields`，枚举值按字段给 |
 
-回归保护：[tools/lsp-context-probe.js](../tools/lsp-context-probe.js) 用 8 个位置 + 10 条断言覆盖以上上下文，
-改补全先跑它。
+回归保护：[tools/lsp-context-probe.js](../tools/lsp-context-probe.js) 用 27 个位置 + 27 条断言覆盖以上上下文，
+改补全先跑它。旧的行/缩进启发式仍在，但只作为"路径认不出来"时的兜底。
 
 | Hover | 指令、字段、类型说明 |
 | 跳转定义 | 脚本内声明的 id 跳回声明处 |
