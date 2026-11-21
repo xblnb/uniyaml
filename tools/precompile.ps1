@@ -24,7 +24,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 function Fail([string]$message) {
-    Write-Host "run-real: $message" -ForegroundColor Red
+    Write-Host "precompile: $message" -ForegroundColor Red
     exit 1
 }
 
@@ -116,7 +116,7 @@ $jvm.Add('-XX:+UseSerialGC')
 $jvm.Add('-XX:TieredStopAtLevel=1')
 $jvm.Add('-Xshare:auto')
 $jvm.Add('-Dfml.queryResult=confirm')
-$jvm.Add('-Duniyaml.validate=true')
+$jvm.Add('-Duniyaml.precompile=true')
 $jvm.Add('-Dforge.logging.console.level=info')
 
 # Game arguments: take the profile's, flip the launch target to the server,
@@ -168,12 +168,12 @@ if ($javaExe -eq '') {
     if ($env:JAVA_HOME) { $javaExe = Join-Path $env:JAVA_HOME 'bin\java.exe' } else { $javaExe = 'java' }
 }
 
-Write-Host "run-real: profile   $($profile.FullName)"
-Write-Host "run-real: classpath $($classpath.Count) jars"
-Write-Host "run-real: argfile   $argfile"
-Write-Host "run-real: java      $javaExe"
-Write-Host "run-real: target    forgeserver (no client, no assets, --nogui)"
-Write-Host "run-real: logs stream to this console; full log stays in $instanceDir\logs\latest.log"
+Write-Host "precompile: profile   $($profile.FullName)"
+Write-Host "precompile: classpath $($classpath.Count) jars"
+Write-Host "precompile: argfile   $argfile"
+Write-Host "precompile: java      $javaExe"
+Write-Host "precompile: target    forgeserver (no client, no assets, --nogui)"
+Write-Host "precompile: logs stream to this console; full log stays in $instanceDir\logs\latest.log"
 
 if ($DryRun) {
     Write-Host ''
@@ -186,5 +186,5 @@ if ($DryRun) {
 & $javaExe "@$argfile"
 $code = $LASTEXITCODE
 Write-Host ''
-Write-Host "run-real: game exited with $code (0 = accepted, 2 = rejected, see $instanceDir\config\uniyaml\last-run.json)"
+Write-Host "precompile: game exited with $code (0 = accepted, 2 = rejected, see $instanceDir\config\uniyaml\last-run.json)"
 exit $code

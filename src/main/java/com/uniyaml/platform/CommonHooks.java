@@ -95,7 +95,7 @@ public final class CommonHooks {
         com.uniyaml.runtime.EventRuntime.dispatch("server.started", java.util.Map.of(), null, null);
 
         verifyWorldgen(server);
-        validateIfRequested(server);
+        precompileIfRequested(server);
     }
 
     /**
@@ -111,12 +111,12 @@ public final class CommonHooks {
      * <p>判据是"游戏真的加载到了吗"，不是 codec 解析——codec 只能证形状，
      * 证不了标签、原料解析、撞 id、加载器条件与模组加载期改写。</p>
      */
-    private static void validateIfRequested(MinecraftServer server) {
-        if (!Boolean.getBoolean("uniyaml.validate")) {
+    private static void precompileIfRequested(MinecraftServer server) {
+        if (!Boolean.getBoolean("uniyaml.precompile") && !Boolean.getBoolean("uniyaml.validate")) {
             return;
         }
         var log = com.uniyaml.UniYamlCommon.LOGGER;
-        log.info("UniYAML: 真实运行验收模式（无客户端），加载完成后自动退出");
+        log.info("UniYAML: 预编译模式（无客户端），加载完成后自动退出");
         server.reloadResources(server.getPackRepository().getSelectedIds())
                 .whenComplete((ignored, error) -> server.execute(() -> {
                     if (error != null) {
@@ -126,20 +126,20 @@ public final class CommonHooks {
                     RealRunReport.Report report = RealRunReport.build(server);
                     RealRunReport.write(dir, report);
 
-                    log.info("UniYAML: === 游戏日志（原文，与我们相关 / 错误行）===");
-                    for (String line : report.logLines()) {
-                        log.info("UniYAML: | {}", line);
+                    // 只把"能指到我们源码"的结论打出来，格式与 lint 一致
+                    String rendered = report.render();
+                    if (rendered.isEmpty()) {
+                        log.info("UniYAML: 没有指向我们脚本内容的游戏错误");
+                    } else {
+                        log.info("UniYAML: === 游戏侧结论（与编辑器同一套 UY 码）===");
+                        for (String line : rendered.split("\n")) {
+                            log.info("UniYAML: {}", line);
+                        }
                     }
-                    log.info("UniYAML: === 期望 vs 实际 ===");
-                    for (RealRunReport.Missing missing : report.missing()) {
-                        log.error("UniYAML: 游戏没有加载 {} {}（来自 {}）",
-                                missing.kind(), missing.id(), missing.source());
-                    }
-                    log.info("UniYAML: {}；报告 {}，日志 {}",
-                            report.summary(), dir.resolve("last-run.json"),
-                            dir.resolve("last-run.log"));
+                    log.info("UniYAML: {}；报告 {}，完整游戏日志 {}（我们不干预）",
+                            report.summary(), dir.resolve("last-run.diag"), RealRunReport.logFile(server));
                     int code = report.ok() ? 0 : 2;
-                    log.info("UniYAML: 验收{}，退出码 {}", report.ok() ? "通过" : "失败", code);
+                    log.info("UniYAML: 预编译{}，退出码 {}", report.ok() ? "通过" : "失败", code);
                     server.halt(false);
                     System.exit(code);
                 }));

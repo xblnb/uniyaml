@@ -890,8 +890,8 @@ $ .\tools\lint.ps1 --normalize examples\contracts-invalid\unquoted-version.yaml
 .\tools\lsp-ref-check.ps1                                # 编辑器引用检查（声明不误报/位置在值上）
 node tools\lsp-refresh-check.js                          # 契约改写后编辑器是否自动刷新（真进程会话）
 .\tools\typecheck.ps1      # 对真实 MC/NeoForge 类做编译检查（不用 Gradle）
-.\gradlew.bat runServer -Pvalidate                            # 真实运行验收（无客户端，自动退出：0 全接受 / 2 有丢弃）
-.\tools\run-real.ps1 -Instance <实例> -DryRun                   # 玩家实例：轻量 launcher（只装配，不重实现加载）
+.\gradlew.bat runServer -Pprecompile                          # 预编译（无客户端，自动退出：0 通过 / 2 有内容被游戏丢弃）
+.\tools\precompile.ps1 -Instance <实例> -DryRun                 # 预编译 launcher（只装配实例，不重实现加载）
 ```
 
 ## 目录结构
@@ -1360,7 +1360,7 @@ UniYAML: 移除 1526 条配方（原 2819 条，剩余 1293 条）
 1.21.1 NeoForge 是当前发布目标；性能与代码安全审计（含已修问题与可复跑命令）见
 [docs/security-perf.md](docs/security-perf.md)。
 
-真实运行验收（不启客户端、日志直达控制台、期望/实际差集）见 [docs/real-run.md](docs/real-run.md)。
+预编译（不启客户端、结论映射回脚本行、日志直达控制台）见 [docs/precompile.md](docs/precompile.md)。
 
 复合方块的 blockstate 变体表由本地代码生成，仓库和 jar 不再包含任何原版
 blockstate 资源；第三方 mod 的配方/数据只在运行时从本机快照生成，不随包分发。
