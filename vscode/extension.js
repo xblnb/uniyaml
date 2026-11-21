@@ -901,7 +901,10 @@ function loadDisplayNames(root) {
         const values = parsed.names || parsed;
         for (const [id, name] of Object.entries(values)) {
             if (typeof name === 'string' && name && !name.startsWith('%')) {
-                names[id] = name;
+                const clean = name.replace(/§./g, '').trim();
+                if (clean) {
+                    names[id] = clean;
+                }
             }
         }
     }
@@ -922,23 +925,25 @@ async function pickItem() {
     const names = loadDisplayNames(root);
     const client = readJsonFile(path.join(root, 'config', 'uniyaml', 'client.json'));
     const textures = new Set(client && Array.isArray(client.textures) ? client.textures : []);
-    const ids = [...(registry.items || []), ...(registry.blocks || [])];
+    const ids = [...new Set([...(registry.items || []), ...(registry.blocks || [])])];
     const items = ids.map((id) => {
         const colon = id.indexOf(':');
         const namespace = colon < 0 ? 'minecraft' : id.substring(0, colon);
         const resource = colon < 0 ? id : id.substring(colon + 1);
         let icon = null;
         for (const kind of ['item', 'block']) {
-            if (textures.has(`${namespace}:${kind}/${resource}`)) {
-                icon = path.join(root, 'config', 'uniyaml', 'icons',
-                    namespace, kind, `${resource}.png`);
+            const candidate = path.join(root, 'config', 'uniyaml', 'icons',
+                namespace, kind, `${resource}.png`);
+            if (textures.has(`${namespace}:${kind}/${resource}`)
+                    && fs.existsSync(candidate)) {
+                icon = candidate;
                 break;
             }
         }
         return {
             label: names[id] || id,
             description: id,
-            iconPath: icon && fs.existsSync(icon) ? vscode.Uri.file(icon) : undefined,
+            iconPath: icon ? vscode.Uri.file(icon) : undefined,
             id
         };
     });
