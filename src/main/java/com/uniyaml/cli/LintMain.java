@@ -73,6 +73,7 @@ public final class LintMain {
         boolean contractsCheck = false;
         boolean contractsReport = false;
         boolean versionCheck = false;
+        boolean safetyCheck = false;
         com.uniyaml.core.McVersion targetVersion = null;
         boolean conformanceCheck = false;
         boolean conformanceWrite = false;
@@ -162,6 +163,7 @@ public final class LintMain {
                     }
                 }
                 case "--version-check" -> versionCheck = true;
+                case "--safety-check" -> safetyCheck = true;
                 case "--contracts" -> contractsCheck = true;
                 case "--contracts-report" -> contractsReport = true;
                 case "--conformance" -> conformanceCheck = true;
@@ -267,6 +269,11 @@ public final class LintMain {
 
         if (versionCheck) {
             runVersionCheck(out);
+            return;
+        }
+
+        if (safetyCheck) {
+            runSafetyCheck(out);
             return;
         }
 
@@ -754,6 +761,61 @@ public final class LintMain {
     private static int check(boolean condition, String description, PrintStream out) {
         out.println((condition ? "  [OK]   " : "  [FAIL] ") + description);
         return condition ? 0 : 1;
+    }
+
+    /**
+     * 路径安全自检：id 与写盘路径不能越界。
+     *
+     * <p>背景：旧版 id 正则 {@code [a-z0-9_./-]+} 允许 {@code ..}，
+     * {@code uniyaml:../../../../evil} 可以把文件写到 {@code --emit} 目标目录之外（实测）。</p>
+     */
+    private static void runSafetyCheck(PrintStream out) {
+        out.println("\n== 路径安全自检 ==");
+        int failures = 0;
+
+        failures += check(!com.uniyaml.core.ResourceId.isValid("uniyaml:../../evil"),
+                "id 里的 .. 被拒绝", out);
+        failures += check(!com.uniyaml.core.ResourceId.isValid("uniyaml:a/../b"),
+                "路径中间的 .. 被拒绝", out);
+        failures += check(!com.uniyaml.core.ResourceId.isValid("..:x"), "命名空间 .. 被拒绝", out);
+        failures += check(!com.uniyaml.core.ResourceId.isValid("uniyaml:."), "路径 . 被拒绝", out);
+        failures += check(!com.uniyaml.core.ResourceId.isValid("uniyaml:a//b"), "空路径段被拒绝", out);
+        failures += check(com.uniyaml.core.ResourceId.isValid("uniyaml:ruby_block"), "普通 id 通过", out);
+        failures += check(com.uniyaml.core.ResourceId.isValid("uniyaml:blocks/ruby_ore"),
+                "带斜杠的 id 通过", out);
+
+        // 端到端：带 .. 的配方 id 必须在编译期被拒，且不产出任何文件
+        String text = """
+                recipes:
+                  "uniyaml:../../evil":
+                    type: minecraft:crafting_shapeless
+                    ingredients: [minecraft:stone]
+                    result: {item: minecraft:stone, count: 1}
+                """;
+        var diagnostics = new ArrayList<com.uniyaml.core.Diagnostic>();
+        var compiled = new com.uniyaml.core.ScriptCompiler(com.uniyaml.core.DirectiveRegistry.builtin())
+                .compile(new com.uniyaml.core.SourceFile(java.nio.file.Path.of("evil.yaml"), text));
+        diagnostics.addAll(compiled.diagnostics());
+        var generated = com.uniyaml.core.DatapackEmitter.emit(compiled.instructions(), diagnostics);
+        failures += check(generated.isEmpty(), "越界 id 不产出数据包文件", out);
+        failures += check(diagnostics.stream().anyMatch(d -> d.code().equals("UY021")),
+                "越界 id 报 UY021", out);
+
+        // 兜底：即使上游漏查，writeFiles 也不能写到目录外
+        boolean refused;
+        try {
+            Path dir = Files.createTempDirectory("uniyaml-safety");
+            writeFiles(dir, java.util.Map.of("../escape.json", "{}"));
+            refused = false;
+        } catch (IOException e) {
+            refused = true;
+        }
+        failures += check(refused, "writeFiles 拒绝目录外路径（兜底）", out);
+
+        out.printf("%n路径安全: %s（%d 项失败）%n", failures == 0 ? "全部通过" : "有失败", failures);
+        if (failures > 0) {
+            System.exit(1);
+        }
     }
 
     /**
@@ -2797,10 +2859,21 @@ public final class LintMain {
         }
     }
 
+    /**
+     * 把生成物写到磁盘。
+     *
+     * <p>纵深防御：路径在编译期已经校验过（{@code ResourceId} / {@code UY025}），
+     * 这里再做一次"必须落在目标目录内"的检查——只要有一条越界的键就整体失败，
+     * 不能靠上游某一个校验忘了做而把文件写到工程外面。</p>
+     */
     private static int writeFiles(Path dir, java.util.Map<String, String> files) throws IOException {
+        Path root = dir.toAbsolutePath().normalize();
         int written = 0;
         for (java.util.Map.Entry<String, String> entry : files.entrySet()) {
-            Path target = dir.resolve(entry.getKey());
+            Path target = dir.resolve(entry.getKey()).normalize();
+            if (!target.toAbsolutePath().startsWith(root)) {
+                throw new IOException("拒绝写出目录外的路径: " + entry.getKey());
+            }
             Files.createDirectories(target.getParent());
             Files.writeString(target, entry.getValue(), StandardCharsets.UTF_8);
             written++;

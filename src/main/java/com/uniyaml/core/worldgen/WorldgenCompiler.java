@@ -46,7 +46,7 @@ import com.uniyaml.core.YamlSeq;
  */
 public final class WorldgenCompiler {
 
-    private static final Pattern ID = Pattern.compile("^[a-z0-9_.-]+:[a-z0-9_.-]+$");
+    private static final Pattern ID = com.uniyaml.core.ResourceId.PATTERN;
     private static final Pattern TARGET_TAG = Pattern.compile("^[a-z0-9_.-]+:[a-z0-9_./-]+$");
     private static final Pattern BIOME_REF = Pattern.compile("^#?[a-z0-9_.-]+:[a-z0-9_./-]+$");
 

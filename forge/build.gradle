@@ -40,9 +40,15 @@ repositories {
     mavenCentral()
 }
 
+configurations {
+    embedded
+}
+
 dependencies {
     minecraft "net.minecraftforge:forge:${mcTarget}-${forgeVersion}"
     implementation 'org.yaml:snakeyaml:2.2'
+    // Forge 的模块层看不到普通 runtime 依赖，把 SnakeYAML 的类直接展开进 mod jar
+    embedded 'org.yaml:snakeyaml:2.2'
 }
 
 // 复用主工程：纯 Java 核心层 + 与加载器无关的 MC 接线 + 版本适配层
@@ -53,6 +59,7 @@ sourceSets {
             srcDir '../src/main/java'
             srcDir "../src/compat/${compatVariant}/java"
             srcDir "src/main/java"
+            srcDir "src/compat/${compatVariant}/java"
             include 'com/uniyaml/core/**'
             include 'com/uniyaml/compat/**'
             include 'com/uniyaml/forge/**'
@@ -87,13 +94,14 @@ tasks.withType(JavaCompile).configureEach {
 processResources {
     inputs.property 'version', project.version
     inputs.property 'mc', mcTarget
+    // 共享资源里放着 NeoForge 的元数据，Forge 的 jar 不能带上它
+    exclude 'META-INF/neoforge.mods.toml'
     filesMatching('META-INF/mods.toml') {
         expand 'version': project.version, 'mc_version': mcTarget,
                 'forge_version': forgeVersion, 'mod_id': mod_id
     }
-    from('../src/main/resources') {
-        include 'uniyaml-pinyin.tsv'
-        include 'META-INF/LICENSE-snakeyaml.txt'
-        include 'META-INF/THIRD-PARTY-NOTICES.md'
+    from({ zipTree(configurations.embedded.singleFile) }) {
+        include 'org/yaml/**'
+        exclude 'META-INF/**'
     }
 }

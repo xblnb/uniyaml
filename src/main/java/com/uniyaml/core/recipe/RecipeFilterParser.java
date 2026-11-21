@@ -17,7 +17,7 @@ import com.uniyaml.core.YamlSeq;
 /** 解析 {@code recipe_remove:} 的过滤列表。 */
 public final class RecipeFilterParser {
 
-    private static final Pattern ID = Pattern.compile("^[a-z0-9_.-]+:[a-z0-9_./-]+$");
+    private static final Pattern ID = com.uniyaml.core.ResourceId.PATTERN;
     private static final Pattern NAMESPACE = Pattern.compile("^[a-z0-9_.-]+$");
     private static final Set<String> KEYS = Set.of("id", "output", "input", "type", "mod", "allow_orphans");
 

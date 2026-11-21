@@ -871,6 +871,7 @@ $ .\tools\lint.ps1 --normalize examples\contracts-invalid\unquoted-version.yaml
 .\tools\lint.ps1 --refs         # 引用完整性单元自检
 .\tools\lint.ps1 --cache   # 增量编译自检
 .\tools\lint.ps1 --schema  # 打印 JSON Schema
+.\tools\lint.ps1 --safety-check                            # 路径安全自检（id / 写盘越界）
 .\tools\lint.ps1 --version-check                          # 1.20.1 / 1.21.1 数据包语法差异自检
 .\tools\lint.ps1 --target 1.20.1 --emit build\pack-1.20.1 examples\scripts   # 按旧版语法出包
 .\tools\lint.ps1 --emit build\datapack examples\scripts   # 导出数据包
@@ -1351,6 +1352,11 @@ UniYAML: 移除 1526 条配方（原 2819 条，剩余 1293 条）
 第三方组件与数据（SnakeYAML、pinyin-data、Unicode Unihan）的许可证和归属见
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，合规审计记录见
 [docs/license-audit.md](docs/license-audit.md)。
+
+## 发布前的性能与安全
+
+1.21.1 NeoForge 是当前发布目标；性能与代码安全审计（含已修问题与可复跑命令）见
+[docs/security-perf.md](docs/security-perf.md)。
 
 复合方块的 blockstate 变体表由本地代码生成，仓库和 jar 不再包含任何原版
 blockstate 资源；第三方 mod 的配方/数据只在运行时从本机快照生成，不随包分发。

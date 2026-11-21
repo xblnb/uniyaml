@@ -46,7 +46,7 @@ import com.uniyaml.core.YamlSeq;
  */
 public final class LootCompiler {
 
-    private static final Pattern ID = Pattern.compile("^[a-z0-9_.-]+:[a-z0-9_./-]+$");
+    private static final Pattern ID = com.uniyaml.core.ResourceId.PATTERN;
     private static final Pattern RANGE = Pattern.compile("^(\\d+)\\.\\.(\\d+)$");
 
     private static final Set<String> TABLE_FIELDS = Set.of("drops", "table", "type", "random_sequence");

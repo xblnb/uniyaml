@@ -20,31 +20,32 @@ public final class EventBindings {
     private EventBindings() {
     }
 
-    public void add(EventBinding binding) {
+    // 重载在后台线程、派发在服务端线程：读写都进同一把锁，get 也复制一份再交出去
+    public synchronized void add(EventBinding binding) {
         byEvent.computeIfAbsent(binding.eventId(), key -> new ArrayList<>()).add(binding);
     }
 
-    public void removeSource(Path source) {
+    public synchronized void removeSource(Path source) {
         byEvent.values().forEach(list ->
                 list.removeIf(binding -> binding.span().file().equals(source)));
         byEvent.values().removeIf(List::isEmpty);
     }
 
-    public void clear() {
+    public synchronized void clear() {
         byEvent.clear();
     }
 
-    public List<EventBinding> get(String eventId) {
+    public synchronized List<EventBinding> get(String eventId) {
         return List.copyOf(byEvent.getOrDefault(eventId, List.of()));
     }
 
-    public Map<String, List<EventBinding>> all() {
+    public synchronized Map<String, List<EventBinding>> all() {
         Map<String, List<EventBinding>> snapshot = new LinkedHashMap<>();
         byEvent.forEach((eventId, list) -> snapshot.put(eventId, List.copyOf(list)));
         return snapshot;
     }
 
-    public int size() {
+    public synchronized int size() {
         return byEvent.values().stream().mapToInt(List::size).sum();
     }
 }

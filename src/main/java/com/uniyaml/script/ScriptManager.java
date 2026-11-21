@@ -166,7 +166,15 @@ public final class ScriptManager {
                 com.uniyaml.core.event.EventBindings.INSTANCE.clear();
             }
         } else {
+            Path root = dir.toAbsolutePath().normalize();
             Path resolved = dir.resolve(only).toAbsolutePath().normalize();
+            // 只允许重载脚本目录里的文件：`/uniyaml reload ../../x` 不能变成任意文件读取
+            if (!resolved.startsWith(root)) {
+                diagnostics.add(Diagnostic.error("UY011", SourceSpan.point(root, 1, 1),
+                        "只能重载脚本目录内的文件: " + only));
+                lastDiagnostics = List.copyOf(diagnostics);
+                return new ReloadResult(scripts.size(), lastDiagnostics, 0, 0, 0, 0, false);
+            }
             if (!Files.isRegularFile(resolved)) {
                 diagnostics.add(Diagnostic.error("UY011", SourceSpan.point(resolved, 1, 1),
                         "找不到脚本文件: " + only));

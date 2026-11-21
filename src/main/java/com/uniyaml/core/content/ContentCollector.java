@@ -33,7 +33,7 @@ import com.uniyaml.core.YamlSeq;
  */
 public final class ContentCollector {
 
-    private static final Pattern ID = Pattern.compile("^[a-z0-9_.-]+:[a-z0-9_./-]+$");
+    private static final Pattern ID = com.uniyaml.core.ResourceId.PATTERN;
     private static final List<String> RARITIES = List.of("common", "uncommon", "rare", "epic");
 
     private static final Set<String> ITEM_FIELDS = Set.of("model", "texture", "stack", "rarity",

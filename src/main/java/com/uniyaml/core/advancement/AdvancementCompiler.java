@@ -38,7 +38,7 @@ import com.uniyaml.core.YamlSeq;
  */
 public final class AdvancementCompiler {
 
-    private static final Pattern ID = Pattern.compile("^[a-z0-9_.-]+:[a-z0-9_./-]+$");
+    private static final Pattern ID = com.uniyaml.core.ResourceId.PATTERN;
     private static final Set<String> FIELDS = Set.of(
             "title", "description", "icon", "background", "frame", "show_toast",
             "announce_to_chat", "hidden", "parent", "criteria", "requirements", "rewards");

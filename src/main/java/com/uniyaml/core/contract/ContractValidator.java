@@ -29,7 +29,7 @@ public final class ContractValidator {
 
     private static final Pattern SCHEMA = Pattern.compile("^uniyaml/contracts@[0-9]+$");
     private static final Pattern VERSION = Pattern.compile("^[0-9]+\\.[0-9]+(\\.[0-9]+)?$");
-    private static final Pattern ID = Pattern.compile("^[a-z0-9_.-]+:[a-z0-9_./-]+$");
+    private static final Pattern ID = com.uniyaml.core.ResourceId.PATTERN;
     private static final Pattern KIND = Pattern.compile("^[a-z_]+$");
 
     /** 不受信输入的保护：嵌套深度上限。 */

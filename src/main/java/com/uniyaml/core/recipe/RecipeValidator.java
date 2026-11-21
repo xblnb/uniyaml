@@ -30,7 +30,7 @@ import com.uniyaml.core.YamlSeq;
  */
 public final class RecipeValidator {
 
-    private static final Pattern ID = Pattern.compile("^[a-z0-9_.-]+:[a-z0-9_./-]+$");
+    private static final Pattern ID = com.uniyaml.core.ResourceId.PATTERN;
 
     private RecipeValidator() {
     }

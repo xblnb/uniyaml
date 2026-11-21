@@ -47,13 +47,17 @@ public final class ScriptData {
 
     /** 清掉某个脚本文件之前生成的所有产物（该文件被重载或被删掉时调用）。 */
     public void clearSource(Path source) {
-        files.entrySet().removeIf(entry -> source.equals(entry.getValue().source()));
+        synchronized (files) {
+            files.entrySet().removeIf(entry -> source.equals(entry.getValue().source()));
+        }
         version.incrementAndGet();
     }
 
     /** 清掉跨文件聚合产物，重算前调用。 */
     public void clearGenerated() {
-        files.entrySet().removeIf(entry -> entry.getValue().source() == null);
+        synchronized (files) {
+            files.entrySet().removeIf(entry -> entry.getValue().source() == null);
+        }
         version.incrementAndGet();
     }
 
