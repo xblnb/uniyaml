@@ -41,6 +41,17 @@ const doc = [
     '    c:ingots:',                                                   // 22 已有标签 id
     '      add:',                                                      // 23 add / replace
     '        - minecraft:',                                            // 24 成员值
+    'loot:',                                                           // 25
+    '  minecraft:blocks/iron_ore:',                                    // 26
+    '    d',                                                           // 27 条目字段
+    '    drops:',                                                      // 28
+    '      - item: minecraft:',                                        // 29 掉落物品
+    '        count: 3',                                                // 30 掉落字段
+    'recipes_patch:',                                                  // 31
+    '  - match: {type: create:crushing}',                              // 32
+    '    replace_input:',                                              // 33
+    '      - from: minecraft:iron_ore',                                // 34
+    '        to: minecraft:copper_ore',                                // 35
     ''
 ].join('\n');
 fs.writeFileSync(file, doc, 'utf8');
@@ -110,6 +121,12 @@ const labels = (result) => {
         ['tags: 的标签 id（c:ingots:）', 22, 13],
         ['tags: 的编辑键（add:）', 23, 10],
         ['tags: 的成员值（- minecraft:）', 24, 20],
+        ['loot: 的条目字段（d）', 27, 6],
+        ['loot: 的掉落物品（item: minecraft:）', 29, 24],
+        ['loot: 的掉落字段（count:）', 30, 15],
+        ['recipes_patch: 的类型匹配（type: create:）', 32, 25],
+        ['recipes_patch: 的替换项（from:）', 34, 31],
+        ['recipes_patch: 的替换项（to:）', 35, 29],
     ];
     let failures = 0;
     const check = (ok, name, detail) => {
@@ -147,6 +164,16 @@ const labels = (result) => {
             check(list.includes('add') && list.includes('replace'), '编辑键 add/replace', list.join(','));
         } else if (name.startsWith('tags: 的成员值')) {
             check(list.length > 0 && list.every((l) => String(l).includes(':')), '成员值给物品 id', list.slice(0, 3).join(','));
+        } else if (name.startsWith('loot: 的条目字段')) {
+            check(list.includes('drops'), '条目字段含 drops', list.join(','));
+        } else if (name.startsWith('loot: 的掉落物品')) {
+            check(list.length > 0 && list.every((l) => String(l).includes(':')), '掉落物品是 namespace:id', list.slice(0, 3).join(','));
+        } else if (name.startsWith('loot: 的掉落字段')) {
+            check(list.includes('chance') && list.includes('silk_touch_only'), '掉落字段含 chance/silk_touch_only', list.join(','));
+        } else if (name.startsWith('recipes_patch: 的类型匹配')) {
+            check(list.includes('create:crushing') || list.includes('minecraft:crafting_shaped'), '补丁的 type 给配方类型', list.slice(0, 3).join(','));
+        } else if (name.startsWith('recipes_patch: 的替换项')) {
+            check(list.length > 0 && list.every((l) => String(l).includes(':')), '替换项是 namespace:id', list.slice(0, 3).join(','));
         }
     }
     send({ id: 99, method: 'shutdown' });

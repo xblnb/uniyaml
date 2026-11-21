@@ -157,6 +157,16 @@ public final class LspFeatures {
         if (tagCtxItems != null) {
             return tagCtxItems;
         }
+        // 战利品表：目标表 / 条目字段 / drops 内的掉落字段与物品
+        List<Object> lootCtxItems = lootCompletion(ctx, lines, line, prefix);
+        if (lootCtxItems != null) {
+            return lootCtxItems;
+        }
+        // 配方批量改写：match / replace_input / replace_output
+        List<Object> patchCtxItems = patchCompletion(ctx, prefix);
+        if (patchCtxItems != null) {
+            return patchCtxItems;
+        }
         // 配方体里的 `template:` 才给模板名
         if (current.contains("template:")) {
             return templateItems(doc, workspaceRoot);
@@ -1939,6 +1949,164 @@ public final class LspFeatures {
             default -> null;
         };
     }
+    /** {@code recipes_patch:} 的补全：补丁字段 / 匹配筛选器 / 替换项。 */
+    private static List<Object> patchCompletion(CompletionContext.Ctx ctx, String prefix) {
+        if (!ctx.in("recipes_patch")) {
+            return null;
+        }
+        List<String> path = ctx.path();
+        String token = valueToken(prefix);
+        boolean value = ctx.slot() == CompletionContext.Slot.VALUE;
+        if (path.contains("match")) {
+            if (value && "type".equals(ctx.key())) {
+                return typeItems();
+            }
+            if (value && ("output".equals(ctx.key()) || "input".equals(ctx.key())
+                    || "id".equals(ctx.key()))) {
+                return itemItems(token);
+            }
+            return matchFilterItems(token);
+        }
+        if (path.contains("replace_input") || path.contains("replace_output")) {
+            if (value && ("from".equals(ctx.key()) || "to".equals(ctx.key()))) {
+                return itemItems(token);
+            }
+            return replacementKeyItems(token);
+        }
+        return patchFieldItems(token);
+    }
+
+    private static List<Object> patchFieldItems(String token) {
+        List<Object> items = new ArrayList<>();
+        items.add(plainItem("match", "筛选要改写的配方（type/id/output/input/mod）", 10, token));
+        items.add(plainItem("replace_input", "替换原料", 10, token));
+        items.add(plainItem("replace_output", "替换产物", 10, token));
+        return items;
+    }
+
+    private static List<Object> matchFilterItems(String token) {
+        List<Object> items = new ArrayList<>();
+        items.add(plainItem("type", "配方类型，例如 create:crushing", 10, token));
+        items.add(plainItem("id", "配方 id", 10, token));
+        items.add(plainItem("output", "产物是某个物品的配方", 10, token));
+        items.add(plainItem("input", "原料含某个物品的配方", 10, token));
+        items.add(plainItem("mod", "按模组命名空间过滤", 10, token));
+        return items;
+    }
+
+    private static List<Object> replacementKeyItems(String token) {
+        List<Object> items = new ArrayList<>();
+        items.add(plainItem("from", "被替换的物品", 10, token));
+        items.add(plainItem("to", "替换成什么", 10, token));
+        return items;
+    }
+
+    /** {@code loot:} 的补全：目标表 → 条目字段 → drops 内的掉落字段 / 物品 / 标签。 */
+    private static List<Object> lootCompletion(CompletionContext.Ctx ctx, List<String> lines,
+                                               int line, String prefix) {
+        if (!ctx.in("loot")) {
+            return null;
+        }
+        List<String> path = ctx.path();
+        String token = valueToken(prefix);
+        int baseIndent = directiveIndent(lines, line);
+        int currentIndent = indentLength(lines, line);
+        if (path.size() == 1) {
+            return lootTargetItems(token);
+        }
+        if (path.size() == 2) {
+            // 目标表下一层：缩进更深的是"条目字段"，同一层是"再写一个目标表"
+            return currentIndent <= baseIndent + 2 ? lootTargetItems(token)
+                    : lootEntryFieldItems(token);
+        }
+        if (path.contains("drops")) {
+            if (ctx.slot() == CompletionContext.Slot.VALUE && "item".equals(ctx.key())) {
+                return itemItems(token);
+            }
+            if (ctx.slot() == CompletionContext.Slot.VALUE && "tag".equals(ctx.key())) {
+                return tagItems(stripHash(token), token.startsWith("#"), false);
+            }
+            return dropFieldItems(token);
+        }
+        if (path.contains("remove") || path.contains("replace")) {
+            return token.startsWith("#") ? tagIdItems("item", stripHash(token)) : itemItems(token);
+        }
+        return null;
+    }
+
+    private static List<Object> lootTargetItems(String token) {
+        List<Object> items = new ArrayList<>();
+        for (String id : new java.util.TreeSet<>(
+                com.uniyaml.core.registry.UniverseSnapshot.INSTANCE.lootTables().keySet())) {
+            if (!matchesToken(id, token)) {
+                continue;
+            }
+            items.add(plainItem(id + ":", "已有战利品表", 12, token));
+        }
+        return items.isEmpty() ? null : items;
+    }
+
+    private static List<Object> lootEntryFieldItems(String token) {
+        List<Object> items = new ArrayList<>();
+        items.add(plainItem("drops", "掉落项（每项一条独立池）", 10, token));
+        items.add(plainItem("table", "完整原版表 JSON（与 drops 二选一）", 10, token));
+        items.add(plainItem("remove", "从已有表里移除条目（数据面）", 10, token));
+        items.add(plainItem("replace", "替换已有表里的条目", 10, token));
+        items.add(plainItem("rolls", "池的 rolls", 10, token));
+        items.add(plainItem("type", "战利品表类型（默认按 id 推断）", 10, token));
+        items.add(plainItem("random_sequence", "随机序列 id（可选）", 10, token));
+        return items;
+    }
+
+    private static List<Object> dropFieldItems(String token) {
+        List<Object> items = new ArrayList<>();
+        String[][] fields = {
+                {"item", "物品 id"},
+                {"tag", "标签 id（# 开头）"},
+                {"count", "数量，可写 2..5"},
+                {"chance", "概率 0..1"},
+                {"weight", "权重（同池多项时）"},
+                {"fortune", "时运加成"},
+                {"smelt", "掉落时熔炼（silk_touch 同原版）"},
+                {"expand", "展开为多个条目"},
+                {"silk_touch_only", "只在精准采集时掉落"},
+                {"no_silk_touch", "精准采集时不掉落"},
+                {"explosion_decay", "爆炸损耗"},
+                {"conditions", "原版条件"},
+        };
+        for (String[] field : fields) {
+            if (!matchesToken(field[0], token)) {
+                continue;
+            }
+            Map<String, Object> item = plainItem(field[0], field[1], 10, token);
+            item.put("insertText", field[0] + ": ");
+            items.add(item);
+        }
+        return items;
+    }
+
+    /** 指令所在行的缩进（找不到就返回 0）。 */
+    private static int directiveIndent(List<String> lines, int line) {
+        for (int i = line; i >= 0; i--) {
+            if (indentLength(lines, i) == 0) {
+                return 0;
+            }
+        }
+        return 0;
+    }
+
+    private static int indentLength(List<String> lines, int line) {
+        if (line < 0 || line >= lines.size()) {
+            return 0;
+        }
+        String text = lines.get(line);
+        int count = 0;
+        while (count < text.length() && text.charAt(count) == ' ') {
+            count++;
+        }
+        return count;
+    }
+
     private static List<Object> tagIdItems(String kind, String token) {
         var snapshot = com.uniyaml.core.registry.RegistrySnapshot.INSTANCE;
         java.util.Set<String> tags = switch (kind) {

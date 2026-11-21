@@ -244,13 +244,19 @@ public final class CompletionContext {
      * 以及 {@code ns:path:} 这种**键里带冒号**的（标签 id、`datapack:` 路径）。</p>
      */
     private static String keyOnLine(String line, int character) {
-        String text = line.substring(0, Math.min(character, line.length())).trim();
+        int limit = Math.min(character, line.length());
+        String text = line.substring(0, limit);
+        int open = text.lastIndexOf('{');
+        if (open >= 0) {
+            int close = line.indexOf('}', open);
+            boolean inside = close < 0 || limit <= close;
+            if (inside) {
+                text = text.substring(open + 1);
+            }
+        }
+        text = text.trim();
         if (text.startsWith("- ")) {
             text = text.substring(2).trim();
-        }
-        int open = text.lastIndexOf('{');
-        if (open >= 0 && open > text.lastIndexOf('}')) {
-            text = text.substring(open + 1).trim();
         }
         if (text.isEmpty()) {
             return "";
