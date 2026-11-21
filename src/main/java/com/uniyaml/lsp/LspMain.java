@@ -177,6 +177,9 @@ public final class LspMain {
                 respond(out, id, ImpactAnalyzer.analyze(featureDoc(params),
                         impactLine, impactCharacter));
             }
+            case "uniyaml/modifyImpact" -> respond(out, id,
+                    ImpactAnalyzer.analyzeModification(featureDoc(params),
+                            params.get("originalText") instanceof String text ? text : null));
             case "textDocument/foldingRange" -> respond(out, id,
                     com.uniyaml.lsp.LspNavigation.foldingRanges(featureDoc(params)));
             case "textDocument/documentHighlight" -> {

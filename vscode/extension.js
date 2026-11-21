@@ -78,6 +78,7 @@ function request(method, params) {
 
 const inlineIconTypes = new Map();
 const inlineIconTimers = new Map();
+const savedTexts = new Map();
 
 function clearInlineIcons(editor) {
     if (!editor) {
@@ -1031,6 +1032,154 @@ async function pickItem() {
     vscode.window.setStatusBarMessage('UniYAML: 已插入 ' + picked.id, 2000);
 }
 
+function htmlEscape(value) {
+    return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function safeEditHtml(impact, mode) {
+    const deleting = mode === 'delete';
+    const title = deleting ? '安全删除' : '安全修改';
+    const action = deleting ? '仍然删除' : '应用修改';
+    const only = deleting ? (impact.onlySource || []) : (impact.lostSources || []);
+    const extra = deleting ? (impact.stillAvailable || []) : (impact.gainedSources || []);
+    const count = only.length;
+    const summary = count
+        ? (deleting
+            ? '删除后，' + count + ' 个物品将失去唯一配方来源。'
+            : '修改后，' + count + ' 个物品失去唯一配方来源。')
+        : '当前修改没有让任何物品失去唯一配方来源。';
+    const rows = only.map((row) => {
+        const detail = deleting
+            ? (row.kind === 'only_source' ? '唯一来源将消失' : '')
+            : ('修改前来源：' + (row.before || []).join(', '));
+        return '<div class="row"><span class="warn">!</span><code>'
+            + htmlEscape(row.item) + '</code><span class="detail">'
+            + htmlEscape(detail) + '</span></div>';
+    }).join('');
+    const extraRows = extra.map((row) => {
+        const detail = deleting
+            ? ('仍有 ' + (row.producers || 0) + ' 条配方')
+            : ('新增来源：' + (row.after || []).join(', '));
+        return '<div class="row muted"><span class="ok">✓</span><code>'
+            + htmlEscape(row.item) + '</code><span class="detail">'
+            + htmlEscape(detail) + '</span></div>';
+    }).join('');
+    return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<style>
+  :root { color-scheme: light dark; }
+  html, body { height: 100%; }
+  body { margin: 0; padding: 16px 16px 88px; font-family: var(--vscode-font-family); color: var(--vscode-foreground); background: var(--vscode-editor-background); box-sizing: border-box; overflow: auto; }
+  .dialog { max-width: 760px; margin: 0 auto; border: 1px solid var(--vscode-widget-border); background: var(--vscode-editorWidget-background); box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+  .head { display: flex; align-items: center; gap: 10px; padding: 16px 20px; border-bottom: 1px solid var(--vscode-widget-border); }
+  .head .icon { width: 22px; height: 22px; border-radius: 50%; background: var(--vscode-inputValidation-warningBorder); color: var(--vscode-editor-background); display: flex; align-items: center; justify-content: center; font-weight: 700; }
+  h1 { font-size: 16px; margin: 0; font-weight: 600; margin-right: auto; }
+  .head-actions { display: flex; gap: 6px; }
+  .head-actions button { padding: 4px 10px; font-size: 12px; }
+  .body { padding: 16px 20px; }
+  .summary { font-weight: 600; margin: 0 0 12px; }
+  .meta { color: var(--vscode-descriptionForeground); font-size: 12px; margin-bottom: 14px; }
+  .section { margin: 12px 0; }
+  .section h2 { font-size: 13px; margin: 0 0 6px; color: var(--vscode-descriptionForeground); font-weight: 600; }
+  .row { display: flex; align-items: baseline; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--vscode-widget-border); }
+  .row code { color: var(--vscode-textPreformat-foreground); }
+  .row .detail { color: var(--vscode-descriptionForeground); font-size: 12px; }
+  .warn { color: var(--vscode-editorWarning-foreground); font-weight: 700; }
+  .ok { color: var(--vscode-testing-iconPassed, #3fb950); }
+  .muted { opacity: .8; }
+  .empty { color: var(--vscode-descriptionForeground); font-style: italic; }
+  .note { margin-top: 16px; padding: 10px 12px; background: var(--vscode-textBlockQuote-background); border-left: 3px solid var(--vscode-textBlockQuote-border); color: var(--vscode-descriptionForeground); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+  .footer { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--vscode-widget-border); background: var(--vscode-editorWidget-background); z-index: 10; }
+  button { padding: 6px 14px; border: 1px solid var(--vscode-button-border, transparent); cursor: pointer; font-size: 13px; }
+  button.primary { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
+  button.secondary { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
+  button:hover { filter: brightness(1.1); }
+</style>
+</head>
+<body>
+  <div class="dialog">
+    <div class="head"><span class="icon">!</span><h1>${title}</h1><div class="head-actions"><button class="secondary" data-action="preview">查看差异</button><button class="secondary" data-action="cancel">取消</button><button class="primary" data-action="apply">${action}</button></div></div>
+    <div class="body">
+      <p class="summary">${htmlEscape(summary)}</p>
+      <div class="meta">分析范围：${htmlEscape(impact.analysisScope || '配方层')} · 基线配方 ${htmlEscape(impact.baselineRecipes || 0)} 条</div>
+      <div class="section">
+        <h2>失去唯一配方来源（${count}）</h2>
+        ${rows || '<div class="empty">无。</div>'}
+      </div>
+      <div class="section">
+        <h2>${deleting ? '仍有其他配方来源' : '新增来源'}（${extra.length}）</h2>
+        ${extraRows || '<div class="empty">无。</div>'}
+      </div>
+      <div class="note">只分析配方层来源，不包含战利品表、交易、世界生成；“失去唯一配方来源”不等于“物品不可获得”。</div>
+    </div>
+  </div>
+  <script>
+    const vscode = acquireVsCodeApi();
+    document.querySelectorAll('button[data-action]').forEach((button) => {
+      button.addEventListener('click', () => vscode.postMessage({ action: button.dataset.action }));
+    });
+  </script>
+</body>
+</html>`;
+}
+
+async function openTextDiff(oldText, newText, title) {
+    const left = await vscode.workspace.openTextDocument({ language: 'yaml', content: oldText });
+    const right = await vscode.workspace.openTextDocument({ language: 'yaml', content: newText });
+    await vscode.commands.executeCommand('vscode.diff', left.uri, right.uri, title, { preview: true });
+}
+
+function showSafeEditPanel(impact, options) {
+    const panel = vscode.window.createWebviewPanel('uniyaml.safeEdit',
+        options.mode === 'delete' ? '安全删除' : '安全修改',
+        vscode.ViewColumn.Active,
+        { enableScripts: true, retainContextWhenHidden: true });
+    panel.webview.html = safeEditHtml(impact, options.mode);
+    panel.webview.onDidReceiveMessage(async (message) => {
+        if (!message || !message.action) {
+            return;
+        }
+        if (message.action === 'cancel') {
+            panel.dispose();
+            return;
+        }
+        if (message.action === 'preview') {
+            const document = options.document;
+            const oldText = options.mode === 'delete'
+                ? document.getText()
+                : (savedTexts.get(document.uri.toString()) || document.getText());
+            let newText = document.getText();
+            if (options.mode === 'delete' && impact.deleteRange) {
+                const range = toRange(impact.deleteRange);
+                newText = oldText.slice(0, document.offsetAt(range.start))
+                    + oldText.slice(document.offsetAt(range.end));
+            }
+            await openTextDiff(oldText, newText,
+                options.mode === 'delete' ? '安全删除预览' : '安全修改预览');
+            return;
+        }
+        if (message.action === 'apply') {
+            if (options.mode === 'delete') {
+                const edit = new vscode.WorkspaceEdit();
+                edit.delete(options.document.uri, toRange(impact.deleteRange));
+                await vscode.workspace.applyEdit(edit);
+                vscode.window.setStatusBarMessage('UniYAML: 已删除 ' + impact.id, 3000);
+            } else {
+                await options.document.save();
+                vscode.window.setStatusBarMessage('UniYAML: 已应用修改', 3000);
+            }
+            panel.dispose();
+        }
+    });
+    panel.reveal(vscode.ViewColumn.Active);
+}
+
 async function showImpactReport(impact) {
     const lines = [];
     lines.push('# 删除影响：' + impact.id);
@@ -1098,6 +1247,34 @@ async function showImpactNow() {
     await showImpactReport(impact);
 }
 
+async function safeModify() {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || !isUniYamlDocument(editor.document)) {
+        vscode.window.showWarningMessage('UniYAML: 请在 YAML 文件上执行安全修改');
+        return;
+    }
+    const key = editor.document.uri.toString();
+    const original = savedTexts.get(key);
+    if (!original) {
+        vscode.window.showInformationMessage('UniYAML: 还没有保存过这个文件，无法比较修改');
+        return;
+    }
+    if (original === editor.document.getText()) {
+        vscode.window.showInformationMessage('UniYAML: 当前文档没有未保存的修改');
+        return;
+    }
+    const impact = await request('uniyaml/modifyImpact', {
+        textDocument: { uri: documentId(editor.document) },
+        originalText: original
+    });
+    if (!impact || impact.error) {
+        vscode.window.showWarningMessage('UniYAML: '
+            + ((impact && impact.error) || '修改影响分析失败'));
+        return;
+    }
+    showSafeEditPanel(impact, { mode: 'modify', document: editor.document });
+}
+
 async function safeDelete(uri, line, character) {
     let document;
     if (uri) {
@@ -1123,34 +1300,7 @@ async function safeDelete(uri, line, character) {
             + ((impact && impact.error) || '影响分析失败'));
         return;
     }
-    const only = (impact.onlySource || []).length;
-    const actions = [
-        {
-            label: '仍然删除',
-            description: only
-                ? (only + ' 个物品将失去唯一配方来源')
-                : '配方层没有发现失去唯一来源的产出'
-        },
-        { label: '查看完整影响', description: '打开只读影响报告' },
-        { label: '取消', description: '' }
-    ];
-    const picked = await vscode.window.showQuickPick(actions, {
-        placeHolder: impact.message || ('删除 ' + impact.id),
-        ignoreFocusOut: true
-    });
-    if (!picked || picked.label === '取消') {
-        return;
-    }
-    if (picked.label === '查看完整影响') {
-        await showImpactReport(impact);
-        return;
-    }
-    const edit = new vscode.WorkspaceEdit();
-    edit.delete(document.uri, toRange(impact.deleteRange));
-    const ok = await vscode.workspace.applyEdit(edit);
-    if (ok) {
-        vscode.window.setStatusBarMessage('UniYAML: 已删除 ' + impact.id, 3000);
-    }
+    showSafeEditPanel(impact, { mode: 'delete', document });
 }
 
 async function createIncludeFile(documentUri, relativePath) {
@@ -1200,6 +1350,7 @@ function activate(context) {
         vscode.commands.registerCommand('uniyaml.renameAt', renameAt),
         vscode.commands.registerCommand('uniyaml.copyId', copyId),
         vscode.commands.registerCommand('uniyaml.safeDelete', safeDelete),
+        vscode.commands.registerCommand('uniyaml.safeModify', safeModify),
         vscode.commands.registerCommand('uniyaml.showImpact', showImpactNow),
         vscode.commands.registerCommand('uniyaml.pickItem', pickItem));
 
@@ -1315,6 +1466,7 @@ function activate(context) {
         if (!isUniYamlDocument(document)) {
             return;
         }
+        savedTexts.set(document.uri.toString(), document.getText());
         start(context, document);
         if (server) {
             openDocument(document);
@@ -1326,8 +1478,12 @@ function activate(context) {
         maybeAutoSuggest(event);
     }, null, context.subscriptions);
     vscode.workspace.onDidSaveTextDocument((document) => {
+        savedTexts.set(document.uri.toString(), document.getText());
         sync(document);
         pullDiagnostics(document);
+    }, null, context.subscriptions);
+    vscode.workspace.onDidCloseTextDocument((document) => {
+        savedTexts.delete(document.uri.toString());
     }, null, context.subscriptions);
 
     vscode.window.onDidChangeActiveTextEditor((editor) => {
@@ -1343,6 +1499,7 @@ function activate(context) {
     // 激活时已经打开的文档也要同步一次，否则第一次没有诊断
     vscode.workspace.textDocuments.forEach((document) => {
         if (isUniYamlDocument(document)) {
+            savedTexts.set(document.uri.toString(), document.getText());
             openDocument(document);
         }
     });

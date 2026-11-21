@@ -37,6 +37,10 @@
             {
                 "command": "uniyaml.showImpact",
                 "title": "UniYAML: Show Impact（查看影响）"
+            },
+            {
+                "command": "uniyaml.safeModify",
+                "title": "UniYAML: 安全修改（检查未保存改动）"
             }
         ],
         "configuration": {
@@ -108,6 +112,11 @@
             {
                 "command": "uniyaml.showImpact",
                 "key": "ctrl+alt+shift+i",
+                "when": "editorTextFocus"
+            },
+            {
+                "command": "uniyaml.safeModify",
+                "key": "ctrl+alt+shift+m",
                 "when": "editorTextFocus"
             }
         ],

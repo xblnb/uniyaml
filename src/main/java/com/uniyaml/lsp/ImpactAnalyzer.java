@@ -139,11 +139,89 @@ public final class ImpactAnalyzer {
         return result;
     }
 
+    /** 当前文档相对 originalText 的修改影响（配方层）。 */
+    public static Map<String, Object> analyzeModification(LspFeatures.Doc doc, String originalText) {
+        Map<String, Object> error = new LinkedHashMap<>();
+        if (doc == null || originalText == null) {
+            error.put("error", "没有原始文本");
+            return error;
+        }
+        if (originalText.equals(doc.text())) {
+            error.put("error", "当前文档没有未保存的修改");
+            return error;
+        }
+        Map<String, RecipeGraph.Entry> oldEntries = mergedEntries(doc.path(), originalText);
+        Map<String, RecipeGraph.Entry> newEntries = mergedEntries(doc.path(), doc.text());
+        Map<String, List<String>> oldProducers = producerMap(oldEntries);
+        Map<String, List<String>> newProducers = producerMap(newEntries);
+        Set<String> items = new LinkedHashSet<>();
+        items.addAll(oldProducers.keySet());
+        items.addAll(newProducers.keySet());
+        List<Map<String, Object>> lost = new ArrayList<>();
+        List<Map<String, Object>> gained = new ArrayList<>();
+        for (String item : items) {
+            List<String> before = oldProducers.getOrDefault(item, List.of());
+            List<String> after = newProducers.getOrDefault(item, List.of());
+            if (!before.isEmpty() && after.isEmpty()) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("item", item);
+                row.put("before", before);
+                lost.add(row);
+            } else if (before.isEmpty() && !after.isEmpty()) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("item", item);
+                row.put("after", after);
+                gained.add(row);
+            }
+        }
+        Map<String, Object> counts = new LinkedHashMap<>();
+        counts.put("lost", lost.size());
+        counts.put("gained", gained.size());
+        counts.put("oldRecipes", oldEntries.size());
+        counts.put("newRecipes", newEntries.size());
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("kind", "modification");
+        result.put("lostSources", lost);
+        result.put("gainedSources", gained);
+        result.put("counts", counts);
+        result.put("analysisScope", "配方层");
+        result.put("baselineLoaded", TopologyBaseline.INSTANCE.loaded());
+        result.put("baselineRecipes", TopologyBaseline.INSTANCE.entries().size());
+        result.put("message", lost.isEmpty()
+                ? "修改没有让任何物品失去唯一配方来源"
+                : "修改后，" + lost.size() + " 个物品失去唯一配方来源");
+        return result;
+    }
+
+    private static Map<String, RecipeGraph.Entry> mergedEntries(Path path, String text) {
+        Map<String, RecipeGraph.Entry> merged = new LinkedHashMap<>();
+        for (RecipeGraph.Entry entry : TopologyBaseline.INSTANCE.entries()) {
+            merged.put(entry.id(), entry);
+        }
+        for (RecipeGraph.Entry entry : entriesFor(path, text)) {
+            merged.put(entry.id(), entry);
+        }
+        return merged;
+    }
+
+    private static Map<String, List<String>> producerMap(Map<String, RecipeGraph.Entry> entries) {
+        Map<String, List<String>> producers = new LinkedHashMap<>();
+        for (RecipeGraph.Entry entry : entries.values()) {
+            for (String output : entry.outputs()) {
+                producers.computeIfAbsent(output, key -> new ArrayList<>()).add(entry.id());
+            }
+        }
+        return producers;
+    }
     private static List<RecipeGraph.Entry> documentEntries(LspFeatures.Doc doc) {
+        return entriesFor(doc.path(), doc.text());
+    }
+
+    private static List<RecipeGraph.Entry> entriesFor(Path path, String text) {
         List<RecipeGraph.Entry> entries = new ArrayList<>();
         try {
             var compiled = new ScriptCompiler(DirectiveRegistry.builtin())
-                    .compile(new SourceFile(doc.path(), doc.text()));
+                    .compile(new SourceFile(path, text));
             var files = DatapackEmitter.emit(compiled.instructions(), new ArrayList<>());
             entries.addAll(RecipeGraphEntries.fromPack(files));
         } catch (Exception ignored) {
