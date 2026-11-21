@@ -95,7 +95,7 @@ budget (p95 < 100 ms): OK
 | `UY110` | include / extends 文件不存在或读不了 |
 | `UY111` | include 循环引用 |
 | `UY112` | include / extends 超过 32 层 |
-| `UY113` | 变量未定义且没有默认值 |
+| `UY113` | 文件变量未定义且没有默认值（`vars.x` / `pvar.x` 与 `on:` 里的运行时模板不算） |
 | `UY114` | extends 循环引用 |
 | `UY115` | `extends` 值不是路径/路径列表 |
 | `UY116` | `vars` 不是映射 |

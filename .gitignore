@@ -56,3 +56,5 @@ javac-out.txt
 demo/instance/
 demo/vscode-ext/
 demo/vscode-profile/
+# portable VS Code profile used for LSP demos（含 agent-host 二进制，别提交）
+demo/vscode-profile-demo/

@@ -93,7 +93,7 @@ public final class RecipeValidator {
                     diagnostics.add(Diagnostic.warning("UY020", typeEntry.value().span(),
                                     "配方类型 `" + typeId + "` 未收录，字段不做校验，原样写入数据包")
                             .withHint("内置类型: " + RecipeSchemas.knownCount()
-                                    + " 个，可用 /uniyaml recipes 查看"));
+                                    + " 个；给这个类型生成契约: 服务端执行 /uniyaml probe " + typeId));
                 }
             }
 
@@ -154,7 +154,9 @@ public final class RecipeValidator {
                 Object plain = toPlain(entry.value());
                 var contract = com.uniyaml.core.contract.ContractLibrary.INSTANCE.get(typeId);
                 if (contract.isPresent()) {
-                    if (lenient) {
+                    // 不可信契约（探针半路放弃 / 无 x-verified / 有 x-notes）只用于补全，
+                    // 不产出"字段不存在""元素键不允许"这类结论——那是假报错。
+                    if (lenient || !contract.get().reliable()) {
                         json.put(entry.key(), RecipeSugar.value(entry.key(), entry.value()));
                         continue;
                     }

@@ -69,6 +69,7 @@ public final class LintMain {
         boolean phasesReport = false;
         boolean probeCheck = false;
         boolean contractsCheck = false;
+        boolean contractsReport = false;
         boolean conformanceCheck = false;
         boolean conformanceWrite = false;
         Path emitDir = null;
@@ -145,6 +146,7 @@ public final class LintMain {
                 }
                 case "--probe" -> probeCheck = true;
                 case "--contracts" -> contractsCheck = true;
+                case "--contracts-report" -> contractsReport = true;
                 case "--conformance" -> conformanceCheck = true;
                 case "--conformance-write" -> conformanceWrite = true;
                 case "--normalize" -> {
@@ -242,6 +244,12 @@ public final class LintMain {
         if (contractsCheck) {
             Path dir = targets.isEmpty() ? Path.of("examples", "contracts") : Path.of(targets.get(0));
             runContractsCheck(dir, out);
+            return;
+        }
+
+        if (contractsReport) {
+            Path dir = contractsDir != null ? contractsDir : Path.of("config", "uniyaml", "contracts");
+            runContractsReport(dir, out);
             return;
         }
 
@@ -381,6 +389,7 @@ public final class LintMain {
             runAnalyze(analyzeFile, removalsDir, out);
             return;
         }
+        boolean defaultTargets = targets.isEmpty();
         if (targets.isEmpty()) {
             boolean checkMode = cacheCheck || eventsCheck || filtersCheck || varsCheck || contentCheck || refsCheck
                     || manifestCheck;
@@ -565,7 +574,11 @@ public final class LintMain {
             runEventCheck(bindings, out);
         }
 
-        if (errors > 0 || packFailures > 0) {
+        // 自检模式默认拿 examples/scripts 当输入，而那份语料里本来就放着故意写错的
+        // 演示文件；退出码只反映自检本身的结论，否则 `--vars` 这类检查永远是 1。
+        boolean selfCheckOnly = defaultTargets
+                && (varsCheck || refsCheck || filtersCheck || eventsCheck);
+        if ((errors > 0 && !selfCheckOnly) || packFailures > 0) {
             System.exit(1);
         }
     }
@@ -927,6 +940,56 @@ public final class LintMain {
         int newline = text.indexOf('\n');
         String line = newline < 0 ? text : text.substring(0, newline);
         return line.length() > 100 ? line.substring(0, 100) + "…" : line;
+    }
+
+    /**
+     * 契约覆盖度报告：哪些类型可以拿来报错、哪些只是补全素材、哪些字段
+     * 探针漏掉了（真实配方里有、契约里没有）。
+     *
+     * <p>这是发布前/CI 用的检查点——契约是构建产物（{@code /uniyaml probe all}），
+     * 覆盖度退化应该被看见，而不是等用户在游戏里撞到假报错。</p>
+     */
+    private static void runContractsReport(Path dir, PrintStream out) {
+        var library = com.uniyaml.core.contract.ContractLibrary.INSTANCE;
+        library.load(dir);
+
+        out.println("\n== 契约覆盖度 ==");
+        out.printf("目录 %s：%d 个文件、%d 个配方类型%n", dir, library.fileCount(), library.typeCount());
+
+        int unreliable = 0;
+        int stale = 0;
+        int staleReliable = 0;
+        List<String> details = new ArrayList<>();
+        for (var entry : library.all().values()) {
+            if (!entry.reliable()) {
+                unreliable++;
+                details.add(String.format("  [不可靠] %-42s %s", entry.typeId(), entry.coverage()));
+            }
+            List<String> uncovered = entry.uncoveredFields();
+            if (!uncovered.isEmpty()) {
+                stale++;
+                if (entry.reliable()) {
+                    staleReliable++;
+                }
+                details.add(String.format("  [未收录] %-42s %s 观察到: %s",
+                        entry.typeId(), entry.reliable() ? "已验证契约" : "不可靠契约",
+                        String.join(", ", uncovered)));
+            }
+        }
+        details.stream().limit(40).forEach(out::println);
+        if (details.size() > 40) {
+            out.printf("  …还有 %d 行%n", details.size() - 40);
+        }
+        out.printf("可靠 %d / 不可靠 %d；有未收录字段的类型 %d 个（其中已验证 %d 个）%n",
+                library.typeCount() - unreliable, unreliable, stale, staleReliable);
+        if (staleReliable > 0) {
+            // 已验证契约却漏掉真实样本里的字段 = 探针结论自相矛盾，不能当"可信"
+            out.println("提示: 已验证契约漏字段，服务端执行 /uniyaml probe all 重新探测。");
+            System.exit(1);
+        }
+        if (unreliable > 0) {
+            out.println("说明: 不可靠契约只用于补全，不参与报错；重探后覆盖度会提高。");
+        }
     }
 
     /** 契约治理自检：版本绑定、信任分级、冲突解决、过期排除。 */
@@ -2440,6 +2503,40 @@ public final class LintMain {
         failures += check(com.uniyaml.core.event.Templates.paths("a ${x} b ${y.z}")
                         .equals(java.util.List.of("x", "y.z")),
                 "能提取模板路径", out);
+
+        // 回归：事件里的 ${...} 属于运行时模板，不能被文件变量插值层判成 UY113。
+        // 曾经整份脚本因此不生效（事件属性 / vars / pvar 全中招）。
+        String runtimeTemplates = """
+                on:
+                  - event: player.logged_in
+                    do:
+                      - message: "&a欢迎 ${player.name}，第 ${vars.boots} 次"
+                      - log: "签到 ${pvar.checkin}"
+                      - add_var: {name: boots, delta: 1}
+                """;
+        var compiledTemplates = new com.uniyaml.core.ScriptCompiler(
+                com.uniyaml.core.DirectiveRegistry.builtin())
+                .compile(new com.uniyaml.core.SourceFile(
+                        java.nio.file.Path.of("runtime-template.yaml"), runtimeTemplates));
+        failures += check(compiledTemplates.diagnostics().stream()
+                        .noneMatch(diagnostic -> diagnostic.code().equals("UY113")),
+                "运行时模板不报 UY113（事件属性 / vars / pvar）", out);
+        failures += check(compiledTemplates.instructions().stream()
+                        .anyMatch(instruction -> "on".equals(instruction.directive())),
+                "on: 子树照常产出事件绑定", out);
+        failures += check(compiledTemplates.instructions().stream()
+                        .anyMatch(instruction -> String.valueOf(instruction.value())
+                                .contains("${vars.boots}")),
+                "运行时模板原样保留（交给游戏渲染）", out);
+
+        // 反向：真正拼错的文件变量仍然要报，别把 UY113 放空
+        var compiledTypo = new com.uniyaml.core.ScriptCompiler(
+                com.uniyaml.core.DirectiveRegistry.builtin())
+                .compile(new com.uniyaml.core.SourceFile(
+                        java.nio.file.Path.of("typo.yaml"), "log: \"第 ${bogus} 次\"\n"));
+        failures += check(compiledTypo.diagnostics().stream()
+                        .anyMatch(diagnostic -> diagnostic.code().equals("UY113")),
+                "拼错的文件变量仍报 UY113", out);
 
         // 玩家级变量
         var playerVariables = new com.uniyaml.core.vars.PlayerVariables();

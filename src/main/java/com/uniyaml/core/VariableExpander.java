@@ -29,17 +29,30 @@ public final class VariableExpander {
 
     public static YamlNode expand(YamlNode node, Map<String, Object> variables,
                                   List<Diagnostic> diagnostics) {
-        return expand(node, variables, diagnostics, false);
+        return expand(node, variables, diagnostics, false, false);
     }
 
     /** 第一遍：不要碰 generate 子树里的占位符。 */
     public static YamlNode expandSkippingGenerate(YamlNode node, Map<String, Object> variables,
                                                   List<Diagnostic> diagnostics) {
-        return expand(node, variables, diagnostics, true);
+        return expand(node, variables, diagnostics, true, false);
+    }
+
+    /**
+     * 文档级插值：跳过 {@code generate:}（生成器局部变量）与 {@code on:}（运行时事件模板）。
+     *
+     * <p>{@code on:} 子树里的 {@code ${player.name}} / {@code ${vars.x}} 属于事件层的
+     * {@link com.uniyaml.core.event.Templates}，在游戏里按真实上下文渲染；在这里当成
+     * 文件变量会把它们判成"未定义"，导致整份脚本不生效。</p>
+     */
+    public static YamlNode expandSkippingRuntimeTemplates(YamlNode node, Map<String, Object> variables,
+                                                          List<Diagnostic> diagnostics) {
+        return expand(node, variables, diagnostics, true, true);
     }
 
     private static YamlNode expand(YamlNode node, Map<String, Object> variables,
-                                   List<Diagnostic> diagnostics, boolean skipGenerate) {
+                                   List<Diagnostic> diagnostics, boolean skipGenerate,
+                                   boolean skipRuntimeTemplates) {
         if (node instanceof YamlScalar scalar && scalar.value() instanceof String text) {
             Object expanded = interpolate(text, variables, scalar.span(), diagnostics);
             return expanded == text ? node : new YamlScalar(expanded, scalar.span());
@@ -47,7 +60,7 @@ public final class VariableExpander {
         if (node instanceof YamlSeq seq) {
             List<YamlNode> items = new ArrayList<>(seq.items().size());
             for (YamlNode item : seq.items()) {
-                items.add(expand(item, variables, diagnostics, skipGenerate));
+                items.add(expand(item, variables, diagnostics, skipGenerate, skipRuntimeTemplates));
             }
             return new YamlSeq(List.copyOf(items), seq.span());
         }
@@ -58,8 +71,12 @@ public final class VariableExpander {
                     entries.add(entry);
                     continue;
                 }
+                if (skipRuntimeTemplates && entry.key().equals("on")) {
+                    entries.add(entry);
+                    continue;
+                }
                 entries.add(new YamlEntry(entry.key(), entry.keySpan(),
-                        expand(entry.value(), variables, diagnostics, skipGenerate)));
+                        expand(entry.value(), variables, diagnostics, skipGenerate, skipRuntimeTemplates)));
             }
             return new YamlMap(List.copyOf(entries), map.span());
         }
@@ -83,6 +100,10 @@ public final class VariableExpander {
         if (matcher.start() == 0 && matcher.end() == escaped.length()) {
             String name = matcher.group(1) != null ? matcher.group(1) : matcher.group(3);
             String fallback = matcher.group(1) != null ? matcher.group(2) : matcher.group(4);
+            if (isRuntimeTemplate(name)) {
+                // 运行时变量（事件上下文提供），编译期不插值也不判未定义
+                return text;
+            }
             Object value = resolve(name, variables);
             if (value != null) {
                 return value;
@@ -101,6 +122,12 @@ public final class VariableExpander {
             out.append(escaped, last, matcher.start());
             String name = matcher.group(1) != null ? matcher.group(1) : matcher.group(3);
             String fallback = matcher.group(1) != null ? matcher.group(2) : matcher.group(4);
+            if (isRuntimeTemplate(name)) {
+                // 整串里混排时保留原样，交给事件层渲染
+                out.append(matcher.group());
+                last = matcher.end();
+                continue;
+            }
             Object value = resolve(name, variables);
             if (value != null) {
                 out.append(stringify(value));
@@ -121,6 +148,18 @@ public final class VariableExpander {
     private static String unresolved(String name) {
         // 用哨兵替换，避免第二遍插值（generate 展开后）重复报同一个变量
         return "\\u0001unresolved:" + name + "\\u0001";
+    }
+
+    /**
+     * 运行时模板：{@code vars.<name>} / {@code pvar.<name>} 由事件层按存档数据渲染，
+     * 编译期既不能插值，也不能判成"未定义变量"。
+     *
+     * <p>这与 {@code ExprChecker} 的规则一致：条件里的 {@code vars.x} 允许未声明，
+     * 缺省按 0；文本里的同名路径同理。</p>
+     */
+    private static boolean isRuntimeTemplate(String name) {
+        return name.startsWith("vars.") && name.length() > "vars.".length()
+                || name.startsWith("pvar.") && name.length() > "pvar.".length();
     }
 
     private static Object resolve(String path, Map<String, Object> variables) {

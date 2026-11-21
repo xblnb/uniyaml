@@ -91,7 +91,7 @@ public final class ScriptResolver {
             }
 
             // 先做本文件插值，再展开 include；被 include 的内容不会二次插值
-            root = VariableExpander.expandSkippingGenerate(root, scope, context.diagnostics);
+            root = VariableExpander.expandSkippingRuntimeTemplates(root, scope, context.diagnostics);
             root = substituteIncludes(root, absolute, scope, context);
             root = applyExtends(root, absolute, parent, context);
             root = stripControlKeys(root);

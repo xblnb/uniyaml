@@ -67,12 +67,47 @@
 - `UY038`（未知字段被忽略）必须是 **warning**，不能升级成 error；
 - 对没有 `x-verified` 或 `x-notes` 非空的类型，要降低提示等级。
 
-## 还需要补的
+## 已落地：契约分级真的生效了
 
-1. **干净首启验证**：删除旧 contracts 后启动一次，确认第一轮脚本就没有 `UY038` / `UY048`；
-2. **发布前自检**：对每个 `x-verified` 契约重新用 `x-example` 过一遍 codec；
-3. **LSP 刷新**：服务端写契约后，LSP 要强制重载 contract + 重新诊断，不能只等下一次文件变更；
-4. **覆盖度 UI**：Hover/诊断里显示“契约覆盖 4 字段，观察 5 字段”，而不是只显示“已验证”。
+上面的规则原先只是文档，现在写进代码：
+
+| 落点 | 行为 |
+| --- | --- |
+| `ContractLibrary.Entry.reliable()` | `tier=auto` 的契约只有在 `x-verified: true` **且** `x-notes` 为空时才算数；`local` / `official` / `community` 手写契约直接算数 |
+| `RecipeValidator` | 不可靠契约只用于补全：不产出 `UY038`（字段不存在）、`UY048`（元素键不允许）、`UY039`（形状不符），字段原样透传 |
+| `ContractLibrary.Entry.coverage()` | “契约 4 字段（真实样本观察 5 字段）· 未验证” |
+| LSP Hover / 补全列表 | 类型卡片显示覆盖度；未验证标注 ⚠ 与探针留下的 note；列出“观察到但没收录”的字段 |
+| `--contracts-report` | 发布前/CI 检查点：可靠 / 不可靠数量 + 未收录字段清单；**已验证契约漏字段**才退出 1（那说明探针结论自相矛盾） |
+
+实测（`runs/server`，63 模组、216 份契约）：
+
+```
+可靠 203 / 不可靠 13；有未收录字段的类型 9 个（其中已验证 0 个）
+  [不可靠] create:pressing        契约 2 字段（真实样本观察 4 字段） · 未验证
+  [未收录] mekanism:sawing        不可靠契约 观察到: main_output, secondary_chance, secondary_output
+```
+
+`create:pressing` 正是“探针半路放弃”的典型：它对 `tag` 找不到合法取值就停了，
+所以 `processing_time` 没进 `fields`。这种契约现在**不会**再对 `processing_time`
+报 `UY038`，也不会对 `results[].count` 报 `UY048`；同一个文档里换成 `create:crushing`
+（已验证契约）写错字段，仍然照报——分级是按类型判定的，不是全局关掉。
+
+`neoforge:conditions` 与 `type` 不算“未收录”：前者是加载器条件包装，校验时本来就原样透传。
+
+## 四项待补的现状
+
+1. **干净首启验证（已完成）**：真机启动一次 63 模组服务端，首轮脚本加载日志里
+   没有 `UY038` / `UY048`；离线等价验证是
+   `.\tools\lint.ps1 --contracts-dir runs\server\config\uniyaml\contracts <脚本>` → 0 警告。
+2. **发布前自检（部分落地）**：`--contracts-report` 覆盖“字段漏收 / 契约不可靠”这类
+   退化；codec 复验仍然靠重跑 `/uniyaml probe all`（探针只在样例被接受时写
+   `x-verified: true`，所以重跑本身就是复验）。
+3. **LSP 刷新（已完成）**：契约目录改用“目录 + 文件数 + 最新 mtime”的签名，
+   `/uniyaml probe all` 覆盖写已有文件也能被发现；客户端监听
+   `config/uniyaml/**` 并发送 `workspace/didChangeWatchedFiles`，
+   服务端收到后重读快照并重新诊断全工作区。
+   回归：`node tools/lsp-refresh-check.js`（含“原地重写不改目录 mtime”的场景）。
+4. **覆盖度 UI（已完成）**：Hover / 补全列表 / 报告三处都显示“契约 N 字段（观察 M 字段）”。
 
 ## 一句话
 

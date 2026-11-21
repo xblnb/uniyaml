@@ -1369,6 +1369,23 @@ function activate(context) {
         savedTexts.delete(document.uri.toString());
     }, null, context.subscriptions);
 
+    // 服务端执行 /uniyaml probe all 会覆盖写 config/uniyaml/contracts/*.json。
+    // 目录 mtime 不会变，所以这里监听具体文件，把变化转给语言服务器重读快照。
+    const snapshotWatcher = vscode.workspace.createFileSystemWatcher(
+        '**/config/uniyaml/{contracts/*.json,registry.json,recipes.json,universe.json,names.*.json}');
+    const notifySnapshotsChanged = () => {
+        send({
+            jsonrpc: '2.0',
+            method: 'workspace/didChangeWatchedFiles',
+            params: { changes: [] }
+        });
+    };
+    context.subscriptions.push(
+        snapshotWatcher,
+        snapshotWatcher.onDidCreate(notifySnapshotsChanged),
+        snapshotWatcher.onDidChange(notifySnapshotsChanged),
+        snapshotWatcher.onDidDelete(notifySnapshotsChanged));
+
     vscode.window.onDidChangeActiveTextEditor((editor) => {
         refreshInlineIcons(editor);
     }, null, context.subscriptions);

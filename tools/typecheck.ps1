@@ -18,25 +18,33 @@ if (-not $merged) {
 }
 
 $libs = Join-Path $root 'x-lint\libs'
-if (-not (Test-Path $libs) -or (Get-ChildItem $libs -File -Filter *.jar).Count -eq 0) {
-    New-Item -ItemType Directory $libs -Force | Out-Null
-    $groups = @(
-        'com.mojang', 'org.slf4j', 'com.google.code.gson', 'com.google.guava',
-        'io.netty', 'org.joml', 'org.apache.commons', 'org.apache.logging.log4j',
-        'it.unimi.dsi', 'net.neoforged', 'net.neoforged.fancymodloader',
-        'net.neoforged.bus', 'net.neoforged.accesstransformers',
-        'net.neoforged.installertools', 'net.neoforged.coremods'
-    )
-    foreach ($group in $groups) {
-        $dir = Join-Path $gradleModules $group
-        if (-not (Test-Path $dir)) { continue }
-        Get-ChildItem $dir -Recurse -File -Filter *.jar |
-            Where-Object { $_.Name -notmatch 'sources|javadoc' } |
-            ForEach-Object { Copy-Item $_.FullName $libs -Force }
-    }
-    $snakeyaml = Get-ChildItem (Join-Path $root '.tools') -Filter 'snakeyaml-*.jar' -ErrorAction SilentlyContinue |
-        Select-Object -First 1
-    if ($snakeyaml) { Copy-Item $snakeyaml.FullName $libs -Force }
+New-Item -ItemType Directory $libs -Force | Out-Null
+# Top up missing jars on every run instead of "skip when the dir is non-empty":
+# a stale dir made javac fail with "class file for ... not found" after a new
+# dependency showed up (maven-artifact, needed by IModInfo#getVersion).
+$groups = @(
+    'com.mojang', 'org.slf4j', 'com.google.code.gson', 'com.google.guava',
+    'io.netty', 'org.joml', 'org.apache.commons', 'org.apache.logging.log4j',
+    'org.apache.maven',
+    'it.unimi.dsi', 'net.neoforged', 'net.neoforged.fancymodloader',
+    'net.neoforged.bus', 'net.neoforged.accesstransformers',
+    'net.neoforged.installertools', 'net.neoforged.coremods'
+)
+foreach ($group in $groups) {
+    $dir = Join-Path $gradleModules $group
+    if (-not (Test-Path $dir)) { continue }
+    Get-ChildItem $dir -Recurse -File -Filter *.jar |
+        Where-Object { $_.Name -notmatch 'sources|javadoc' } |
+        ForEach-Object {
+            $target = Join-Path $libs $_.Name
+            if (-not (Test-Path $target)) { Copy-Item $_.FullName $libs -Force }
+        }
+}
+$snakeyaml = Get-ChildItem (Join-Path $root '.tools') -Filter 'snakeyaml-*.jar' -ErrorAction SilentlyContinue |
+    Select-Object -First 1
+if ($snakeyaml) {
+    $target = Join-Path $libs $snakeyaml.Name
+    if (-not (Test-Path $target)) { Copy-Item $snakeyaml.FullName $libs -Force }
 }
 
 $snakeyamlLocal = Get-ChildItem $libs -Filter 'snakeyaml-*.jar' -ErrorAction SilentlyContinue

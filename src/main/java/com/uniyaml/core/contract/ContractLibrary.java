@@ -30,7 +30,8 @@ public final class ContractLibrary {
     }
 
     public record Entry(String typeId, List<Field> fields, Map<String, Object> example,
-                        boolean verified) {
+                        boolean verified, List<String> notes, List<String> observedFields,
+                        String tier) {
 
         public Optional<Field> field(String name) {
             return fields.stream().filter(field -> field.name().equals(name)).findFirst();
@@ -38,6 +39,43 @@ public final class ContractLibrary {
 
         public List<String> fieldNames() {
             return fields.stream().map(Field::name).toList();
+        }
+
+        /**
+         * 契约能不能拿来报错/警告。
+         *
+         * <p>{@code auto} 级别是探针产物：只有 codec 验证过（{@code x-verified}）且探针没有
+         * 留下 {@code x-notes} 时，字段集合才是"说出来的必须对"。探针半路放弃的契约
+         * （例如 Create 的 {@code create:pressing}）只能用于补全，不能用于报错。</p>
+         *
+         * <p>手写契约（{@code local} / {@code official} / {@code community}）不依赖探测，
+         * 直接算数。</p>
+         */
+        public boolean reliable() {
+            return !"auto".equals(tier) || (verified && notes.isEmpty());
+        }
+
+        /** 真实配方里观察到、但契约没收录的字段（用于提示覆盖度）。 */
+        public List<String> uncoveredFields() {
+            return observedFields.stream()
+                    // type 是类型自身；neoforge:conditions 是加载器的条件包装，
+                    // 两者都不是配方类型的字段（校验时本来就原样透传）。
+                    .filter(name -> !name.equals("type"))
+                    .filter(name -> !name.startsWith("neoforge:"))
+                    .filter(name -> field(name).isEmpty())
+                    .toList();
+        }
+
+        /** 覆盖度一句话："契约 4 字段（真实样本观察 5 字段）"。 */
+        public String coverage() {
+            StringBuilder text = new StringBuilder("契约 ").append(fields.size()).append(" 字段");
+            if (!observedFields.isEmpty()) {
+                text.append("（真实样本观察 ").append(observedFields.size()).append(" 字段）");
+            }
+            if (!notes.isEmpty()) {
+                text.append(" · 未验证");
+            }
+            return text.toString();
         }
     }
 
@@ -98,9 +136,10 @@ public final class ContractLibrary {
                         skipped++;
                         continue;
                     }
+                    String tier = map.get("tier") instanceof String value ? value : "auto";
                     for (Object item : list) {
                         if (item instanceof Map<?, ?> contract) {
-                            readContract(contract).ifPresent(entry -> loaded.put(entry.typeId(), entry));
+                            readContract(contract, tier).ifPresent(entry -> loaded.put(entry.typeId(), entry));
                         }
                     }
                     files++;
@@ -121,7 +160,7 @@ public final class ContractLibrary {
         return skippedFiles;
     }
 
-    private static Optional<Entry> readContract(Map<?, ?> contract) {
+    private static Optional<Entry> readContract(Map<?, ?> contract, String tier) {
         if (!(contract.get("id") instanceof String id) || !(contract.get("fields") instanceof List<?> fields)) {
             return Optional.empty();
         }
@@ -145,7 +184,10 @@ public final class ContractLibrary {
         }
         boolean verified = Boolean.TRUE.equals(contract.get("x-verified"))
                 || !example.isEmpty();
-        return Optional.of(new Entry(id, List.copyOf(parsed), Map.copyOf(example), verified));
+        return Optional.of(new Entry(id, List.copyOf(parsed), Map.copyOf(example), verified,
+                readStrings(contract.get("x-notes")),
+                readStrings(contract.get("x-observed-fields")),
+                tier));
     }
 
     private static List<String> readStrings(Object value) {

@@ -57,7 +57,9 @@ public final class ScriptCompiler {
 
         // 生成器展开：纯 ${变量} 替换，展开后走正常校验
         root = com.uniyaml.core.generate.GeneratorExpander.expand(root, registry, diagnostics);
-        root = (YamlMap) VariableExpander.expand(root, read.variables(), diagnostics);
+        // 第二遍：generate 展开后剩余的占位符；on: 里的运行时模板同样不在这里处理
+        root = (YamlMap) VariableExpander.expandSkippingRuntimeTemplates(
+                root, read.variables(), diagnostics);
 
         List<Instruction> instructions = new ArrayList<>();
 

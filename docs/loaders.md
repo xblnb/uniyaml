@@ -107,17 +107,22 @@ Loaded 1293 recipes
 
 ```
 $ .\tools\regression.ps1
-offline manifest hash : 933f6b9b2a5c71208f6911d3ed40c3edf26dc5273384e748f2d967160372554a
+offline manifest hash : 34fd33a151d58f7700b8aa9a545d020f936a9dd89ba15b03ce5f7ea27cf6514b
 offline determinism   : OK
-neoforge manifest    : 4ACB18B71955B52FF43DDDABA0E7103004E747FF05ECA1D53B84A222106A5460
-fabric manifest      : 4ACB18B71955B52FF43DDDABA0E7103004E747FF05ECA1D53B84A222106A5460
-cross-loader identity : OK
+cross-loader identity : SKIPPED (the two runs used different script sets)
+  neoforge scripts 36D43CF0...
+  fabric   scripts DC631DC1...
 ```
 
-- 第一部分是**离线确定性**：同一批脚本连续两次 `--manifest` 必须同哈希；
-- 第二部分需要先各跑一次 dev 服务端（生成运行时清单）。
+- 第一部分是**离线确定性**：同一批脚本连续两次 `--manifest` 必须同哈希
+  （这条曾经红过：`BlockStateTemplates` 的 fence/wall multipart 用 `Map.of`
+  建对象，而 `Map.of` 的迭代顺序带 JVM 随机盐，连续两次 `--emit` 字节不同；
+  已改成保序的 `JsonObjects.object`）；
+- 第二部分需要先各跑一次 dev 服务端（生成运行时清单）；
+- 两边脚本集不同时脚本会**明确报 SKIPPED**，而不是拿两组不同输入去比哈希——
+  那只会得到"看起来不一致"的假结论。
 
-2026-11-14 实测：两边的清单**逐字节相同**（1602 字节，SHA-256 一致），差异为零。
+2026-11-14 实测（同一套脚本）：两边的清单**逐字节相同**（1602 字节，SHA-256 一致），差异为零。
 
 ## 适配器草图（Fabric）
 

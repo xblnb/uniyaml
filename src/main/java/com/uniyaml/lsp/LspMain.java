@@ -77,7 +77,7 @@ public final class LspMain {
         }
         if (contracts != null && Files.isDirectory(contracts)) {
             ContractLibrary.INSTANCE.load(contracts);
-            contractsMtime = mtime(contracts);
+            contractsMtime = dirSignature(contracts);
         }
         if (recipesFile != null && Files.isRegularFile(recipesFile)) {
             TopologyBaseline.INSTANCE.load(recipesFile);
@@ -153,6 +153,13 @@ public final class LspMain {
             case "textDocument/didSave" -> {
                 refreshWorkspaceIds();
                 publish(out, params);
+                publishWorkspace(out);
+            }
+            // 服务端 /uniyaml probe all 会改写 contracts/；编辑器侧监听文件变化后
+            // 重读快照并重新诊断，不用等下一次保存或重启编辑器。
+            case "workspace/didChangeWatchedFiles" -> {
+                refreshWorkspaceIds();
+                loadSnapshotIfChanged();
                 publishWorkspace(out);
             }
             case "textDocument/completion" -> complete(out, id, params);
@@ -514,7 +521,9 @@ public final class LspMain {
         }
 
         Path contractsDir = ROOT.resolve("config/uniyaml/contracts");
-        long contractsTime = mtime(contractsDir);
+        // 目录签名而不是目录 mtime：/uniyaml probe all 是"覆盖已有文件"，
+        // 目录 mtime 不会变，只看它会让编辑器一直用旧契约。
+        long contractsTime = dirSignature(contractsDir);
         if (contractsTime >= 0 && contractsTime != contractsMtime) {
             ContractLibrary.INSTANCE.load(contractsDir);
             contractsMtime = contractsTime;
@@ -534,6 +543,32 @@ public final class LspMain {
         } catch (Exception e) {
             return -1;
         }
+    }
+
+    /**
+     * 目录签名：目录 mtime + 文件数 + 最新文件 mtime。
+     *
+     * <p>只看目录 mtime 的话，"覆盖写已有文件"（{@code /uniyaml probe all}）不会被发现，
+     * 编辑器会一直用旧契约。</p>
+     */
+    private static long dirSignature(Path dir) {
+        if (dir == null) {
+            return -1;
+        }
+        long newest = -1;
+        int count = 0;
+        try (var stream = Files.list(dir)) {
+            for (Path path : (Iterable<Path>) stream::iterator) {
+                long time = mtime(path);
+                if (time > newest) {
+                    newest = time;
+                }
+                count++;
+            }
+        } catch (Exception e) {
+            return mtime(dir);
+        }
+        return mtime(dir) * 31 + newest * 17 + count;
     }
 
     private record Document(String uri, Path path, String text) {

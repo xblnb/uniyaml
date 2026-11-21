@@ -1684,7 +1684,8 @@ public final class LspFeatures {
         }
         ContractLibrary.INSTANCE.all().forEach((id, entry) -> {
             if (seen.add(id)) {
-                items.add(typeItem(id, "契约 · " + entry.fields().size() + " 字段"));
+                items.add(typeItem(id, (entry.reliable() ? "契约 · " : "契约（未验证）· ")
+                        + entry.fields().size() + " 字段"));
             }
         });
         return items;
@@ -2189,10 +2190,22 @@ public final class LspFeatures {
 
     private static String contractHover(ContractLibrary.Entry entry) {
         StringBuilder text = new StringBuilder("**" + entry.typeId() + "** · 契约类型\n\n");
+        text.append(entry.coverage()).append("\n\n");
+        if (!entry.reliable()) {
+            text.append("> ⚠ 未验证契约：只用于补全，不会据此报错（探针：")
+                    .append(entry.notes().isEmpty() ? "没有 codec 验证样例" : String.join("；", entry.notes()))
+                    .append("）\n\n");
+        }
         for (ContractLibrary.Field field : entry.fields()) {
             text.append("- `").append(field.name()).append("` ")
                     .append(field.required() ? "（必填）" : "（可选）")
                     .append("\n");
+        }
+        java.util.List<String> uncovered = entry.uncoveredFields();
+        if (!uncovered.isEmpty()) {
+            text.append("\n真实样本里观察到、但契约没收录：")
+                    .append(String.join(", ", uncovered))
+                    .append("（可能被探针漏掉，写入数据包时仍原样透传）");
         }
         return text.toString();
     }

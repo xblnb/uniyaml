@@ -109,7 +109,8 @@ public final class BlockStateTemplates {
 
     private static List<Object> multipart(String post, String side, String sideTall) {
         List<Object> parts = new ArrayList<>();
-        parts.add(Map.of("apply", Map.of("model", post)));
+        parts.add(com.uniyaml.core.JsonObjects.object("apply",
+                com.uniyaml.core.JsonObjects.object("model", post)));
         int[] rotations = {0, 90, 180, 270};
         for (int i = 0; i < SIDES.size(); i++) {
             String direction = SIDES.get(i);
@@ -119,7 +120,11 @@ public final class BlockStateTemplates {
                 apply.put("y", rotations[i]);
             }
             apply.put("uvlock", true);
-            parts.add(Map.of("when", Map.of(direction, "low"), "apply", apply));
+            // JsonObjects（保序）：Map.of 的迭代顺序来自 JVM 内的随机盐，
+            // 同一个工程连续两次 --emit 会得到不同字节，哈希就不稳定了。
+            parts.add(com.uniyaml.core.JsonObjects.object(
+                    "when", com.uniyaml.core.JsonObjects.object(direction, "low"),
+                    "apply", apply));
         }
         if (sideTall != null) {
             for (int i = 0; i < SIDES.size(); i++) {
@@ -130,7 +135,9 @@ public final class BlockStateTemplates {
                     apply.put("y", rotations[i]);
                 }
                 apply.put("uvlock", true);
-                parts.add(Map.of("when", Map.of("up", "true", direction, "true"),
+                parts.add(com.uniyaml.core.JsonObjects.object(
+                        "when", com.uniyaml.core.JsonObjects.object(
+                                "up", "true", direction, "true"),
                         "apply", apply));
             }
         }

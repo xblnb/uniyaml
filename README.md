@@ -143,16 +143,18 @@ VSCode / IDEA 的 YAML 插件据此补全指令、字段、枚举值，并标红
 
 `ScriptCache` 按「mtime + 大小」快路径命中，再按内容哈希兜底；`/uniyaml reload <文件>` 只重编译并执行那一个文件。
 
-自检输出（`tools/lint.ps1 --cache`，4 个示例文件）：
+自检输出（`tools/lint.ps1 --cache`，21 个示例文件）：
 
 ```
-第 1 轮 冷启动                      命中 0 · 重编译 4 · 总耗时 102ms
-第 2 轮 无改动                      命中 4 · 重编译 0 · 总耗时 0ms
-第 3 轮 只改 mtime（保存但内容没变）  命中 4 · 重编译 0 · 总耗时 0ms
-第 4 轮 真改一个文件的内容            命中 3 · 重编译 1 · 总耗时 1ms
+第 1 轮 冷启动                      命中 0 · 重编译 21 · 总耗时 761ms · 诊断 10
+第 2 轮 无改动                      命中 21 · 重编译 0 · 总耗时 0ms · 诊断 10
+第 3 轮 只改 mtime（保存但内容没变）  命中 21 · 重编译 0 · 总耗时 1ms · 诊断 10
+第 4 轮 真改一个文件的内容            命中 20 · 重编译 1 · 总耗时 3ms · 诊断 10
 ```
 
 第 3 轮是关键：格式化工具/编辑器"保存但没改"不会触发重编译。
+（诊断数不为 0 是因为 `examples/scripts` 里放着 `broken.yaml` / `syntax.yaml` / `types.yaml`
+三个故意写坏的演示文件；自检模式只看自检结论，退出码不受它们影响。）
 
 ### 6. 游戏内命令
 
@@ -523,6 +525,11 @@ assets/uniyaml/lang/en_us.json     ← 两个文件的词条合并
 
 重复定义同一 id 给 `UY028` 警告并保留第一个。实测：两份文件产出 16 个文件；连续两次 `--emit` 的 SHA256 完全一致（生成物确定性，diff 不会抖）。
 
+> 确定性是**全局**约束，不只这两份文件：早期 `fence` / `wall` 的 multipart 用过 `Map.of`
+> 建 JSON 对象，而 `Map.of` 的迭代顺序带 JVM 随机盐，连续两次 `--emit` 会差几个字节。
+> 现在所有发往磁盘的 JSON 对象都走保序的 `JsonObjects.object` / `LinkedHashMap`，
+> 四次 `--emit` 逐字节相同（`tools/regression.ps1` 的第一段断言）。
+
 ### 9.1 物品 / 方块属性（注册期，需重启）
 
 ```yaml
@@ -866,12 +873,14 @@ $ .\tools\lint.ps1 --normalize examples\contracts-invalid\unquoted-version.yaml
 .\tools\lint.ps1 --events examples\scripts                # 事件绑定 dry-run（样例值求值）
 .\tools\lint.ps1 --probe                                  # 契约探测自检（模拟 oracle）
 .\tools\lint.ps1 --contracts                              # 契约治理自检
+.\tools\lint.ps1 --contracts-report --contracts-dir <dir>  # 契约覆盖度报告（发布前/CI 检查点）
 .\tools\lint.ps1 --filters                                # 配方移除规则自检
-.\tools\lint.ps1 --vars                                   # 持久变量自检
+.\tools\lint.ps1 --vars                                   # 持久变量 + 运行时模板边界自检
 .\tools\lint.ps1 --conformance                            # 一致性用例（第三方可复现）
 .\tools\lint.ps1 --normalize x.yaml --out x.json          # YAML/JSON → 规范 JSON
 .\tools\latency.ps1                                      # LSP 延迟预算（p95 < 100ms）
 .\tools\lsp-ref-check.ps1                                # 编辑器引用检查（声明不误报/位置在值上）
+node tools\lsp-refresh-check.js                          # 契约改写后编辑器是否自动刷新（真进程会话）
 .\tools\typecheck.ps1      # 对真实 MC/NeoForge 类做编译检查（不用 Gradle）
 ```
 
@@ -949,10 +958,22 @@ on:
 
 规则：
 
-- 条件里写 `vars.<name>`，类型固定为数值；**未赋值按 0**；
+- 条件里写 `vars.<name>`，类型固定为数值；**未赋值按 0**（不需要提前声明）；
 - 动作：`set_var`（写）、`add_var`（增减）、`log_var`（调试输出）；
 - 写盘是"脏标记 + tick 检查"，服务端停止时强制落盘；
 - 变量名只能是小写字母、数字、下划线（编译期校验）。
+
+自检输出（`tools/lint.ps1 --vars`，18 条）覆盖默认值、set/add、JSON 往返、
+条件求值，以及下面 17.2 的模板边界。
+
+**两条变量不是一回事，别混**：
+
+| 写法 | 谁解析 | 未定义时 |
+| --- | --- | --- |
+| `${vars.x}` / `${pvar.x}` | 事件层（游戏内，按存档数据） | 按 0 渲染，**不报错** |
+| `${my_var}` | 编译期（文件 `vars:` 作用域） | `UY113`，整份文件不生效 |
+
+文件级变量用 `vars:` 块定义，或者写 `${VAR:-默认值}`；事件里的运行时模板则不在此列。
 
 真机验证（连跑两次）：
 
@@ -960,8 +981,6 @@ on:
 第一次： [UniYAML] vars.boots = 1.0     文件: {"boots": 1}
 第二次： [UniYAML] vars.boots = 2.0     文件: {"boots": 2}
 ```
-
-离线自检 8/8：默认值、set/add、JSON 往返、`vars.x < 3` 在 1 为真 / 在 3 为假、未赋值按 0。
 
 ### 17.2 文本模板：让变量可见
 
@@ -985,6 +1004,12 @@ error[UY037]: 模板里的 `${player.health}` 不是这个事件的属性
 [UniYAML] vars.boots = 1.0
 [UniYAML] 启动第 1 次
 ```
+
+**编译期边界**：`on:` 整棵子树不做文件变量插值，`${...}` 原样留到游戏里渲染；
+`${vars.x}` / `${pvar.x}` 在任何位置也不按“文件变量未定义”处理。
+这条边界是有代价才换来的——曾经把两者混在一起，`${player.name}` 和 `${vars.boots}`
+被文件插值层判成 `UY113`，而错误会让**整份脚本不生效**，事件静默消失。
+现在反过来也有守卫：真正拼错的文件变量仍然报 `UY113`。
 
 ```powershell
 .\tools\lint.ps1 --vars
