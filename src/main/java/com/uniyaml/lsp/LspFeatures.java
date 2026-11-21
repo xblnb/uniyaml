@@ -172,6 +172,26 @@ public final class LspFeatures {
         if (contentCtxItems != null) {
             return contentCtxItems;
         }
+        // 进度：字段 / 图标 / 边框 / 父进度
+        List<Object> advancementCtxItems = advancementCompletion(ctx, prefix, current);
+        if (advancementCtxItems != null) {
+            return advancementCtxItems;
+        }
+        // 世界生成（矿石）：ore 字段 / 方块 / 生物群系
+        List<Object> worldgenCtxItems = worldgenCompletion(ctx, prefix, current);
+        if (worldgenCtxItems != null) {
+            return worldgenCtxItems;
+        }
+        // 断言：固定谓词 + 参数
+        List<Object> assertCtxItems = assertCompletion(ctx, prefix);
+        if (assertCtxItems != null) {
+            return assertCtxItems;
+        }
+        // generate：数据源 + as + 载荷指令
+        List<Object> generateCtxItems = generateCompletion(ctx, prefix, current);
+        if (generateCtxItems != null) {
+            return generateCtxItems;
+        }
         // 配方体里的 `template:` 才给模板名
         if (current.contains("template:")) {
             return templateItems(doc, workspaceRoot);
@@ -2072,6 +2092,182 @@ public final class LspFeatures {
         };
     }
 
+    /** {@code advancement:} 的补全：条目字段 / 图标物品 / 边框枚举 / 父进度。 */
+    private static List<Object> advancementCompletion(CompletionContext.Ctx ctx, String prefix,
+                                                      String current) {
+        if (!ctx.in("advancement")) {
+            return null;
+        }
+        List<String> path = ctx.path();
+        String token = valueToken(prefix);
+        boolean typingKey = current.trim().endsWith(":");
+        if (path.size() <= 1) {
+            return null;
+        }
+        if (path.size() == 2 || typingKey) {
+            List<Object> items = new ArrayList<>();
+            String[][] fields = {
+                    {"title", "显示标题"}, {"description", "描述"}, {"icon", "图标物品"},
+                    {"background", "背景贴图（仅根进度）"}, {"frame", "边框：task/goal/challenge"},
+                    {"show_toast", "是否弹提示"}, {"announce_to_chat", "是否播报"},
+                    {"hidden", "是否隐藏"}, {"parent", "父进度 id"}, {"criteria", "完成条件"},
+                    {"requirements", "条件分组"}, {"rewards", "奖励"},
+            };
+            for (String[] field : fields) {
+                if (!matchesToken(field[0], token)) {
+                    continue;
+                }
+                Map<String, Object> item = plainItem(field[0], field[1], 10, token);
+                item.put("insertText", field[0] + ": ");
+                items.add(item);
+            }
+            return items;
+        }
+        return switch (ctx.key()) {
+            case "icon" -> itemItems(token);
+            case "frame" -> plainValues(java.util.List.of("task", "goal", "challenge"), token);
+            case "parent" -> universeValues("advancement", "进度", token);
+            default -> null;
+        };
+    }
+
+    /** {@code worldgen:} 的补全（目前是矿石）：ore 字段 / 方块 / 生物群系。 */
+    private static List<Object> worldgenCompletion(CompletionContext.Ctx ctx, String prefix,
+                                                   String current) {
+        if (!ctx.in("worldgen")) {
+            return null;
+        }
+        List<String> path = ctx.path();
+        String token = valueToken(prefix);
+        boolean typingKey = current.trim().endsWith(":");
+        if (path.size() <= 1) {
+            return null;
+        }
+        boolean inOre = path.contains("ore");
+        if (!inOre) {
+            if (path.size() == 2 || typingKey) {
+                return plainList(java.util.List.of("ore"), "字段", token);
+            }
+            return null;
+        }
+        if (ctx.slot() == CompletionContext.Slot.VALUE) {
+            return switch (ctx.key()) {
+                case "block" -> blockItems(token);
+                case "biomes", "biome" -> universeValues("biome", "生物群系", token);
+                default -> null;
+            };
+        }
+        String[][] oreFields = {
+                {"block", "矿石方块 id"}, {"size", "矿脉大小"}, {"count", "每区块尝试次数"},
+                {"targets", "替换哪些方块"}, {"height", "高度范围"}, {"biomes", "允许的生物群系"},
+                {"step", "生成阶段"}, {"discard_chance_on_air_exposure", "暴露在空气中丢弃概率"},
+        };
+        List<Object> items = new ArrayList<>();
+        for (String[] field : oreFields) {
+            if (!matchesToken(field[0], token)) {
+                continue;
+            }
+            Map<String, Object> item = plainItem(field[0], field[1], 10, token);
+            item.put("insertText", field[0] + ": ");
+            items.add(item);
+        }
+        return items;
+    }
+
+    private static List<Object> plainValues(java.util.List<String> values, String token) {
+        List<Object> items = new ArrayList<>();
+        for (String value : values) {
+            if (matchesToken(value, token)) {
+                items.add(plainItem(value, "可选值", 12, token));
+            }
+        }
+        return items;
+    }
+
+    private static List<Object> plainList(java.util.List<String> values, String detail, String token) {
+        List<Object> items = new ArrayList<>();
+        for (String value : values) {
+            Map<String, Object> item = plainItem(value, detail, 10, token);
+            item.put("insertText", value + ": ");
+            items.add(item);
+        }
+        return items;
+    }
+
+    private static List<Object> universeValues(String kind, String detail, String token) {
+        List<Object> items = new ArrayList<>();
+        for (String id : new java.util.TreeSet<>(
+                com.uniyaml.core.registry.UniverseSnapshot.INSTANCE.ids(kind))) {
+            if (!matchesToken(id, token)) {
+                continue;
+            }
+            items.add(plainItem(id, detail, 12, token));
+        }
+        return items.isEmpty() ? null : items;
+    }
+
+    /** {@code assert:} 的补全：固定谓词 + 参数。 */
+    private static List<Object> assertCompletion(CompletionContext.Ctx ctx, String prefix) {
+        if (!ctx.in("assert")) {
+            return null;
+        }
+        List<String> path = ctx.path();
+        String token = valueToken(prefix);
+        if (path.size() == 1) {
+            return plainList(com.uniyaml.core.assertion.Assertion.KINDS, "断言谓词", token);
+        }
+        String kind = path.get(path.size() - 1);
+        boolean value = ctx.slot() == CompletionContext.Slot.VALUE;
+        if (!value) {
+            return plainList(com.uniyaml.core.assertion.Assertion.KINDS, "断言谓词", token);
+        }
+        return switch (kind) {
+            case "no_recipe_outputs" -> itemItems(token);
+            case "every_item_has_lang" -> plainValues(java.util.List.of("en_us", "zh_cn"), token);
+            case "all_references_exist" -> plainValues(java.util.List.of("true", "false"), token);
+            case "no_cycle_outside" -> itemItems(token);
+            default -> null;
+        };
+    }
+
+    /** {@code generate:} 的补全：for_each 数据源 + as + 载荷指令。 */
+    private static List<Object> generateCompletion(CompletionContext.Ctx ctx, String prefix,
+                                                   String current) {
+        if (!ctx.in("generate")) {
+            return null;
+        }
+        List<String> path = ctx.path();
+        String token = valueToken(prefix);
+        boolean value = ctx.slot() == CompletionContext.Slot.VALUE;
+        boolean typingKey = current.trim().endsWith(":");
+        if (path.contains("for_each")) {
+            if (value && "items".equals(ctx.key())) {
+                return itemItems(token);
+            }
+            if (value && "tag".equals(ctx.key())) {
+                return tagIdItems("item", stripHash(token));
+            }
+            return plainList(java.util.List.of("items", "tag"), "数据源", token);
+        }
+        if (value && "as".equals(ctx.key())) {
+            return null;
+        }
+        if (!typingKey && !value && !path.isEmpty()) {
+            // 载荷位置：与顶层指令同一张表
+            List<Object> directives = new ArrayList<>();
+            for (com.uniyaml.core.Directive directive : com.uniyaml.core.DirectiveRegistry.builtin().all()) {
+                Map<String, Object> item = plainItem(directive.id() + ":", "载荷指令", 9, token);
+                item.put("detail", directive.doc());
+                directives.add(item);
+            }
+            return directives;
+        }
+        List<Object> items = new ArrayList<>();
+        items.add(plainItem("for_each", "数据源（items / tag）", 10, token));
+        items.add(plainItem("as", "变量名，载荷里用 ${名} 引用", 10, token));
+        return items;
+    }
+
     /** {@code loot:} 的补全：目标表 → 条目字段 → drops 内的掉落字段 / 物品 / 标签。 */
     private static List<Object> lootCompletion(CompletionContext.Ctx ctx, List<String> lines,
                                                int line, String prefix) {
@@ -2248,8 +2444,9 @@ public final class LspFeatures {
         } else if (text.endsWith(":")) {
             text = "";
         }
-        // flow 里光标还在括号内：`{item: minecraft:}` → `minecraft:`
+        // flow 里光标还在括号内：`{item: minecraft:}` → `minecraft:`、`[minecraft:sto]` → `minecraft:sto`
         text = text.replaceAll("[}\\],]+$", "").trim();
+        text = text.replaceAll("^[\\[{(]+", "").trim();
         return stripHash(text.replaceAll("^[\"']", "").replaceAll("[\"']$", ""));
     }
 

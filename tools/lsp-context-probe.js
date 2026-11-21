@@ -66,6 +66,21 @@ const doc = [
     'items:',                                                          // 47
     '  uniyaml:probe_item2:',                                          // 48
     '    dur',                                                         // 49 物品字段
+    'advancement:',                                                    // 50
+    '  uniyaml:probe_adv:',                                            // 51
+    '    fra',                                                         // 52 进度字段
+    '    frame: goa',                                                  // 53 边框枚举
+    'worldgen:',                                                       // 54
+    '  uniyaml:probe_ore:',                                            // 55
+    '    ore:',                                                        // 56
+    '      blo',                                                       // 57 矿石字段
+    '      block: minecraft:sto',                                      // 58 方块值
+    'assert:',                                                         // 59
+    '  - no_recipe_outputs: [minecraft:sto]',                          // 60 断言参数
+    'generate:',                                                       // 61
+    '  - for_each: {items: [minecraft:iron_ingot]}',                   // 62
+    '    as: R',                                                       // 63
+    '    reci',                                                        // 64 载荷指令
     ''
 ].join('\n');
 fs.writeFileSync(file, doc, 'utf8');
@@ -147,6 +162,12 @@ const labels = (result) => {
         ['blocks: 的枚举值（block_type: sla）', 43, 23],
         ['blocks: 的字段（lig）', 46, 7],
         ['items: 的字段（dur）', 49, 7],
+        ['advancement: 的字段（fra）', 52, 8],
+        ['advancement: 的边框枚举（frame: goa）', 53, 16],
+        ['worldgen: 的矿石字段（blo）', 57, 10],
+        ['worldgen: 的方块值（block: minecraft:sto）', 58, 30],
+        ['assert: 的参数（no_recipe_outputs: [minecraft:sto]）', 60, 40],
+        ['generate: 的载荷指令（reci）', 64, 8],
     ];
     let failures = 0;
     const check = (ok, name, detail) => {
@@ -206,6 +227,18 @@ const labels = (result) => {
             check(list.includes('light'), '方块字段含 light', list.join(','));
         } else if (name.startsWith('items: 的字段')) {
             check(list.includes('durability'), '物品字段含 durability', list.join(','));
+        } else if (name.startsWith('advancement: 的字段')) {
+            check(list.includes('frame'), '进度字段含 frame', list.join(','));
+        } else if (name.startsWith('advancement: 的边框枚举')) {
+            check(list.includes('goal'), '边框枚举含 goal', list.join(','));
+        } else if (name.startsWith('worldgen: 的矿石字段')) {
+            check(list.includes('block'), '矿石字段含 block', list.join(','));
+        } else if (name.startsWith('worldgen: 的方块值')) {
+            check(list.length > 0 && list.every((l) => String(l).includes(':')), '矿石方块值是 namespace:id', list.slice(0, 3).join(','));
+        } else if (name.startsWith('assert: 的参数')) {
+            check(list.length > 0 && list.every((l) => String(l).includes(':')), '断言参数是 namespace:id', list.slice(0, 3).join(','));
+        } else if (name.startsWith('generate: 的载荷指令')) {
+            check(list.some((l) => String(l).startsWith('recipes')), '载荷指令含 recipes', list.slice(0, 5).join(','));
         }
     }
     send({ id: 99, method: 'shutdown' });
