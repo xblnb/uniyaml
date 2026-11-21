@@ -81,6 +81,10 @@ const doc = [
     '  - for_each: {items: [minecraft:iron_ingot]}',                   // 62
     '    as: R',                                                       // 63
     '    reci',                                                        // 64 载荷指令
+    'on:',                                                             // 65
+    '  - event: player.logged_in',                                     // 66
+    '    when:',                                                       // 67
+    '      - player.hea',                                              // 68 表达式属性
     ''
 ].join('\n');
 fs.writeFileSync(file, doc, 'utf8');
@@ -168,6 +172,7 @@ const labels = (result) => {
         ['worldgen: 的方块值（block: minecraft:sto）', 58, 30],
         ['assert: 的参数（no_recipe_outputs: [minecraft:sto]）', 60, 40],
         ['generate: 的载荷指令（reci）', 64, 8],
+        ['when: 的表达式属性（player.hea）', 68, 19],
     ];
     let failures = 0;
     const check = (ok, name, detail) => {
@@ -239,6 +244,8 @@ const labels = (result) => {
             check(list.length > 0 && list.every((l) => String(l).includes(':')), '断言参数是 namespace:id', list.slice(0, 3).join(','));
         } else if (name.startsWith('generate: 的载荷指令')) {
             check(list.some((l) => String(l).startsWith('recipes')), '载荷指令含 recipes', list.slice(0, 5).join(','));
+        } else if (name.startsWith('when: 的表达式属性')) {
+            check(list.includes('health'), 'when 里给当前事件的属性', list.join(','));
         }
     }
     send({ id: 99, method: 'shutdown' });

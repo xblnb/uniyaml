@@ -192,6 +192,11 @@ public final class LspFeatures {
         if (generateCtxItems != null) {
             return generateCtxItems;
         }
+        // when：条件表达式按当前事件给属性
+        List<Object> whenCtxItems = whenCompletion(ctx, lines, line, prefix);
+        if (whenCtxItems != null) {
+            return whenCtxItems;
+        }
         // 配方体里的 `template:` 才给模板名
         if (current.contains("template:")) {
             return templateItems(doc, workspaceRoot);
@@ -1814,6 +1819,9 @@ public final class LspFeatures {
             return null;
         }
         List<String> path = ctx.path();
+        if (path.contains("when")) {
+            return null;   // 条件表达式交给 whenCompletion
+        }
         String current = line < lines.size() ? lines.get(line).trim() : "";
         boolean listItem = current.startsWith("- ");
 
@@ -2266,6 +2274,76 @@ public final class LspFeatures {
         items.add(plainItem("for_each", "数据源（items / tag）", 10, token));
         items.add(plainItem("as", "变量名，载荷里用 ${名} 引用", 10, token));
         return items;
+    }
+
+    /** {@code when:} 的条件表达式补全：按当前事件给属性（player./event./level.）。 */
+    private static List<Object> whenCompletion(CompletionContext.Ctx ctx, List<String> lines,
+                                               int line, String prefix) {
+        if (!ctx.in("on") || !ctx.path().contains("when")) {
+            return null;
+        }
+        // `- player.hea` 这种序列标量没有键，槽位会被判成 KEY，但它其实是值
+        boolean scalarItem = line < lines.size() && lines.get(line).trim().startsWith("- ");
+        if (ctx.slot() == CompletionContext.Slot.KEY && !scalarItem) {
+            return null;
+        }
+        String token = listToken(prefix).replaceAll("^[\"']", "");
+        String eventId = currentEventId(lines, line);
+        List<com.uniyaml.core.event.PropertySpec> properties = eventId == null
+                ? java.util.List.of()
+                : com.uniyaml.core.event.EventRegistry.get(eventId)
+                .map(com.uniyaml.core.event.EventSpec::properties)
+                .orElse(java.util.List.of());
+
+        int dot = token.lastIndexOf('.');
+        if (dot > 0) {
+            String root = token.substring(0, dot);
+            String leafToken = token.substring(dot + 1);
+            List<Object> items = new ArrayList<>();
+            for (com.uniyaml.core.event.PropertySpec property : properties) {
+                String name = property.name();
+                if (!name.startsWith(root + ".")) {
+                    continue;
+                }
+                String leaf = name.substring(name.lastIndexOf('.') + 1);
+                if (!matchesToken(leaf, leafToken)) {
+                    continue;
+                }
+                items.add(plainItem(leaf, property.type().label() + " · " + property.doc(), 12,
+                        leafToken));
+            }
+            return items.isEmpty() ? null : items;
+        }
+
+        List<Object> items = new ArrayList<>();
+        items.add(plainItem("player.", "当前玩家", 9, ""));
+        items.add(plainItem("event.", "本次事件的属性", 9, ""));
+        items.add(plainItem("level.", "当前世界", 9, ""));
+        for (com.uniyaml.core.event.PropertySpec property : properties) {
+            items.add(plainItem(property.name(), property.type().label() + " · " + property.doc(),
+                    12, token));
+        }
+        return items;
+    }
+
+    /** 同一个事件绑定里的 {@code event:} 值（用于 when 的属性表）。 */
+    private static String currentEventId(List<String> lines, int line) {
+        for (int i = Math.min(line, lines.size() - 1); i >= 0; i--) {
+            String trimmed = lines.get(i).trim();
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                continue;
+            }
+            if (indentLength(lines, i) == 0 && !trimmed.startsWith("event")) {
+                return null;
+            }
+            if (trimmed.matches("-?\\s*event\\s*:.*")) {
+                String value = trimmed.substring(trimmed.indexOf(':') + 1).trim();
+                if (!value.isEmpty()) {
+                    return value.split("\\s+")[0];
+                }
+            }
+        }
+        return null;
     }
 
     /** {@code loot:} 的补全：目标表 → 条目字段 → drops 内的掉落字段 / 物品 / 标签。 */
