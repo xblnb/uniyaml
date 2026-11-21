@@ -12,6 +12,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
 
+import com.uniyaml.core.McVersion;
+
 import com.uniyaml.core.CompiledScript;
 import com.uniyaml.core.DirectiveRegistry;
 import com.uniyaml.core.SchemaGenerator;
@@ -70,6 +72,8 @@ public final class LintMain {
         boolean probeCheck = false;
         boolean contractsCheck = false;
         boolean contractsReport = false;
+        boolean versionCheck = false;
+        com.uniyaml.core.McVersion targetVersion = null;
         boolean conformanceCheck = false;
         boolean conformanceWrite = false;
         Path emitDir = null;
@@ -145,6 +149,19 @@ public final class LintMain {
                     contractsDir = Path.of(args[++i]);
                 }
                 case "--probe" -> probeCheck = true;
+                case "--target" -> {
+                    if (i + 1 >= args.length) {
+                        System.err.println("--target 需要版本号，例如 1.20.1");
+                        return;
+                    }
+                    targetVersion = McVersion.of(args[++i]);
+                    if (targetVersion == null) {
+                        System.err.println("未知目标版本: " + args[i]
+                                + "（支持 1.20.1 / 1.21.1）");
+                        return;
+                    }
+                }
+                case "--version-check" -> versionCheck = true;
                 case "--contracts" -> contractsCheck = true;
                 case "--contracts-report" -> contractsReport = true;
                 case "--conformance" -> conformanceCheck = true;
@@ -201,6 +218,13 @@ public final class LintMain {
 
         DirectiveRegistry registry = DirectiveRegistry.builtin();
 
+        // 目标版本决定数据包语法（目录名 / 物品栈字段 / 包格式号）。
+        // 未显式指定时沿用默认（1.21.1）；实例目录里的 version.json 不参与判断，
+        // 因为离线 lint 可能跑在没有游戏安装的机器上。
+        if (targetVersion != null) {
+            McVersion.current(targetVersion);
+        }
+
         // 自动带上玩家实例里的快照：这样离线 lint 与游戏内重载用同一份输入，
         // 不需要记三个 --xxx 参数。
         Path autoDir = autoConfigDir(targets);
@@ -238,6 +262,11 @@ public final class LintMain {
         // 不依赖脚本文件的自检
         if (probeCheck) {
             runProbeCheck(out);
+            return;
+        }
+
+        if (versionCheck) {
+            runVersionCheck(out);
             return;
         }
 
@@ -725,6 +754,116 @@ public final class LintMain {
     private static int check(boolean condition, String description, PrintStream out) {
         out.println((condition ? "  [OK]   " : "  [FAIL] ") + description);
         return condition ? 0 : 1;
+    }
+
+    /**
+     * 版本差异自检：同一份脚本在两个目标版本下必须产出**各自正确**的数据包，
+     * 而且差异只出现在该出现的地方（目录名、物品栈字段、包格式号）。
+     *
+     * <p>这是"支持 1.20.1 与 1.21.1"的锁：改任何一个版本相关分支，这里都会先红。</p>
+     */
+    private static void runVersionCheck(PrintStream out) {
+        var previous = com.uniyaml.core.McVersion.current();
+        int failures = 0;
+        out.println("\n== 版本差异自检 ==");
+        try {
+            var samples = new java.util.LinkedHashMap<com.uniyaml.core.McVersion,
+                    java.util.Map<String, String>>();
+            for (var version : com.uniyaml.core.McVersion.all()) {
+                samples.put(version, emitVersionSample(version));
+            }
+
+            for (var entry : samples.entrySet()) {
+                var version = entry.getKey();
+                com.uniyaml.core.McVersion.current(version);
+                var generated = entry.getValue();
+                out.printf("%n  [%s] %d 个文件%n", version.id(), generated.size());
+
+                String recipeDir = version == com.uniyaml.core.McVersion.V1_20_1 ? "recipes" : "recipe";
+                String advancementDir = version == com.uniyaml.core.McVersion.V1_20_1
+                        ? "advancements" : "advancement";
+                String lootDir = version == com.uniyaml.core.McVersion.V1_20_1
+                        ? "loot_tables" : "loot_table";
+                String tagDir = version == com.uniyaml.core.McVersion.V1_20_1 ? "items" : "item";
+
+                failures += check(generated.containsKey("data/uniyaml/" + recipeDir + "/probe.json"),
+                        version.id() + " 配方目录 " + recipeDir + "/", out);
+                failures += check(generated.containsKey(
+                                "data/uniyaml/" + advancementDir + "/probe.json"),
+                        version.id() + " 进度目录 " + advancementDir + "/", out);
+                failures += check(generated.containsKey(
+                                "data/uniyaml/" + lootDir + "/blocks/probe.json"),
+                        version.id() + " 战利品目录 " + lootDir + "/", out);
+                failures += check(generated.containsKey("data/uniyaml/tags/" + tagDir + "/probe.json"),
+                        version.id() + " 标签目录 tags/" + tagDir + "/", out);
+
+                String recipe = generated.getOrDefault(
+                        "data/uniyaml/" + recipeDir + "/probe.json", "");
+                String stackKey = version == com.uniyaml.core.McVersion.V1_20_1 ? "item" : "id";
+                failures += check(recipe.contains("\"" + stackKey + "\": \"minecraft:stone\""),
+                        version.id() + " 产物字段用 " + stackKey, out);
+
+                String packMeta = com.uniyaml.core.pack.PackMeta.json("probe");
+                failures += check(packMeta.contains("\"pack_format\": " + version.dataPackFormat()),
+                        version.id() + " 数据包格式 " + version.dataPackFormat(), out);
+                failures += check(packMeta.contains("supported_formats")
+                                == version.supportsSupportedFormats(),
+                        version.id() + (version.supportsSupportedFormats()
+                                ? " 写 supported_formats" : " 不写 supported_formats"), out);
+            }
+
+            // 反向：1.20.1 的复数目录写法在 1.21.1 下要被改写，反之亦然
+            com.uniyaml.core.McVersion.current(com.uniyaml.core.McVersion.V1_20_1);
+            failures += check(com.uniyaml.core.DatapackSchema.fullPath("loot_table/x", "m")
+                            .equals("data/m/loot_tables/x.json"),
+                    "1.20.1 下 1.21 简写被改成复数", out);
+            com.uniyaml.core.McVersion.current(com.uniyaml.core.McVersion.V1_21_1);
+            failures += check(com.uniyaml.core.DatapackSchema.fullPath("loot_tables/x", "m")
+                            .equals("data/m/loot_table/x.json"),
+                    "1.21.1 下 1.20 简写被改成单数", out);
+        } finally {
+            com.uniyaml.core.McVersion.current(previous);
+        }
+
+        out.printf("%n版本差异: %s（%d 项失败）%n", failures == 0 ? "全部通过" : "有失败", failures);
+        if (failures > 0) {
+            System.exit(1);
+        }
+    }
+
+    /** 一份覆盖四类产物的最小脚本，按目标版本编译成数据包。 */
+    private static java.util.Map<String, String> emitVersionSample(
+            com.uniyaml.core.McVersion version) {
+        com.uniyaml.core.McVersion.current(version);
+        String text = """
+                recipes:
+                  uniyaml:probe:
+                    type: minecraft:crafting_shapeless
+                    ingredients: [minecraft:stone]
+                    result: {item: minecraft:stone, count: 1}
+                advancement:
+                  uniyaml:probe:
+                    title: probe
+                    description: probe
+                    icon: minecraft:stone
+                    criteria:
+                      tick: {trigger: minecraft:tick}
+                loot:
+                  uniyaml:probe:
+                    drops:
+                      - item: minecraft:stone
+                tags:
+                  item:
+                    uniyaml:probe:
+                      add: [minecraft:stone]
+                """;
+        var diagnostics = new ArrayList<com.uniyaml.core.Diagnostic>();
+        var compiled = new com.uniyaml.core.ScriptCompiler(
+                com.uniyaml.core.DirectiveRegistry.builtin())
+                .compile(new com.uniyaml.core.SourceFile(
+                        java.nio.file.Path.of("version-probe.yaml"), text));
+        diagnostics.addAll(compiled.diagnostics());
+        return com.uniyaml.core.DatapackEmitter.emit(compiled.instructions(), diagnostics);
     }
 
     /**

@@ -35,7 +35,10 @@ public final class UniYamlFabric implements ModInitializer {
     @Override
     public void onInitialize() {
         Platforms.set(PLATFORM);
-        LOGGER.info("UniYAML: Fabric 入口初始化");
+        // 数据包语法按真实游戏版本走（1.20.1 复数目录 + item 字段，1.21.1 单数 + id）
+        CommonHooks.detectTargetVersion();
+        LOGGER.info("UniYAML: Fabric 入口初始化（目标 {}）",
+                com.uniyaml.core.McVersion.current().id());
 
         // 1) 启动期内容：编译脚本并立即注册物品/方块
         Path scripts = PLATFORM.configDir().resolve("uniyaml/scripts");

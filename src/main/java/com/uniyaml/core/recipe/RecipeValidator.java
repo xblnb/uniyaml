@@ -1,5 +1,7 @@
 package com.uniyaml.core.recipe;
 
+import com.uniyaml.core.McVersion;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -483,7 +485,7 @@ public final class RecipeValidator {
 
     private static Conversion itemStack(YamlNode node, String context, List<Diagnostic> diagnostics) {
         if (node instanceof YamlScalar scalar && scalar.value() instanceof String text) {
-            return Conversion.of(Map.of("id", text));
+            return Conversion.of(Map.of(McVersion.current().stackKey(), text));
         }
 
         if (node instanceof YamlMap map) {
@@ -501,7 +503,7 @@ public final class RecipeValidator {
             }
 
             Map<String, Object> stack = new LinkedHashMap<>();
-            stack.put("id", id.get());
+            stack.put(McVersion.current().stackKey(), id.get());
 
             boolean ok = true;
             for (YamlEntry entry : map.entries()) {
@@ -646,7 +648,7 @@ public final class RecipeValidator {
 
     static String resourcePath(String id) {
         int colon = id.indexOf(':');
-        return "data/" + id.substring(0, colon) + "/recipe/" + id.substring(colon + 1) + ".json";
+        return McVersion.current().dataPath(id.substring(0, colon), "recipe", id.substring(colon + 1));
     }
 
     private static String describe(YamlNode node) {

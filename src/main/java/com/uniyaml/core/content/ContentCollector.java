@@ -1,5 +1,7 @@
 package com.uniyaml.core.content;
 
+import com.uniyaml.core.McVersion;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -524,8 +526,8 @@ public final class ContentCollector {
 
     private static String tagFile(String kind, String tagId) {
         int colon = tagId.indexOf(':');
-        return "data/" + tagId.substring(0, colon) + "/tags/" + kind + "/"
-                + tagId.substring(colon + 1) + ".json";
+        return McVersion.current().dataPath(
+                tagId.substring(0, colon), "tags/" + kind, tagId.substring(colon + 1));
     }
 
     private static String kindOf(YamlNode node) {

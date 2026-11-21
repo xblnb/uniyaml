@@ -100,9 +100,19 @@ public final class RecipeSugar {
 
     private static Object result(YamlNode node) {
         if (node instanceof YamlScalar scalar && scalar.value() instanceof String text) {
-            return Map.of("id", text.startsWith("#") ? text.substring(1) : text);
+            return stackResult(text.startsWith("#") ? text.substring(1) : text);
         }
         return value("results", node);
+    }
+
+    /**
+     * 产物 id → 目标版本的物品栈形状。
+     *
+     * <p>1.21.1 是 {@code {"id": ...}}；1.20.1 是 {@code {"item": ...}}。
+     * 模组配方（Create 序列装配等）在两个版本上的 JSON 形状同样不同，所以走这里。</p>
+     */
+    private static Map<String, Object> stackResult(String id) {
+        return Map.of(com.uniyaml.core.McVersion.current().stackKey(), id);
     }
 
     static Map<String, Object> stack(String text) {
@@ -180,7 +190,7 @@ public final class RecipeSugar {
         List<Object> results = new ArrayList<>();
         YamlEntry resultsEntry = assembly.entry("results").orElse(null);
         if (resultsEntry == null) {
-            results.add(Map.of("id", id));
+            results.add(stackResult(id));
         } else if (resultsEntry.value() instanceof YamlSeq seq) {
             for (YamlNode node : seq.items()) {
                 Object result = assemblyResult(node);
@@ -196,12 +206,12 @@ public final class RecipeSugar {
             return false;
         }
         if (results.isEmpty()) {
-            results.add(Map.of("id", id));
+            results.add(stackResult(id));
         }
 
         json.put("type", "create:sequenced_assembly");
         json.put("ingredient", stack(input));
-        json.put("transitional_item", Map.of("id", transitional));
+        json.put("transitional_item", stackResult(transitional));
         json.put("loops", loops);
         json.put("sequence", sequence);
         json.put("results", results);
@@ -272,13 +282,13 @@ public final class RecipeSugar {
         Map<String, Object> stepJson = new LinkedHashMap<>();
         stepJson.put("type", "create:" + stepType);
         stepJson.put("ingredients", ingredients);
-        stepJson.put("results", List.of(Map.of("id", transitional)));
+        stepJson.put("results", List.of(stackResult(transitional)));
         return stepJson;
     }
 
     private static Object assemblyResult(YamlNode node) {
         if (node instanceof YamlScalar scalar && scalar.value() instanceof String text) {
-            return Map.of("id", text.startsWith("#") ? text.substring(1) : text);
+            return stackResult(text.startsWith("#") ? text.substring(1) : text);
         }
         if (node instanceof YamlMap map) {
             Map<String, Object> result = new LinkedHashMap<>();

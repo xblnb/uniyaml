@@ -1,5 +1,7 @@
 package com.uniyaml.core.advancement;
 
+import com.uniyaml.core.McVersion;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -102,7 +104,7 @@ public final class AdvancementCompiler {
 
         Map<String, Object> json = new LinkedHashMap<>();
         Map<String, Object> display = new LinkedHashMap<>();
-        display.put("icon", Map.of("id", icon));
+        display.put("icon", Map.of(McVersion.current().stackKey(), icon));
         display.put("title", Map.of("text", title));
         String description = stringOf(body.entry("description").orElse(null));
         display.put("description", Map.of("text", description == null ? "" : description));
@@ -236,8 +238,8 @@ public final class AdvancementCompiler {
         }
 
         int colon = id.indexOf(':');
-        String path = "data/" + id.substring(0, colon) + "/advancement/"
-                + id.substring(colon + 1) + ".json";
+        String path = McVersion.current().dataPath(
+                id.substring(0, colon), "advancement", id.substring(colon + 1));
         return new Advancement(id, path, JsonWriter.write(json), entry.keySpan());
     }
 

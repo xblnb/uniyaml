@@ -245,27 +245,87 @@ public final class DatapackSchema {
         String ns = namespace == null || namespace.isBlank() ? "uniyaml" : namespace;
         boolean function = text.endsWith(".mcfunction");
         if (text.startsWith("data/") || text.startsWith("assets/")) {
-            if (text.endsWith(".json") || text.endsWith(".mcfunction")) {
-                return text;
-            }
-            return text + (function ? "" : ".json");
+            String path = text.endsWith(".json") || text.endsWith(".mcfunction")
+                    ? text
+                    : text + (function ? "" : ".json");
+            return adaptPath(path);
         }
         int colon = text.indexOf(':');
         if (colon > 0 && colon < text.indexOf('/')) {
             ns = text.substring(0, colon);
             text = text.substring(colon + 1);
         }
-        String dir = directoryOf("data/x/" + text);
+        // 简写也接受 1.20.1 的复数目录（loot_tables/... 与 loot_table/... 等价）
+        String canonical = canonicalShorthand(text);
+        String dir = directoryOf("data/x/" + canonical);
         if (!knownDirectory(dir)) {
             return "";
         }
-        String rest = text;
+        String rest = canonical;
         if (rest.endsWith(".json")) {
             rest = rest.substring(0, rest.length() - 5);
         } else if (rest.endsWith(".mcfunction")) {
             rest = rest.substring(0, rest.length() - 11);
         }
         boolean isFunction = dir.equals("function");
-        return "data/" + ns + "/" + rest + (isFunction ? ".mcfunction" : ".json");
+        return adaptPath("data/" + ns + "/" + rest + (isFunction ? ".mcfunction" : ".json"));
+    }
+
+    /** 把简写里的目录名归一到 1.21 写法：{@code loot_tables/x} → {@code loot_table/x}。 */
+    private static String canonicalShorthand(String text) {
+        int slash = text.indexOf('/');
+        if (slash <= 0) {
+            return text;
+        }
+        String head = text.substring(0, slash);
+        String rest = text.substring(slash + 1);
+        if (head.equals("tags")) {
+            int second = rest.indexOf('/');
+            if (second > 0) {
+                String kind = rest.substring(0, second);
+                return "tags/" + com.uniyaml.core.McVersion.canonicalDir("tags/" + kind).substring(5)
+                        + rest.substring(second);
+            }
+            return text;
+        }
+        return com.uniyaml.core.McVersion.canonicalDir(head) + "/" + rest;
+    }
+
+    /**
+     * 把 {@code data/<ns>/<dir>/...} 的目录段换成目标版本的写法。
+     *
+     * <p>用户可能照 1.20.1 的资料写 {@code loot_tables/}，也可能照 1.21 写
+     * {@code loot_table/}；产物必须符合目标版本，所以统一在这里改写。</p>
+     */
+    public static String adaptPath(String path) {
+        com.uniyaml.core.McVersion version = com.uniyaml.core.McVersion.current();
+        if (path.startsWith("assets/")) {
+            return path;
+        }
+        if (!path.startsWith("data/")) {
+            return path;
+        }
+        int first = path.indexOf('/', "data/".length());
+        if (first < 0) {
+            return path;
+        }
+        int second = path.indexOf('/', first + 1);
+        if (second < 0) {
+            return path;
+        }
+        String namespace = path.substring("data/".length(), first);
+        String dir = path.substring(first + 1, second);
+        String rest = path.substring(second + 1);
+        if (dir.equals("tags")) {
+            int third = rest.indexOf('/');
+            if (third <= 0) {
+                return path;
+            }
+            String kind = rest.substring(0, third);
+            return "data/" + namespace + "/tags/" + version.tagKind(kind) + "/"
+                    + rest.substring(third + 1);
+        }
+        return "data/" + namespace + "/" + version.dir(com.uniyaml.core.McVersion.canonicalDir(dir))
+                + "/" + rest;
     }
 }

@@ -1,5 +1,7 @@
 package com.uniyaml.core.tags;
 
+import com.uniyaml.core.McVersion;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -249,7 +251,7 @@ public final class TagCollector {
         if (colon <= 0) {
             return null;
         }
-        return "data/" + id.substring(0, colon) + "/tags/" + kind + "/"
-                + id.substring(colon + 1) + ".json";
+        return McVersion.current().dataPath(
+                id.substring(0, colon), "tags/" + kind, id.substring(colon + 1));
     }
 }

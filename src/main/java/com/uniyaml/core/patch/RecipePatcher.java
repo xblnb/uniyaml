@@ -1,5 +1,7 @@
 package com.uniyaml.core.patch;
 
+import com.uniyaml.core.McVersion;
+
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -165,6 +167,7 @@ public final class RecipePatcher {
         if (colon <= 0) {
             return null;
         }
-        return "data/" + id.substring(0, colon) + "/recipe/" + id.substring(colon + 1) + ".json";
+        return McVersion.current().dataPath(
+                id.substring(0, colon), "recipe", id.substring(colon + 1));
     }
 }

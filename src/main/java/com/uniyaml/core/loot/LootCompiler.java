@@ -1,5 +1,7 @@
 package com.uniyaml.core.loot;
 
+import com.uniyaml.core.McVersion;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -354,9 +356,10 @@ public final class LootCompiler {
         int colon = id.indexOf(':');
         String namespace = id.substring(0, colon);
         String path = id.substring(colon + 1);
+        String dir = McVersion.current().dir("loot_table");
         return path.contains("/")
-                ? "data/" + namespace + "/loot_table/" + path + ".json"
-                : "data/" + namespace + "/loot_table/blocks/" + path + ".json";
+                ? "data/" + namespace + "/" + dir + "/" + path + ".json"
+                : "data/" + namespace + "/" + dir + "/blocks/" + path + ".json";
     }
 
     private static LootTable one(YamlEntry entry, List<Diagnostic> diagnostics) {
@@ -487,7 +490,9 @@ public final class LootCompiler {
         Map<String, Object> table = new LinkedHashMap<>();
         table.put("type", type);
         table.put("pools", pools);
-        table.put("random_sequence", randomSequence);
+        if (McVersion.current().writesRandomSequence()) {
+            table.put("random_sequence", randomSequence);
+        }
         return new LootTable(id, path, JsonWriter.write(table), span);
     }
 

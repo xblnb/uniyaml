@@ -82,10 +82,16 @@ public final class ScriptPackResources implements PackResources {
     @SuppressWarnings("unchecked")
     public <T> T getMetadataSection(MetadataSectionSerializer<T> serializer) {
         if (serializer == PackMetadataSection.TYPE) {
+            // 格式号与 supported_formats 都是版本相关的：1.21.1 数据 48 / 资源 34，
+            // 1.20.1 两者都是 15，且没有 supported_formats。
+            var version = com.uniyaml.core.McVersion.current();
             return (T) new PackMetadataSection(
                     Component.literal("UniYAML scripts"),
-                    PackMeta.DATA_FORMAT,
-                    Optional.of(new InclusiveRange<>(PackMeta.MIN_FORMAT, PackMeta.MAX_FORMAT)));
+                    version.dataPackFormat(),
+                    version.supportsSupportedFormats()
+                            ? Optional.of(new InclusiveRange<>(
+                                    version.resourcePackFormat(), version.dataPackFormat()))
+                            : Optional.empty());
         }
         return null;
     }

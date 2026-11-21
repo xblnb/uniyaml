@@ -844,12 +844,17 @@ $ .\tools\lint.ps1 --normalize examples\contracts-invalid\unquoted-version.yaml
 
 | 项 | 版本 |
 | --- | --- |
-| Minecraft / NeoForge | 1.21.1 / 21.1.251 |
+| Minecraft | **1.21.1**（既有） / **1.20.1**（新增，见 [docs/versions.md](docs/versions.md)） |
+| NeoForge | 1.21.1 → 21.1.251；1.20.1 → `net.neoforged:forge:1.20.1-47.1.106` |
 | Java | 21（`JAVA_HOME` = `E:\jdk-21\jdk-21.0.12.1+1`） |
 | Gradle | 8.9（wrapper） |
 | 构建插件 | NeoGradle 7.0.145（本地插件仓库） |
 | YAML | SnakeYAML 2.2（YAML 1.2 core 解析） |
 | 映射 | 官方 Mojang mappings（无需 mixin refmap） |
+
+**数据包语法按目标版本切换**：`--target 1.20.1`（或游戏内自动探测）会把目录名改成
+复数、物品栈字段改成 `item`、包格式号改成 15。同一份 YAML 两个版本都能出包，
+差异表与自检见 [docs/versions.md](docs/versions.md)。
 
 ## 常用命令
 
@@ -866,6 +871,8 @@ $ .\tools\lint.ps1 --normalize examples\contracts-invalid\unquoted-version.yaml
 .\tools\lint.ps1 --refs         # 引用完整性单元自检
 .\tools\lint.ps1 --cache   # 增量编译自检
 .\tools\lint.ps1 --schema  # 打印 JSON Schema
+.\tools\lint.ps1 --version-check                          # 1.20.1 / 1.21.1 数据包语法差异自检
+.\tools\lint.ps1 --target 1.20.1 --emit build\pack-1.20.1 examples\scripts   # 按旧版语法出包
 .\tools\lint.ps1 --emit build\datapack examples\scripts   # 导出数据包
 .\tools\lint.ps1 --pack build\pack examples\scripts       # 导出完整资源包（含 pack.mcmeta）
 .\tools\lint.ps1 --pack-check examples\scripts            # 包索引自检

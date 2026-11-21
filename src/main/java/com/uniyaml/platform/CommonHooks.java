@@ -19,6 +19,24 @@ public final class CommonHooks {
     private CommonHooks() {
     }
 
+    /**
+     * 把真实游戏版本告诉核心层：数据包语法（目录名 / 物品栈字段 / 包格式号）跟着它走。
+     *
+     * <p>三个加载器的入口在第一帧就调用一次；认不出就保持默认（1.21.1）——
+     * 宁可产出新格式，也不要在 1.20.1 上产出一半旧一半新的包。</p>
+     */
+    public static void detectTargetVersion() {
+        try {
+            String name = net.minecraft.SharedConstants.getCurrentVersion().getName();
+            com.uniyaml.core.McVersion version = com.uniyaml.core.McVersion.of(name);
+            if (version != null) {
+                com.uniyaml.core.McVersion.current(version);
+            }
+        } catch (Throwable ignored) {
+            // 版本探测失败不影响启动
+        }
+    }
+
     /** 注册 {@code /uniyaml ...}。Brigadier 与命令类三家通用。 */
     public static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
         UniYamlCommand.register(dispatcher);

@@ -8,6 +8,7 @@ import com.uniyaml.UniYamlCommon;
 import com.uniyaml.core.content.BlockDef;
 import com.uniyaml.core.content.ContentBootstrap;
 import com.uniyaml.core.content.ItemDef;
+import com.uniyaml.platform.CommonHooks;
 import com.uniyaml.platform.Platform;
 import com.uniyaml.script.StartupContent;
 import net.minecraft.server.MinecraftServer;
@@ -43,6 +44,8 @@ public final class NeoForgePlatform implements Platform {
     /** 模组构造期调用：读取启动期内容并注册。 */
     public void init(IEventBus modEventBus) {
         this.modBus = modEventBus;
+        // 数据包语法按真实游戏版本走（1.20.1 复数目录 + item 字段，1.21.1 单数 + id）
+        CommonHooks.detectTargetVersion();
 
         ContentBootstrap.Content content =
                 ContentBootstrap.load(configDir().resolve("uniyaml/scripts"));
