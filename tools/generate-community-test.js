@@ -273,7 +273,7 @@ for (let i = 0; i < 20; i++) {
     enchLines.push('    anvil_cost: 1');
     enchLines.push(`    slots: [${i % 2 === 0 ? 'mainhand' : 'chest'}]`);
     enchLines.push('    effects:');
-    enchLines.push(`      minecraft:${i % 2 === 0 ? 'damage' : 'protection'}:`);
+    enchLines.push(`      minecraft:${i % 2 === 0 ? 'damage' : 'damage_protection'}:`);
     enchLines.push('        type: add');
     enchLines.push(`        value: {base: ${1 + i % 4}, per_level_above_first: 0.5}`);
 }

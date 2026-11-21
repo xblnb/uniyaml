@@ -119,7 +119,7 @@ public final class BlockStateTemplates {
                 apply.put("y", rotations[i]);
             }
             apply.put("uvlock", true);
-            parts.add(Map.of("when", Map.of(direction, "true"), "apply", apply));
+            parts.add(Map.of("when", Map.of(direction, "low"), "apply", apply));
         }
         if (sideTall != null) {
             for (int i = 0; i < SIDES.size(); i++) {
