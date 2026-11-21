@@ -4,6 +4,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,8 +43,11 @@ public final class RecipeDump {
     }
 
     public static void write(MinecraftServer server) {
+        long started = System.nanoTime();
         var registries = server.registryAccess();
         List<Object> list = new ArrayList<>();
+        Set<String> typesWithJson = new HashSet<>();
+        int encoded = 0;
 
         for (RecipeHolder<?> holder : server.getRecipeManager().getRecipes()) {
             Recipe<?> recipe = holder.value();
@@ -75,19 +80,25 @@ public final class RecipeDump {
                 // 同上
             }
 
-            try {
-                var ops = net.minecraft.resources.RegistryOps.create(
-                        com.mojang.serialization.JsonOps.INSTANCE, registries);
-                @SuppressWarnings("unchecked")
-                var serializer = (net.minecraft.world.item.crafting.RecipeSerializer<Recipe<?>>)
-                        (net.minecraft.world.item.crafting.RecipeSerializer<?>) recipe.getSerializer();
-                var encoded = serializer.codec().codec().encodeStart(ops, recipe);
-                var result = encoded.result();
-                if (result.isPresent()) {
-                    entry.put("jsonText", result.get().toString());
+            String namespace = holder.id().getNamespace();
+            String typeKey = String.valueOf(BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType()));
+            // 全量 1.5 万条 codec 编码会拖慢首次进入世界；只编码 uniyaml 配方和每类首个样本。
+            if (namespace.equals("uniyaml") || typesWithJson.add(typeKey)) {
+                try {
+                    var ops = net.minecraft.resources.RegistryOps.create(
+                            com.mojang.serialization.JsonOps.INSTANCE, registries);
+                    @SuppressWarnings("unchecked")
+                    var serializer = (net.minecraft.world.item.crafting.RecipeSerializer<Recipe<?>>)
+                            (net.minecraft.world.item.crafting.RecipeSerializer<?>) recipe.getSerializer();
+                    var encodedResult = serializer.codec().codec().encodeStart(ops, recipe);
+                    var result = encodedResult.result();
+                    if (result.isPresent()) {
+                        entry.put("jsonText", result.get().toString());
+                        encoded++;
+                    }
+                } catch (Exception ignored) {
+                    // 个别配方无法编码就只保留输入/输出
                 }
-            } catch (Exception ignored) {
-                // 个别配方无法编码就只保留输入/输出
             }
 
             entry.put("inputs", inputs);
@@ -103,8 +114,10 @@ public final class RecipeDump {
         try {
             Files.createDirectories(file.getParent());
             Files.writeString(file, JsonCanonical.write(root) + "\n", StandardCharsets.UTF_8);
-            com.uniyaml.UniYamlCommon.LOGGER.info("UniYAML: 已导出配方快照（{} 条）→ {}",
-                    list.size(), file);
+            long elapsed = (System.nanoTime() - started) / 1_000_000L;
+            com.uniyaml.UniYamlCommon.LOGGER.info(
+                    "UniYAML: 已导出配方快照（{} 条，JSON 样本 {}，{} ms）→ {}",
+                    list.size(), encoded, elapsed, file);
         } catch (Exception e) {
             com.uniyaml.UniYamlCommon.LOGGER.warn("UniYAML: 写出配方快照失败", e);
         }
