@@ -115,6 +115,15 @@ public final class LspFeatures {
             return listKeys;
         }
 
+        // 配方层级：recipes 下一层只给配方 id/模板，配方体只给字段或类型。
+        List<Object> recipeContext = recipeContextItems(lines, line, prefix);
+        if (recipeContext != null) {
+            return recipeContext;
+        }
+        if (indentOf(lines.get(line)).length() == 0 && prefix.trim().isEmpty()) {
+            return directiveItems(lines);
+        }
+
         int typeIndex = enclosingTypeIndex(lines, line);
         if (typeIndex >= 0) {
             String type = valueOf(lines.get(typeIndex), "type");
@@ -139,14 +148,24 @@ public final class LspFeatures {
             }
         }
 
-        // 在 recipes: 块里、还没写 type：给"整条配方"模板，选一个直接填空
+        // 严格按缩进分层：recipes 下一层才是配方 id/模板；配方体内部不再给配方模板。
         int recipesIndex = recipesIndex(lines, line);
         if (recipesIndex >= 0) {
-            return recipeBodyTemplates(indentOf(lines.get(recipesIndex)).length() + 2, nextRecipeId(lines));
+            int recipesIndent = indentOf(lines.get(recipesIndex)).length();
+            int lineIndent = indentOf(lines.get(line)).length();
+            if (lineIndent == recipesIndent + 2) {
+                return recipeBodyTemplates(recipesIndent + 2, nextRecipeId(lines));
+            }
+            if (lineIndent > recipesIndent + 2) {
+                return typeItems();
+            }
         }
 
-        // 顶层（空文件/指令处）：只给"上一级"的指令；配方模板在 recipes: 下列
-        return directiveItems(lines);
+        // 顶层（空文件/指令处）才给顶层指令；嵌套上下文不猜父级指令。
+        if (indentOf(lines.get(line)).length() == 0) {
+            return directiveItems(lines);
+        }
+        return List.of();
     }
 
     // ---------------------------------------------------------------- 配方模板
@@ -2463,6 +2482,48 @@ public final class LspFeatures {
     }
 
     /** 往上找当前块里的 type: 行；找不到返回 -1。 */
+    private static List<Object> recipeContextItems(List<String> lines, int line, String prefix) {
+        int recipesAt = recipesIndex(lines, line);
+        if (recipesAt < 0) {
+            return null;
+        }
+        int base = indentOf(lines.get(recipesAt)).length();
+        int current = indentOf(lines.get(line)).length();
+        if (current <= base) {
+            return null;
+        }
+        if (current == base + 2) {
+            return recipeBodyTemplates(base + 2, nextRecipeId(lines));
+        }
+        int typeAt = typeInRecipe(lines, line, base);
+        if (typeAt < 0) {
+            return typeItems();
+        }
+        String type = valueOf(lines.get(typeAt), "type");
+        List<Object> fields = fieldItems(lines, typeAt, type);
+        Object skeleton = skeletonItem(type, indentOf(lines.get(typeAt)).length(), currentWord(prefix));
+        if (skeleton != null) {
+            fields.add(0, skeleton);
+        }
+        return fields;
+    }
+
+    private static int typeInRecipe(List<String> lines, int line, int recipeBase) {
+        for (int i = line - 1; i >= 0; i--) {
+            String candidate = lines.get(i);
+            if (candidate.trim().isEmpty()) {
+                continue;
+            }
+            int indent = indentOf(candidate).length();
+            if (indent <= recipeBase + 2) {
+                return -1;
+            }
+            if (candidate.trim().startsWith("type:")) {
+                return i;
+            }
+        }
+        return -1;
+    }
     static int enclosingTypeIndex(List<String> lines, int line) {
         if (line < 0 || line >= lines.size()) {
             return -1;
