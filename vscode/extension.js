@@ -76,6 +76,71 @@ function request(method, params) {
     });
 }
 
+const inlineIconTypes = new Map();
+const inlineIconTimers = new Map();
+
+function clearInlineIcons(editor) {
+    if (!editor) {
+        return;
+    }
+    for (const type of inlineIconTypes.values()) {
+        editor.setDecorations(type, []);
+    }
+}
+
+async function refreshInlineIcons(editor) {
+    if (!editor || !isUniYamlDocument(editor.document)
+            || config().get('inlineItemIcons') === false || !server) {
+        clearInlineIcons(editor);
+        return;
+    }
+    const result = await request('uniyaml/itemIcons', {
+        textDocument: { uri: documentId(editor.document) }
+    });
+    if (!Array.isArray(result)) {
+        clearInlineIcons(editor);
+        return;
+    }
+    const groups = new Map();
+    for (const item of result) {
+        if (!item || !item.icon || !item.range) {
+            continue;
+        }
+        if (!groups.has(item.icon)) {
+            groups.set(item.icon, []);
+        }
+        groups.get(item.icon).push(new vscode.Range(
+            item.range.start.line, item.range.start.character,
+            item.range.end.line, item.range.end.character));
+    }
+    for (const [icon, ranges] of groups) {
+        if (!inlineIconTypes.has(icon)) {
+            inlineIconTypes.set(icon, vscode.window.createTextEditorDecorationType({
+                before: {
+                    contentIconPath: vscode.Uri.parse(icon),
+                    width: '16px',
+                    height: '16px',
+                    margin: '0 4px 0 0'
+                }
+            }));
+        }
+        editor.setDecorations(inlineIconTypes.get(icon), ranges);
+    }
+    for (const [icon, type] of inlineIconTypes) {
+        if (!groups.has(icon)) {
+            editor.setDecorations(type, []);
+        }
+    }
+}
+
+function scheduleInlineIcons(editor) {
+    if (!editor) {
+        return;
+    }
+    const key = editor.document.uri.toString();
+    clearTimeout(inlineIconTimers.get(key));
+    inlineIconTimers.set(key, setTimeout(() => refreshInlineIcons(editor), 300));
+}
 function activeDocumentPath() {
     return (vscode.window.activeTextEditor && vscode.window.activeTextEditor.document.fileName) || '';
 }
@@ -1123,12 +1188,23 @@ function activate(context) {
         pullDiagnostics(document);
     }, null, context.subscriptions);
 
+    vscode.window.onDidChangeActiveTextEditor((editor) => {
+        refreshInlineIcons(editor);
+    }, null, context.subscriptions);
+    vscode.workspace.onDidChangeTextDocument((event) => {
+        const editor = vscode.window.activeTextEditor;
+        if (editor && editor.document === event.document) {
+            scheduleInlineIcons(editor);
+        }
+    }, null, context.subscriptions);
+
     // 激活时已经打开的文档也要同步一次，否则第一次没有诊断
     vscode.workspace.textDocuments.forEach((document) => {
         if (isUniYamlDocument(document)) {
             openDocument(document);
         }
     });
+    refreshInlineIcons(vscode.window.activeTextEditor);
 }
 
 function deactivate() {

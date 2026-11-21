@@ -165,6 +165,8 @@ public final class LspMain {
                     com.uniyaml.lsp.LspNavigation.symbols(featureDoc(params)));
             case "uniyaml/expandedSymbols" -> respond(out, id,
                     com.uniyaml.lsp.LspNavigation.expandedSymbols(featureDoc(params)));
+            case "uniyaml/itemIcons" -> respond(out, id,
+                    com.uniyaml.lsp.LspNavigation.itemIcons(featureDoc(params), ROOT));
             case "textDocument/foldingRange" -> respond(out, id,
                     com.uniyaml.lsp.LspNavigation.foldingRanges(featureDoc(params)));
             case "textDocument/documentHighlight" -> {

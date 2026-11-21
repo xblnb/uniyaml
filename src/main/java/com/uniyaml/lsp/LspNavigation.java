@@ -695,6 +695,52 @@ public final class LspNavigation {
     private static boolean sameRange(Map<String, Object> a, Map<String, Object> b) {
         return String.valueOf(a).equals(String.valueOf(b));
     }
+    /** 文档里所有已知物品/方块的 id 及其本地贴图，供编辑器行内装饰。 */
+    public static List<Object> itemIcons(LspFeatures.Doc doc, Path root) {
+        List<Object> icons = new ArrayList<>();
+        if (root == null || doc == null) {
+            return icons;
+        }
+        String text = doc.text();
+        Pattern pattern = Pattern.compile("\\b([a-z0-9_.-]+):([a-z0-9_./-]+)\\b");
+        Matcher matcher = pattern.matcher(text);
+        while (matcher.find() && icons.size() < 500) {
+            String id = matcher.group();
+            boolean item = com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.hasItem(id);
+            boolean block = com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.hasBlock(id);
+            if (!item && !block) {
+                continue;
+            }
+            String namespace = matcher.group(1);
+            String resource = matcher.group(2);
+            Path icon = root.resolve("config/uniyaml/icons")
+                    .resolve(namespace).resolve("item").resolve(resource + ".png");
+            if (!Files.isRegularFile(icon)) {
+                icon = root.resolve("config/uniyaml/icons")
+                        .resolve(namespace).resolve("block").resolve(resource + ".png");
+            }
+            if (!Files.isRegularFile(icon)) {
+                continue;
+            }
+            int line = text.substring(0, matcher.start()).split("\\n", -1).length - 1;
+            int lineStart = text.lastIndexOf('\n', matcher.start() - 1) + 1;
+            String prefix = text.substring(lineStart, matcher.start());
+            if (prefix.trim().startsWith("#")) {
+                continue;
+            }
+            int character = matcher.start() - lineStart;
+            Map<String, Object> range = new LinkedHashMap<>();
+            range.put("start", Map.of("line", line, "character", character));
+            range.put("end", Map.of("line", line, "character", character + id.length()));
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("range", range);
+            entry.put("id", id);
+            entry.put("icon", icon.toUri().toString());
+            entry.put("kind", item ? "item" : "block");
+            icons.add(entry);
+        }
+        return icons;
+    }
     /** 展开 include 后的扁平 Outline：本地声明 + 被包含文件的声明。 */
     public static List<Object> expandedSymbols(LspFeatures.Doc doc) {
         List<Object> symbols = new ArrayList<>();

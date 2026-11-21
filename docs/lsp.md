@@ -71,3 +71,16 @@ VS Code 的补全列表 `CompletionItem` 没有图片字段；要做 ProbeJS 那
 - 贴图只写本地，不随 jar 分发。
 
 这不是 LSP 补全列表，但完全是 VS Code 原生 UI，没有额外客户端。
+## 编辑器行内物品图标
+
+`uniyaml.inlineItemIcons`（默认 `true`）会在 YAML 字段里的物品/方块 id 前直接绘制 16×16 本地贴图：
+
+```yaml
+- item: 🪨 minecraft:cobblestone
+- id:   🪨 minecraft:gravel
+```
+
+- 范围来自 `uniyaml/itemIcons`（AST/正则扫描 + 注册表校验）；
+- 图标来自 `config/uniyaml/icons`；
+- 客户端只把本机贴图写到本地，不随包分发；
+- 关闭设置即可恢复纯文本。

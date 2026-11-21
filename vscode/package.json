@@ -73,6 +73,11 @@
                     "type": "boolean",
                     "default": true,
                     "description": "Outline 是否展开 include/extends 的内容（关闭则只显示当前文件）"
+                },
+                "uniyaml.inlineItemIcons": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "在编辑器里的物品/方块 id 前显示本地贴图（需客户端生成 config/uniyaml/icons）"
                 }
             }
         },
