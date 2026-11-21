@@ -573,6 +573,9 @@ public final class LspNavigation {
             for (YamlEntry entry : recipes.entries()) {
                 addLens(lenses, entry.keySpan(), "查看配方 JSON",
                         "uniyaml.showRecipeJson", entry.key());
+                addLens(lenses, entry.keySpan(), "安全删除…", "uniyaml.safeDelete",
+                        List.of(doc.path().toUri().toString(),
+                                entry.keySpan().startLine(), entry.keySpan().startColumn()));
             }
         }
         for (String directive : List.of("items", "blocks", "advancement", "loot")) {
@@ -606,12 +609,17 @@ public final class LspNavigation {
     }
     private static void addLens(List<Object> lenses, SourceSpan span, String title,
                                String commandId, String argument) {
+        addLens(lenses, span, title, commandId, List.of(argument));
+    }
+
+    private static void addLens(List<Object> lenses, SourceSpan span, String title,
+                                String commandId, List<Object> arguments) {
         Map<String, Object> lens = new LinkedHashMap<>();
         lens.put("range", range(span));
         Map<String, Object> command = new LinkedHashMap<>();
         command.put("title", title);
         command.put("command", commandId);
-        command.put("arguments", List.of(argument));
+        command.put("arguments", arguments);
         lens.put("command", command);
         lenses.add(lens);
     }

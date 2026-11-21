@@ -29,6 +29,10 @@
             {
                 "command": "uniyaml.pickItem",
                 "title": "UniYAML: 选择物品（带图标）"
+            },
+            {
+                "command": "uniyaml.safeDelete",
+                "title": "UniYAML: 安全删除/影响分析"
             }
         ],
         "configuration": {
@@ -90,6 +94,11 @@
             {
                 "command": "uniyaml.pickItem",
                 "key": "ctrl+alt+i",
+                "when": "editorTextFocus"
+            },
+            {
+                "command": "uniyaml.safeDelete",
+                "key": "ctrl+alt+shift+d",
                 "when": "editorTextFocus"
             }
         ],

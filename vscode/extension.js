@@ -1031,6 +1031,109 @@ async function pickItem() {
     vscode.window.setStatusBarMessage('UniYAML: 已插入 ' + picked.id, 2000);
 }
 
+async function showImpactReport(impact) {
+    const lines = [];
+    lines.push('# 删除影响：' + impact.id);
+    lines.push('');
+    lines.push('- 分析范围：' + (impact.analysisScope || '配方层'));
+    lines.push('- 基线配方：' + (impact.baselineRecipes || 0)
+        + ' 条' + (impact.baselineLoaded ? '' : '（快照未加载）'));
+    lines.push('- 当前文档配方：' + (impact.documentRecipes || 0) + ' 条');
+    lines.push('');
+    const only = impact.onlySource || [];
+    const still = impact.stillAvailable || [];
+    lines.push('## 失去唯一配方来源（' + only.length + '）');
+    if (!only.length) {
+        lines.push('');
+        lines.push('无。');
+    }
+    for (const item of only) {
+        lines.push('');
+        lines.push('- `' + item.item + '`');
+    }
+    lines.push('');
+    lines.push('## 仍有其他配方来源（' + still.length + '）');
+    if (!still.length) {
+        lines.push('');
+        lines.push('无。');
+    }
+    for (const item of still) {
+        lines.push('');
+        lines.push('- `' + item.item + '` — 还有 ' + item.producers + ' 条配方');
+        for (const example of item.examples || []) {
+            lines.push('  - `' + example + '`');
+        }
+    }
+    lines.push('');
+    lines.push('## 说明');
+    lines.push('');
+    lines.push('本报告只分析**配方层**来源，不包含战利品表、交易、世界生成等其他来源。');
+    lines.push('因此“失去唯一配方来源”不等于“物品不可获得”。');
+    const document = await vscode.workspace.openTextDocument({
+        language: 'markdown',
+        content: lines.join('\n')
+    });
+    await vscode.window.showTextDocument(document, {
+        viewColumn: vscode.ViewColumn.Beside,
+        preview: true
+    });
+}
+
+async function safeDelete(uri, line, character) {
+    let document;
+    if (uri) {
+        document = await vscode.workspace.openTextDocument(vscode.Uri.parse(String(uri)));
+    } else if (vscode.window.activeTextEditor) {
+        document = vscode.window.activeTextEditor.document;
+    }
+    if (!document || !isUniYamlDocument(document)) {
+        vscode.window.showWarningMessage('UniYAML: 请在 YAML 配方声明上执行安全删除');
+        return;
+    }
+    const position = (typeof line === 'number' && typeof character === 'number')
+        ? new vscode.Position(line, character)
+        : (vscode.window.activeTextEditor
+            ? vscode.window.activeTextEditor.selection.active
+            : new vscode.Position(0, 0));
+    const impact = await request('uniyaml/impact', {
+        textDocument: { uri: documentId(document) },
+        position: { line: position.line, character: position.character }
+    });
+    if (!impact || impact.error) {
+        vscode.window.showWarningMessage('UniYAML: '
+            + ((impact && impact.error) || '影响分析失败'));
+        return;
+    }
+    const only = (impact.onlySource || []).length;
+    const actions = [
+        {
+            label: '仍然删除',
+            description: only
+                ? (only + ' 个物品将失去唯一配方来源')
+                : '配方层没有发现失去唯一来源的产出'
+        },
+        { label: '查看完整影响', description: '打开只读影响报告' },
+        { label: '取消', description: '' }
+    ];
+    const picked = await vscode.window.showQuickPick(actions, {
+        placeHolder: impact.message || ('删除 ' + impact.id),
+        ignoreFocusOut: true
+    });
+    if (!picked || picked.label === '取消') {
+        return;
+    }
+    if (picked.label === '查看完整影响') {
+        await showImpactReport(impact);
+        return;
+    }
+    const edit = new vscode.WorkspaceEdit();
+    edit.delete(document.uri, toRange(impact.deleteRange));
+    const ok = await vscode.workspace.applyEdit(edit);
+    if (ok) {
+        vscode.window.setStatusBarMessage('UniYAML: 已删除 ' + impact.id, 3000);
+    }
+}
+
 async function createIncludeFile(documentUri, relativePath) {
     if (!documentUri || !relativePath) {
         return;
@@ -1077,6 +1180,7 @@ function activate(context) {
         vscode.commands.registerCommand('uniyaml.createIncludeFile', createIncludeFile),
         vscode.commands.registerCommand('uniyaml.renameAt', renameAt),
         vscode.commands.registerCommand('uniyaml.copyId', copyId),
+        vscode.commands.registerCommand('uniyaml.safeDelete', safeDelete),
         vscode.commands.registerCommand('uniyaml.pickItem', pickItem));
 
     // 只在本工作区确实有 UniYAML 文件时才启动（打开无关 YAML 时不打扰）

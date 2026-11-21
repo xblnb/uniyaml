@@ -167,6 +167,16 @@ public final class LspMain {
                     com.uniyaml.lsp.LspNavigation.expandedSymbols(featureDoc(params)));
             case "uniyaml/itemIcons" -> respond(out, id,
                     com.uniyaml.lsp.LspNavigation.itemIcons(featureDoc(params), ROOT));
+            case "uniyaml/impact" -> {
+                Map<?, ?> position = params.get("position") instanceof Map<?, ?> map
+                        ? map : Map.of();
+                int impactLine = position.get("line") instanceof Number number
+                        ? number.intValue() : 0;
+                int impactCharacter = position.get("character") instanceof Number number
+                        ? number.intValue() : 0;
+                respond(out, id, ImpactAnalyzer.analyze(featureDoc(params),
+                        impactLine, impactCharacter));
+            }
             case "textDocument/foldingRange" -> respond(out, id,
                     com.uniyaml.lsp.LspNavigation.foldingRanges(featureDoc(params)));
             case "textDocument/documentHighlight" -> {
