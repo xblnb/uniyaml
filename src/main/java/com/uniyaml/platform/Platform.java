@@ -52,6 +52,22 @@ public interface Platform {
     }
 
     /**
+     * 契约探测（{@code /uniyaml probe all}）。
+     *
+     * <p>只有能拿到真实 recipe codec 的加载器才支持——NeoForge / Forge 有
+     * {@code Recipe.CONDITIONAL_CODEC}，Fabric 没有。默认不支持，由平台覆盖。</p>
+     *
+     * @return 是否真的重新生成了契约
+     */
+    default boolean refreshContracts(MinecraftServer server) {
+        return false;
+    }
+
+    /** 契约刚被重新生成时重置"已应用"标记，避免首轮校验用旧结论。 */
+    default void markContractsApplied() {
+    }
+
+    /**
      * 流体显示名。默认用"放置方块/桶"的名字；NeoForge 有 FluidType，能拿到真正的流体名。
      */
     default String fluidName(net.minecraft.world.level.material.Fluid fluid) {

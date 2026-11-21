@@ -154,14 +154,14 @@ public final class UniYamlCommand {
 
     private static int probeAll(CommandContext<CommandSourceStack> context) {
         var server = context.getSource().getServer();
-        boolean wrote = com.uniyaml.probe.ContractProbeRunner.runIfConfigured(server);
+        boolean wrote = com.uniyaml.platform.Platforms.get().refreshContracts(server);
         if (!wrote) {
             context.getSource().sendFailure(Component.literal(
                     "UniYAML: 没有执行契约探测；检查 config/uniyaml/probe.txt"));
             return 0;
         }
         com.uniyaml.core.contract.ContractLibrary.INSTANCE.setLenient(false);
-        com.uniyaml.probe.ContractProbeRunner.markApplied();
+        com.uniyaml.platform.Platforms.get().markContractsApplied();
         context.getSource().sendSuccess(() -> Component.literal(
                 "UniYAML: 契约已重新生成，正在重载脚本"), false);
         return report(context, ScriptManager.INSTANCE.reload(server));

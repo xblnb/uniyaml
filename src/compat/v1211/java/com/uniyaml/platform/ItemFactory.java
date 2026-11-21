@@ -47,12 +47,12 @@ public final class ItemFactory {
             for (AttrMod mod : def.attributes()) {
                 index++;
                 var holder = BuiltInRegistries.ATTRIBUTE.getHolder(
-                        ResourceLocation.parse(mod.attribute()));
+                        com.uniyaml.compat.Ids.parse(mod.attribute()));
                 if (holder.isEmpty()) {
                     continue;
                 }
                 builder.add(holder.get(), new AttributeModifier(
-                                ResourceLocation.fromNamespaceAndPath(def.namespace(),
+                                com.uniyaml.compat.Ids.of(def.namespace(),
                                         "attr_" + def.path() + "_" + index),
                                 mod.amount(), operation(mod.operation())),
                         slot(mod.slot()));
@@ -82,5 +82,21 @@ public final class ItemFactory {
             case "body" -> EquipmentSlotGroup.BODY;
             default -> EquipmentSlotGroup.ANY;
         };
+    }
+    /** 食物属性：1.21 的 Builder 方法是 saturationModifier / alwaysEdible。 */
+    public static void food(Item.Properties properties, com.uniyaml.core.content.FoodDef food) {
+        if (food == null) {
+            return;
+        }
+        var builder = new net.minecraft.world.food.FoodProperties.Builder()
+                .nutrition(food.nutrition())
+                .saturationModifier(food.saturation());
+        if (food.alwaysEdible()) {
+            builder.alwaysEdible();
+        }
+        if (food.fast()) {
+            builder.fast();
+        }
+        properties.food(builder.build());
     }
 }

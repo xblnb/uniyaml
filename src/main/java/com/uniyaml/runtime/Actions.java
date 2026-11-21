@@ -31,7 +31,7 @@ public final class Actions {
             case "message" -> player(context, call).sendSystemMessage(TextParser.parse(render(context, text(call, "text"))));
             case "give" -> {
                 ServerPlayer player = player(context, call);
-                Item item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(text(call, "item")));
+                Item item = BuiltInRegistries.ITEM.get(com.uniyaml.compat.Ids.parse(text(call, "item")));
                 if (item == net.minecraft.world.item.Items.AIR) {
                     throw new IllegalArgumentException("未知物品: " + text(call, "item"));
                 }
@@ -52,7 +52,7 @@ public final class Actions {
             }
             case "sound" -> {
                 ServerPlayer player = player(context, call);
-                SoundEvent sound = BuiltInRegistries.SOUND_EVENT.get(ResourceLocation.parse(text(call, "id")));
+                SoundEvent sound = BuiltInRegistries.SOUND_EVENT.get(com.uniyaml.compat.Ids.parse(text(call, "id")));
                 player.level().playSound(null, player.blockPosition(), sound, SoundSource.PLAYERS,
                         (float) decimal(call, "volume", 1), (float) decimal(call, "pitch", 1));
             }
@@ -69,18 +69,18 @@ public final class Actions {
             }
             case "effect" -> {
                 ServerPlayer player = player(context, call);
-                var holder = BuiltInRegistries.MOB_EFFECT
-                        .getHolder(ResourceLocation.parse(text(call, "id")))
+                var holder = com.uniyaml.compat.Registries.holder(BuiltInRegistries.MOB_EFFECT,
+                                com.uniyaml.compat.Ids.parse(text(call, "id")))
                         .orElseThrow(() -> new IllegalArgumentException("未知效果: " + text(call, "id")));
                 int seconds = (int) Math.round(decimal(call, "seconds", 5));
-                player.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                player.addEffect(com.uniyaml.compat.Effects.instance(
                         holder, seconds * 20, number(call, "amplifier", 0)));
             }
             case "xp" -> player(context, call).giveExperiencePoints(number(call, "amount", 1));
             case "set_block" -> {
                 ServerPlayer player = player(context, call);
                 net.minecraft.world.level.block.Block block = BuiltInRegistries.BLOCK
-                        .get(ResourceLocation.parse(text(call, "block")));
+                        .get(com.uniyaml.compat.Ids.parse(text(call, "block")));
                 net.minecraft.core.BlockPos pos = new net.minecraft.core.BlockPos(
                         number(call, "x", 0), number(call, "y", 0), number(call, "z", 0));
                 player.level().setBlock(pos, block.defaultBlockState(), 3);

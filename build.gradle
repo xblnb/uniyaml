@@ -79,6 +79,8 @@ runs {
 }
 
 sourceSets.main.resources { srcDir 'src/generated/resources' }
+// 版本相关的 4 个类：根工程当前是 1.21.1，取 compat/v1211
+sourceSets.main.java.srcDirs += ['src/compat/v1211/java']
 
 configurations {
     runtimeClasspath.extendsFrom localRuntime

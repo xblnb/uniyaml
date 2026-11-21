@@ -1,0 +1,99 @@
+plugins {
+    id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+    id 'java-library'
+}
+
+// ---- 版本矩阵：UNIYAML_MC=1.21.1 切到新版 ------------------------------
+def mcTarget = (System.getenv('UNIYAML_MC') ?: project.findProperty('mc') ?: minecraft_version).toString()
+def versionMatrix = [
+        '1.20.1': [forge: '47.4.29'],
+        '1.21.1': [forge: '52.1.21']
+]
+if (!versionMatrix.containsKey(mcTarget)) {
+    throw new GradleException("不支持的 mc=${mcTarget}（可选：${versionMatrix.keySet().join(' / ')}）")
+}
+def forgeVersion = versionMatrix[mcTarget].forge
+
+version = mod_version
+group = 'com.uniyaml'
+
+base {
+    archivesName = "${mod_id}-forge-${mcTarget}"
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+minecraft {
+    mappings channel: 'official', version: mcTarget
+    copyIdeResources = true
+    runs {
+        server {
+            workingDirectory project.file('run')
+            property 'forge.logging.console.level', 'info'
+            mods { uniyaml { source sourceSets.main } }
+        }
+    }
+}
+
+repositories {
+    maven { name = 'Forge'; url = 'https://maven.minecraftforge.net/' }
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "net.minecraftforge:forge:${mcTarget}-${forgeVersion}"
+    implementation 'org.yaml:snakeyaml:2.2'
+}
+
+// 复用主工程：纯 Java 核心层 + 与加载器无关的 MC 接线 + 版本适配层
+def compatVariant = mcTarget == '1.20.1' ? 'v1201' : 'v1211'
+sourceSets {
+    main {
+        java {
+            srcDir '../src/main/java'
+            srcDir "../src/compat/${compatVariant}/java"
+            srcDir "src/main/java"
+            include 'com/uniyaml/core/**'
+            include 'com/uniyaml/compat/**'
+            include 'com/uniyaml/forge/**'
+            include 'com/uniyaml/platform/**'
+            include 'com/uniyaml/script/**'
+            include 'com/uniyaml/command/**'
+            include 'com/uniyaml/runtime/**'
+            include 'com/uniyaml/pack/**'
+            include 'com/uniyaml/UniYamlCommon.java'
+        }
+        resources {
+            srcDir '../src/main/resources'
+        }
+    }
+}
+
+// NeoForge / Fabric 专用的接线不参与 Forge 构建
+sourceSets.main.java.exclude 'com/uniyaml/pack/ScriptPackFinder.java'
+sourceSets.main.java.exclude 'com/uniyaml/client/UniYamlClientEvents.java'
+sourceSets.main.java.exclude 'com/uniyaml/neoforge/**'
+sourceSets.main.java.exclude 'com/uniyaml/probe/**'
+sourceSets.main.java.exclude 'com/uniyaml/lsp/**'
+sourceSets.main.java.exclude 'com/uniyaml/cli/**'
+sourceSets.main.java.exclude 'com/uniyaml/api/**'
+sourceSets.main.java.exclude 'com/uniyaml/event/**'
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-Xmaxerrs', '300']
+}
+
+processResources {
+    inputs.property 'version', project.version
+    inputs.property 'mc', mcTarget
+    filesMatching('META-INF/mods.toml') {
+        expand 'version': project.version, 'mc_version': mcTarget,
+                'forge_version': forgeVersion, 'mod_id': mod_id
+    }
+    from('../src/main/resources') {
+        include 'uniyaml-pinyin.tsv'
+        include 'META-INF/LICENSE-snakeyaml.txt'
+        include 'META-INF/THIRD-PARTY-NOTICES.md'
+    }
+}

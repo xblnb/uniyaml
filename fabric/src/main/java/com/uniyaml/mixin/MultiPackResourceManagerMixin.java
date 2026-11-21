@@ -2,13 +2,9 @@ package com.uniyaml.mixin;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 import com.uniyaml.pack.ScriptPackResources;
-import net.minecraft.network.chat.Component;
-import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackResources;
-import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.MultiPackResourceManager;
 import org.spongepowered.asm.mixin.Mixin;
@@ -28,10 +24,8 @@ public class MultiPackResourceManagerMixin {
     @ModifyVariable(method = "<init>", at = @At("HEAD"), argsOnly = true, index = 2)
     private static List<PackResources> uniyaml$injectScriptPack(List<PackResources> packs, PackType type) {
         List<PackResources> merged = new ArrayList<>(packs.size() + 1);
-        merged.add(new ScriptPackResources(
-                new PackLocationInfo("uniyaml_scripts", Component.literal("UniYAML scripts"),
-                        PackSource.BUILT_IN, Optional.empty()),
-                type));
+        // 构造参数的差异（1.20.1 没有 PackLocationInfo）留在 ScriptPackResources 里
+        merged.add(ScriptPackResources.create(type));
         merged.addAll(packs);
         return merged;
     }

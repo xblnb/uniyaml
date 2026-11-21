@@ -38,6 +38,9 @@ server-out*.txt
 
 fabric/build/
 fabric/run/
+forge/run/
+*-run*.log
+*-run-*.log
 fabric/.gradle/
 fabric-probe*.txt
 fabric-run.txt

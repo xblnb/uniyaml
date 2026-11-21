@@ -3,11 +3,24 @@ plugins {
     id 'java-library'
 }
 
+// ---- 版本矩阵：-Pmc=1.20.1 切到旧版 -------------------------------------
+// 两个版本的差异只在依赖坐标；源码差异由 compat/ 目录提供（见文件末尾）。
+// PowerShell 会把 `-Pmc=1.20.1` 拆坏，所以优先读环境变量 UNIYAML_MC（也支持 -Pmc="1.20.1"）
+def mcTarget = (System.getenv('UNIYAML_MC') ?: project.findProperty('mc') ?: minecraft_version).toString()
+def versionMatrix = [
+        '1.21.1': [loader: '0.20.1', api: '0.116.18+1.21.1'],
+        '1.20.1': [loader: '0.16.10', api: '0.92.2+1.20.1']
+]
+if (!versionMatrix.containsKey(mcTarget)) {
+    throw new GradleException("不支持的 mc=${mcTarget}（可选：${versionMatrix.keySet().join(' / ')}）")
+}
+def targetVersions = versionMatrix[mcTarget]
+
 version = mod_version
 group = 'com.uniyaml'
 
 base {
-    archivesName = "${mod_id}-fabric"
+    archivesName = "${mod_id}-fabric-${mcTarget}"
 }
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
@@ -18,24 +31,29 @@ repositories {
 }
 
 dependencies {
-    minecraft "com.mojang:minecraft:${minecraft_version}"
+    minecraft "com.mojang:minecraft:${mcTarget}"
     // 用 Mojang 官方映射：共享代码（com.uniyaml.core 等）是 mojmap 写的，
     // 换 Yarn 就得维护一套名字映射，代价远大于收益
     mappings loom.officialMojangMappings()
 
-    modImplementation "net.fabricmc:fabric-loader:${loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    modImplementation "net.fabricmc:fabric-loader:${targetVersions.loader}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${targetVersions.api}"
 
     implementation 'org.yaml:snakeyaml:2.2'
     include 'org.yaml:snakeyaml:2.2'
 }
 
 // 复用主工程：纯 Java 核心层 + 与加载器无关的 MC 接线
+// 版本相关的 4 个类（包资源 / 物品装饰 / 配方快照 / 配方移除）来自 compat/<版本>
+def compatVariant = mcTarget == '1.20.1' ? 'v1201' : 'v1211'
 sourceSets {
     main {
         java {
             srcDir '../src/main/java'
+            srcDir "../src/compat/${compatVariant}/java"
+            srcDir "src/compat/${compatVariant}/java"
             include 'com/uniyaml/core/**'
+            include 'com/uniyaml/compat/**'
             include 'com/uniyaml/fabric/**'
             include 'com/uniyaml/mixin/**'
             include 'com/uniyaml/platform/**'
@@ -56,7 +74,7 @@ sourceSets.main.java.exclude 'com/uniyaml/client/UniYamlClientEvents.java'
 processResources {
     inputs.property 'version', project.version
     filesMatching('fabric.mod.json') {
-        expand 'version': project.version, 'loader_version': loader_version
+        expand 'version': project.version, 'loader_version': targetVersions.loader, 'mc_version': mcTarget
     }
     // 共享数据与第三方许可：拼音表、SnakeYAML 的 Apache-2.0 副本、第三方声明
     from('../src/main/resources') {
@@ -68,6 +86,8 @@ processResources {
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
+    // 一次看完所有 API 差异，别一屏一屏挤（1.20.1 与 1.21.1 的类差异比较集中）
+    options.compilerArgs += ['-Xmaxerrs', '300']
 }
 
 loom {

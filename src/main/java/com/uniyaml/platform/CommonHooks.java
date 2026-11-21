@@ -66,7 +66,7 @@ public final class CommonHooks {
             com.uniyaml.core.contract.ContractLibrary.INSTANCE.load(
                     com.uniyaml.platform.Platforms.get().configDir().resolve("uniyaml/contracts"));
             com.uniyaml.core.contract.ContractLibrary.INSTANCE.setLenient(false);
-            com.uniyaml.probe.ContractProbeRunner.markApplied();
+            com.uniyaml.platform.Platforms.get().markContractsApplied();
         }
         if (!ScriptManager.INSTANCE.isLoaded() || contractsRefreshed) {
             result = ScriptManager.INSTANCE.reload(server);
@@ -136,7 +136,7 @@ public final class CommonHooks {
         int found = 0;
         for (String id : ids) {
             try {
-                if (registry.get().containsKey(net.minecraft.resources.ResourceLocation.parse(id))) {
+                if (registry.get().containsKey(com.uniyaml.compat.Ids.parse(id))) {
                     found++;
                 }
             } catch (Exception ignored) {

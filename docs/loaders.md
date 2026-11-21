@@ -69,25 +69,46 @@ BUILD SUCCESSFUL
 
 **结论**：`com.uniyaml.core`（编译器、校验、配方 schema、契约、事件编译、变量）在两个加载器上是**同一份源码、同一套 mojmap 名字**，不需要 fork。
 
-## Fabric 适配状态（v1 已实现）
+## Fabric 适配状态（v1 已实现，双版本）
 
 | 能力 | 状态 | 说明 |
 | --- | --- | --- |
-| 构建 | ✅ | Loom 1.7.4 + Gradle 8.9 + mojmap |
-| 最终 jar | ✅ | `uniyaml-fabric-0.1.0.jar` |
+| 构建（1.21.1） | ✅ | Loom 1.7.4 + Gradle 8.9 + mojmap，loader 0.20.1 / API 0.116.18 |
+| 构建（1.20.1） | ✅ | `UNIYAML_MC=1.20.1`，loader 0.16.10 / API 0.92.2 |
+| 最终 jar | ✅ | `uniyaml-fabric-1.21.1-0.1.0.jar` / `uniyaml-fabric-1.20.1-0.1.0.jar` |
 | 物品/方块注册 | ✅ | `Registry.register` 立即注册，含 food/tool/硬度等属性 |
 | 脚本编译 + 数据包 | ✅ | 复用 `com.uniyaml.script` |
 | 资源包注入 | ✅ | `MultiPackResourceManagerMixin` 把虚拟包放在最前 |
-| 配方生成 | ✅ | 真机 `Loaded 1293 recipes` |
+| 配方生成 | ✅ | 1.21.1 真机 `Loaded 1293 recipes`；1.20.1 真机启动 + 1175 条快照 |
 | 热重载 | ✅ | `ResourceManagerHelper` + 追踪重载 |
 | 命令 | ✅ | Brigadier 通用，`CommandRegistrationCallback` |
-| 事件（进服/离开/死亡/挖掘/右键） | ✅ | Fabric API 回调 |
+| 事件（进服/离开/死亡/挖掘/右键） | ✅ | Fabric API 回调；1.20.1 没有 `AFTER_DAMAGE`，`entity.hurt` 改用 `ALLOW_DAMAGE` |
 | 变量落盘 | ✅ | 复用 `VariableStore` |
 | 配方探测 | ⚠️ | Fabric 无 `Recipe.CONDITIONAL_CODEC`，命令返回"不支持" |
 | 客户端资源（模型/语言） | ✅ | `CLIENT_RESOURCES` + 预生成；真机无缺失模型告警 |
 | 事件取消 | ⚠️ | Fabric 回调大多不可取消，`cancel` 无效 |
+| 1.20.1 物品组件 | ⚠️ | 1.20.1 没有数据组件：`lore` / `glint` / `unbreakable` / `attributes` 需自定义 Item 类，暂未实现 |
 
-真机日志（`gradlew -p fabric runServer`）：
+### 版本差异怎么放
+
+结构性的 API 差异（不是改个常量就行的）放在 `src/compat/v1211` 与 `src/compat/v1201`，
+两个目录里是**同名类**，构建时按目标版本选一个：
+
+| 类 | 差异 |
+| --- | --- |
+| `pack/ScriptPackResources` | 1.20.1 无 `PackLocationInfo`（实现 `packId()`）、`PackMetadataSection` 只有两个参数 |
+| `platform/RecipeDump` | 1.20.1 无 `RecipeHolder`、`RecipeSerializer` 无 `codec()`（不写 jsonText 样本） |
+| `script/RecipeRemover` | 同上，`RecipeManager.getRecipes()` 直接返回 `Recipe<?>` |
+| `platform/ItemFactory` | 1.20.1 无 `DataComponents`，只支持抗火 |
+| `platform/BlockFactory` | 压力板/按钮构造器参数不同；`FallingBlock` 无 `codec()` 可覆写 |
+| `platform/ToolItems` | 1.20.1 的工具构造器要显式伤害/攻速 |
+| `compat/Ids` | `new ResourceLocation` vs `ResourceLocation.parse` |
+| `compat/Registries` | `getHolder(id)` vs `getHolder(ResourceKey)` |
+| `compat/Effects` | `MobEffectInstance` 收 `Holder` vs 本体 |
+
+加载器 API 差异（Fabric API 版本）同理，放在 `fabric/src/compat/<版本>`。
+
+真机日志（`gradlew -p fabric runServer`，1.21.1）：
 
 ```
 UniYAML: Fabric 入口初始化

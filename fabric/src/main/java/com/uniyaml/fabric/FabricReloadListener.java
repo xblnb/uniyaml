@@ -20,7 +20,7 @@ public final class FabricReloadListener implements IdentifiableResourceReloadLis
 
     @Override
     public ResourceLocation getFabricId() {
-        return ResourceLocation.fromNamespaceAndPath(UniYamlFabric.MOD_ID, "scripts");
+        return com.uniyaml.compat.Ids.of(UniYamlFabric.MOD_ID, "scripts");
     }
 
     @Override

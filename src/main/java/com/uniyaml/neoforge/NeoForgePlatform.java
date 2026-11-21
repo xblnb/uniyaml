@@ -140,6 +140,17 @@ public final class NeoForgePlatform implements Platform {
         return new com.uniyaml.probe.RecipeCodecOracle(registries);
     }
 
+    // NeoForge 有 Recipe.CONDITIONAL_CODEC，契约可以真机探测；Fabric 侧保持不支持
+    @Override
+    public boolean refreshContracts(net.minecraft.server.MinecraftServer server) {
+        return com.uniyaml.probe.ContractProbeRunner.runIfConfigured(server);
+    }
+
+    @Override
+    public void markContractsApplied() {
+        com.uniyaml.probe.ContractProbeRunner.markApplied();
+    }
+
     private static String localPath(String id) {
         return id.startsWith(UniYamlCommon.MOD_ID + ":")
                 ? id.substring(UniYamlCommon.MOD_ID.length() + 1)
@@ -156,32 +167,16 @@ public final class NeoForgePlatform implements Platform {
         if (def.durability() != null) {
             properties.durability(def.durability());
         }
-        if (def.food() != null) {
-            FoodProperties.Builder food = new FoodProperties.Builder()
-                    .nutrition(def.food().nutrition())
-                    .saturationModifier(def.food().saturation());
-            if (def.food().alwaysEdible()) {
-                food.alwaysEdible();
-            }
-            if (def.food().fast()) {
-                food.fast();
-            }
-            properties.food(food.build());
-        }
+        com.uniyaml.platform.ItemFactory.food(properties, def.food());
 
         if (def.tool() == null) {
             return new Item(properties);
         }
 
         Tier tier = tier(def.tier());
-        return switch (def.tool()) {
-            case "sword" -> new SwordItem(tier, properties);
-            case "pickaxe" -> new PickaxeItem(tier, properties);
-            case "axe" -> new AxeItem(tier, properties);
-            case "shovel" -> new ShovelItem(tier, properties);
-            case "hoe" -> new HoeItem(tier, properties);
-            default -> new Item(properties);
-        };
+        // 构造器签名两版不同（1.20.1 还要显式伤害/攻速），交给版本适配层
+        Item tool = com.uniyaml.platform.ToolItems.create(def.tool(), tier, properties);
+        return tool == null ? new Item(properties) : tool;
     }
 
     private static Tier tier(String name) {

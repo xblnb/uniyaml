@@ -58,7 +58,11 @@ New-Item -ItemType Directory $empty -Force | Out-Null
 $out = Join-Path $root 'x-lint\real'
 New-Item -ItemType Directory $out -Force | Out-Null
 
-$sources = Get-ChildItem (Join-Path $root 'src\main\java') -Recurse -Filter *.java |
+$sources = @()
+$sources += Get-ChildItem (Join-Path $root 'src\main\java') -Recurse -Filter *.java |
+    ForEach-Object { $_.FullName }
+# 版本相关的类（1.21.1 版）；1.20.1 版由 fabric 构建验证
+$sources += Get-ChildItem (Join-Path $root 'src\compat\v1211\java') -Recurse -Filter *.java |
     ForEach-Object { $_.FullName }
 $javac = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin\javac.exe' } else { 'javac' }
 
