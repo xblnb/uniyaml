@@ -31,13 +31,13 @@ public final class RecipeInfo {
     public static final String CODE = "UY200";
 
     private static final Map<String, String> DISPLAY = Map.of(
-            "create:crushing", "Create 粉碎",
-            "create:milling", "Create 研磨",
-            "create:pressing", "Create 压板",
-            "create:mixing", "Create 混合",
-            "minecraft:crafting_shapeless", "原版无序合成",
-            "minecraft:crafting_shaped", "原版有序合成",
-            "minecraft:smelting", "原版熔炼");
+            "create:crushing", com.uniyaml.lsp.L10n.tr("Create 粉碎", "Create crushing"),
+            "create:milling", com.uniyaml.lsp.L10n.tr("Create 研磨", "Create milling"),
+            "create:pressing", com.uniyaml.lsp.L10n.tr("Create 压板", "Create pressing"),
+            "create:mixing", com.uniyaml.lsp.L10n.tr("Create 混合", "Create mixing"),
+            "minecraft:crafting_shapeless", com.uniyaml.lsp.L10n.tr("原版无序合成", "Vanilla shapeless"),
+            "minecraft:crafting_shaped", com.uniyaml.lsp.L10n.tr("原版有序合成", "Vanilla shaped"),
+            "minecraft:smelting", com.uniyaml.lsp.L10n.tr("原版熔炼", "Vanilla smelting"));
 
     private RecipeInfo() {
     }
@@ -88,7 +88,7 @@ public final class RecipeInfo {
                 continue;
             }
             String message = "`" + type + "` · " + meta.display()
-                    + " · " + meta.fields().size() + " 字段";
+                    + " · " + meta.fields().size() + com.uniyaml.lsp.L10n.tr(" 字段", " fields");
             result.add(new Diagnostic(CODE, Severity.INFO, entry.keySpan(), message, null));
         }
         return result;
@@ -105,14 +105,14 @@ public final class RecipeInfo {
             text.append(" · ").append(meta.display());
         }
         if (!meta.fields().isEmpty()) {
-            text.append("\n\n字段 `").append(String.join(", ", meta.fields())).append('`');
+            text.append(com.uniyaml.lsp.L10n.tr("\n\n字段 `", "\n\nFields: `")).append(String.join(", ", meta.fields())).append('`');
         }
         if (!meta.required().isEmpty()) {
-            text.append("\n\n必填 `").append(String.join(", ", meta.required())).append('`');
+            text.append(com.uniyaml.lsp.L10n.tr("\n\n必填 `", "\n\nRequired: `")).append(String.join(", ", meta.required())).append('`');
         }
         String example = example(type);
         if (example != null) {
-            text.append("\n\n示例 `").append(example).append('`');
+            text.append(com.uniyaml.lsp.L10n.tr("\n\n示例 `", "\n\nExample: `")).append(example).append('`');
         }
         return text.toString();
     }
