@@ -8,7 +8,37 @@ VS Code 扩展只做 JSON-RPC 桥接。
 | 能力 | 说明 |
 | --- | --- |
 | 诊断 | UY 系列，带精确行列和 Quick Fix |
-| 补全 | 指令 / 类型 / 字段 / 物品 / 标签 / 流体 / 战利品表 / 客户端资源 |
+| 补全 | 路径分派：指令 / 类型 / 字段 / 物品 / 标签 / 流体 / 事件 / 动作 / 标签种类与成员 / 战利品表 / 客户端资源 |
+
+### 补全的上下文模型（与成熟 LSP 一致）
+
+补全不是"拿当前行做正则"，而是 **位置 → AST 节点 → 祖先键路径 → 槽位**：
+
+```
+CompletionContext.resolve(doc, line, ch)
+  → Ctx(path=["on","*","do","give","item"], slot=VALUE, key="item",
+        directive="on", flow=false, parsed=false)
+```
+
+- 文档能解析时用 `YamlReader` 的 AST（`keySpan` / 值 span / 序列项）逐层下钻；
+- 写到一半的非法 YAML（`type: minecraft:`、`{item: `）AST 会整体失败，
+  于是按**缩进重建祖先路径**，仍然带指令与槽位——这是成熟 LSP 的"tolerant parse"等价物；
+- 键识别支持键里带冒号（`c:ingots:`、`uniyaml:a:`）和 flow 一行两键（`give: {item: `）；
+- 分派按**路径形状**而不是固定下标，所以 block / flow、多一层少一层都能对上。
+
+| 上下文 | 给什么 |
+| --- | --- |
+| 顶层键 | 指令（已写的会过滤掉） |
+| `recipes:` 下一层 | 配方 id / 可填空模板 |
+| `recipes/<id>/type` 值 | 配方类型（内置 23 + 契约） |
+| `recipes/<id>` 键 | 该类型的字段 |
+| `datapack:` | 原样透传 JSON：只给路径键与引用（物品/附魔/战利品表），**不给配方语义** |
+| `on:` | 绑定键 → 事件名 → 动作名 → 动作字段 → 字段值（`give.item` 物品、`set_block.block` 方块） |
+| `tags:` | 种类 → 已有标签 id → `add`/`replace` → 成员（`#` 切标签） |
+
+回归保护：[tools/lsp-context-probe.js](../tools/lsp-context-probe.js) 用 8 个位置 + 10 条断言覆盖以上上下文，
+改补全先跑它。
+
 | Hover | 指令、字段、类型说明 |
 | 跳转定义 | 脚本内声明的 id 跳回声明处 |
 | 语义高亮 | 基于 YAML AST：键、字符串 id、数字、type 值 |
