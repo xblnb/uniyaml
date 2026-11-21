@@ -44,7 +44,13 @@ public final class CommonHooks {
         com.uniyaml.runtime.VariableStore.load(server);
 
         ScriptManager.ReloadResult result = null;
-        if (!ScriptManager.INSTANCE.isLoaded()) {
+        if (contractsRefreshed) {
+            com.uniyaml.core.contract.ContractLibrary.INSTANCE.load(
+                    com.uniyaml.platform.Platforms.get().configDir().resolve("uniyaml/contracts"));
+            com.uniyaml.core.contract.ContractLibrary.INSTANCE.setLenient(false);
+            com.uniyaml.probe.ContractProbeRunner.markApplied();
+        }
+        if (!ScriptManager.INSTANCE.isLoaded() || contractsRefreshed) {
             result = ScriptManager.INSTANCE.reload(server);
         }
 

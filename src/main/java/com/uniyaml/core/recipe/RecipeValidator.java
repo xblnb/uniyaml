@@ -113,6 +113,7 @@ public final class RecipeValidator {
     private static boolean validateFields(String id, String typeId, RecipeType type, YamlMap body,
                                           Map<String, Object> json, List<Diagnostic> diagnostics) {
         boolean ok = true;
+        boolean lenient = com.uniyaml.core.contract.ContractLibrary.INSTANCE.isLenient();
         Set<String> seen = new LinkedHashSet<>();
         YamlEntry patternEntry = null;
 
@@ -153,6 +154,10 @@ public final class RecipeValidator {
                 Object plain = toPlain(entry.value());
                 var contract = com.uniyaml.core.contract.ContractLibrary.INSTANCE.get(typeId);
                 if (contract.isPresent()) {
+                    if (lenient) {
+                        json.put(entry.key(), RecipeSugar.value(entry.key(), entry.value()));
+                        continue;
+                    }
                     var field = contract.get().field(entry.key());
                     if (field.isEmpty()) {
                         if (!com.uniyaml.core.contract.ContractLibrary.INSTANCE.isLenient()) {
@@ -172,11 +177,13 @@ public final class RecipeValidator {
                             }
                             for (Object key : element.keySet()) {
                                 if (!field.get().elementKeys().contains(String.valueOf(key))) {
-                                    diagnostics.add(Diagnostic.warning("UY048", entry.value().span(),
+                                    if (!lenient) {
+                                        diagnostics.add(Diagnostic.warning("UY048", entry.value().span(),
                                                     "字段 `" + entry.key() + "` 的元素里有 `" + key
                                                             + "`，不在契约允许的键里")
                                             .withHint("该字段元素可用键: "
                                                     + String.join(", ", field.get().elementKeys())));
+                                    }
                                 }
                             }
                         }
@@ -218,7 +225,7 @@ public final class RecipeValidator {
         } else {
             // 未内置的类型：如果加载了自动契约，就按契约检查必填
             var contract = com.uniyaml.core.contract.ContractLibrary.INSTANCE.get(typeId);
-            if (contract.isPresent()) {
+            if (contract.isPresent() && !lenient) {
                 for (var field : contract.get().fields()) {
                     if (field.required() && !seen.contains(field.name())) {
                         ok = false;

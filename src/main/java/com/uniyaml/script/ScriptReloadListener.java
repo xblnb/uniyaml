@@ -38,9 +38,8 @@ public final class ScriptReloadListener extends SimplePreparableReloadListener<V
 
         // 我们自己触发的资源重载会预先打标记：只需刷新数据，不必再跑一遍运行时指令
         boolean skipHandlers = ScriptManager.consumeHandlerSuppression();
-        boolean pendingContracts = com.uniyaml.probe.ContractProbeRunner
-                .isPending(com.uniyaml.platform.Platforms.get().configDir());
-        com.uniyaml.core.contract.ContractLibrary.INSTANCE.setLenient(pendingContracts);
+        com.uniyaml.core.contract.ContractLibrary.INSTANCE
+                .setLenient(!com.uniyaml.probe.ContractProbeRunner.isApplied());
         ScriptManager.ReloadResult result = ScriptManager.INSTANCE.reload(server, null, !skipHandlers);
 
         // 配方移除由 tick 代际检测驱动（RecipeRemover.onServerTick），
