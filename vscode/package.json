@@ -25,6 +25,10 @@
             {
                 "command": "uniyaml.replaceWithExample",
                 "title": "UniYAML: 替换为当前示例"
+            },
+            {
+                "command": "uniyaml.pickItem",
+                "title": "UniYAML: 选择物品（带图标）"
             }
         ],
         "configuration": {
@@ -76,6 +80,11 @@
             {
                 "command": "editor.action.triggerSuggest",
                 "key": "ctrl+alt+space",
+                "when": "editorTextFocus"
+            },
+            {
+                "command": "uniyaml.pickItem",
+                "key": "ctrl+alt+i",
                 "when": "editorTextFocus"
             }
         ],

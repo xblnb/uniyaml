@@ -1,6 +1,7 @@
 // UniYAML VS Code 扩展：零依赖，直接和 Java 语言服务器做 JSON-RPC。
 const vscode = require('vscode');
 const cp = require('child_process');
+const fs = require('fs');
 const path = require('path');
 const discover = require('./discover');
 const javaLocator = require('./java');
@@ -867,6 +868,85 @@ async function copyId(value) {
     vscode.window.setStatusBarMessage('UniYAML: 已复制 ' + value, 2000);
 }
 
+function readJsonFile(file) {
+    try {
+        return JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch {
+        return null;
+    }
+}
+
+function loadDisplayNames(root) {
+    const names = {};
+    const dir = path.join(root, 'config', 'uniyaml');
+    for (const locale of ['en_us', 'zh_cn']) {
+        const parsed = readJsonFile(path.join(dir, `names.${locale}.json`));
+        if (!parsed) {
+            continue;
+        }
+        const values = parsed.names || parsed;
+        for (const [id, name] of Object.entries(values)) {
+            if (typeof name === 'string' && name && !name.startsWith('%')) {
+                names[id] = name;
+            }
+        }
+    }
+    return names;
+}
+
+async function pickItem() {
+    const root = workspaceRoot();
+    if (!root) {
+        vscode.window.showWarningMessage('UniYAML: 请先打开包含 config/uniyaml 的实例目录');
+        return;
+    }
+    const registry = readJsonFile(path.join(root, 'config', 'uniyaml', 'registry.json'));
+    if (!registry) {
+        vscode.window.showWarningMessage('UniYAML: 没有 registry.json，请先启动一次服务端');
+        return;
+    }
+    const names = loadDisplayNames(root);
+    const client = readJsonFile(path.join(root, 'config', 'uniyaml', 'client.json'));
+    const textures = new Set(client && Array.isArray(client.textures) ? client.textures : []);
+    const ids = [...(registry.items || []), ...(registry.blocks || [])];
+    const items = ids.map((id) => {
+        const colon = id.indexOf(':');
+        const namespace = colon < 0 ? 'minecraft' : id.substring(0, colon);
+        const resource = colon < 0 ? id : id.substring(colon + 1);
+        let icon = null;
+        for (const kind of ['item', 'block']) {
+            if (textures.has(`${namespace}:${kind}/${resource}`)) {
+                icon = path.join(root, 'config', 'uniyaml', 'icons',
+                    namespace, kind, `${resource}.png`);
+                break;
+            }
+        }
+        return {
+            label: names[id] || id,
+            description: id,
+            iconPath: icon && fs.existsSync(icon) ? vscode.Uri.file(icon) : undefined,
+            id
+        };
+    });
+    items.sort((a, b) => a.label.localeCompare(b.label));
+    const picked = await vscode.window.showQuickPick(items, {
+        placeHolder: '选择物品 / 方块（可输入中文名或 id）',
+        matchOnDescription: true,
+        ignoreFocusOut: true
+    });
+    if (!picked) {
+        return;
+    }
+    const editor = vscode.window.activeTextEditor;
+    if (!editor) {
+        await vscode.env.clipboard.writeText(picked.id);
+        vscode.window.setStatusBarMessage('UniYAML: 已复制 ' + picked.id, 2000);
+        return;
+    }
+    await editor.edit((edit) => edit.replace(editor.selection, picked.id));
+    vscode.window.setStatusBarMessage('UniYAML: 已插入 ' + picked.id, 2000);
+}
+
 async function createIncludeFile(documentUri, relativePath) {
     if (!documentUri || !relativePath) {
         return;
@@ -912,7 +992,8 @@ function activate(context) {
         vscode.commands.registerCommand('uniyaml.replaceWithExample', replaceWithExample),
         vscode.commands.registerCommand('uniyaml.createIncludeFile', createIncludeFile),
         vscode.commands.registerCommand('uniyaml.renameAt', renameAt),
-        vscode.commands.registerCommand('uniyaml.copyId', copyId));
+        vscode.commands.registerCommand('uniyaml.copyId', copyId),
+        vscode.commands.registerCommand('uniyaml.pickItem', pickItem));
 
     // 只在本工作区确实有 UniYAML 文件时才启动（打开无关 YAML 时不打扰）
     const initial = vscode.workspace.textDocuments.find(isUniYamlDocument);

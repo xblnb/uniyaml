@@ -35,11 +35,41 @@ public final class ClientAssetsDump {
             Files.createDirectories(configDir);
             Files.writeString(file, com.uniyaml.core.JsonCanonical.write(root) + "\n",
                     StandardCharsets.UTF_8);
+            writeIcons(manager, configDir.resolve("icons"));
             com.uniyaml.UniYamlCommon.LOGGER.info(
                     "UniYAML: 已导出客户端资源清单（纹理/模型/声音）→ {}", file);
         } catch (Exception e) {
             com.uniyaml.UniYamlCommon.LOGGER.warn("UniYAML: 导出客户端资源清单失败", e);
         }
+    }
+
+    /** 把物品/方块贴图复制到本地 icons/；只写本机，不进 jar。 */
+    private static void writeIcons(ResourceManager manager, Path iconsDir) {
+        Map<ResourceLocation, Resource> found = manager.listResources("textures",
+                id -> (id.getPath().startsWith("textures/item/")
+                        || id.getPath().startsWith("textures/block/"))
+                        && id.getPath().endsWith(".png"));
+        int written = 0;
+        for (Map.Entry<ResourceLocation, Resource> entry : found.entrySet()) {
+            ResourceLocation id = entry.getKey();
+            String relative = id.getPath().substring("textures/".length());
+            Path target = iconsDir.resolve(id.getNamespace()).resolve(relative);
+            try {
+                long size = entry.getValue().open().available();
+                if (Files.isRegularFile(target) && Files.size(target) == size) {
+                    continue;
+                }
+                Files.createDirectories(target.getParent());
+                try (var stream = entry.getValue().open()) {
+                    Files.copy(stream, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
+                written++;
+            } catch (Exception ignored) {
+                // 单个贴图失败不影响其他图标
+            }
+        }
+        com.uniyaml.UniYamlCommon.LOGGER.info("UniYAML: 已导出 {} 张本地物品/方块贴图到 {}",
+                written, iconsDir);
     }
 
     private static Set<String> collect(ResourceManager manager, String directory, String suffix) {

@@ -59,3 +59,15 @@ Minecraft 数据包 IntelliSense 思路（实时诊断、补全、语义着色�
 
 都找不到时弹文件选择框，选中的路径会写回设置。这样从桌面图标启动、
 没有继承 PATH/JAVA_HOME 的 VS Code 也能跑。
+
+## 物品图标 QuickPick
+
+VS Code 的补全列表 `CompletionItem` 没有图片字段；要做 ProbeJS 那种行内贴图，走原生 QuickPick：
+
+- 客户端启动时把本机物品/方块贴图导出到 `config/uniyaml/icons/<ns>/<item|block>/<path>.png`；
+- 命令 `uniyaml.pickItem`（快捷键 `Ctrl+Alt+I`）打开原生 QuickPick；
+- 每项带 `iconPath`、中文名、id，支持输入过滤；
+- 选中后插入当前光标/替换选区；
+- 贴图只写本地，不随 jar 分发。
+
+这不是 LSP 补全列表，但完全是 VS Code 原生 UI，没有额外客户端。
