@@ -51,7 +51,44 @@ error[UY121]: 游戏报告了我们的内容 `uniyaml:modify/minecraft_blocks_ir
 | 修掉后 | `expected=190 problems=0 logHits=0`，退出码 0 |
 | 开发期抓到的真问题 | `create:pressing` 不允许 `processing_time`、`loot.modify` 子表用了不存在的 `minecraft:generic`、配方补丁 `to` 指向不存在的物品 |
 
+## 性能 / OOM / 存档污染
+
+预编译的本质是**启动一个无头服务端**，所以按服务端的标准对待它。
+
+### 性能（63 模组，实测）
+
+| 阶段 | 实测 |
+| --- | --- |
+| JVM + 模组加载 → `Done (6.6s)` | 6.6 s |
+| 强制数据重载 + 比对 + 写报告 | 4.0 s（`precompile total 4002 ms`） |
+| 整个进程（含 Gradle/启动器开销） | 44 s 内结束 |
+
+- 无客户端、无资源包、无窗口：`--nogui` + server launch target；
+- `-XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xshare:auto`：单次短命进程不追求吞吐，起得更快、内存更省；
+- **不 `saveAllChunks`**：直接退出，省掉收尾的世界写盘（旧实现 `halt(false)` 会存盘）。
+
+### OOM
+
+| 措施 | 作用 |
+| --- | --- |
+| `-Xmx`：`-MaxHeapMb` 指定；默认按空闲物理内存取 2–8 GB（free/3） | 60+ 模组需要余量，但不会吃满机器 |
+| `-XX:+ExitOnOutOfMemoryError` | OOM 立刻带码退出，不在 swap 里抖几分钟 |
+| `-XX:MaxMetaspaceSize=1g` | 模组元空间失控时快速失败 |
+| 退出路径：flush 后 `Runtime.halt(code)` | `System.exit` 会跑 NeoForge/ModLauncher 的 shutdown hook，**实测会挂住、进程不退**（日志已打"退出码 0"但 JVM 还活着）；halt 不跑 hook，也不存盘 |
+
+### 存档污染
+
+| 措施 | 说明 |
+| --- | --- |
+| `--universe <实例>/.uniyaml-precompile --world precompile` | 世界写进可丢弃目录，不碰 `saves/` 或开发用的 `runs/server/world` |
+| 从该目录作为 cwd 启动 | 让它读我们写的 `server.properties`（flat、无结构、`sync-chunk-writes=false`） |
+| 跑完删除该目录 | `-KeepWorld` 可保留排查；Gradle 路径留在 `runs/server/` 下（已 gitignore） |
+| `eula.txt` | 只在缺失时创建，跑完删除我们创建的那份 |
+
+实测：一次预编译前后，`runs/server/world` 的 mtime 停在更早的运行（23:15:15），本次（23:53）没有写过它。
+
 ## 边界
+
 
 - 资源包侧（模型/语言/贴图缺失）不在判据里：它们不会让数据包加载失败；
 - 世界生成只有重启后才进注册表，预编译只比对已加载部分；

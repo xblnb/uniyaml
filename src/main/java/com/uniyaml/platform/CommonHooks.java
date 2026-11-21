@@ -116,6 +116,7 @@ public final class CommonHooks {
             return;
         }
         var log = com.uniyaml.UniYamlCommon.LOGGER;
+        long started = System.currentTimeMillis();
         log.info("UniYAML: 预编译模式（无客户端），加载完成后自动退出");
         server.reloadResources(server.getPackRepository().getSelectedIds())
                 .whenComplete((ignored, error) -> server.execute(() -> {
@@ -140,8 +141,15 @@ public final class CommonHooks {
                             report.summary(), dir.resolve("last-run.diag"), RealRunReport.logFile(server));
                     int code = report.ok() ? 0 : 2;
                     log.info("UniYAML: 预编译{}，退出码 {}", report.ok() ? "通过" : "失败", code);
-                    server.halt(false);
-                    System.exit(code);
+                    // 不调用 halt：halt 会 saveAllChunks。预编译用的是可丢弃的临时世界，
+                    // 既不该写盘拖慢收尾，也不该留下任何存档。
+                    log.info("UniYAML: precompile total {} ms",
+                            System.currentTimeMillis() - started);
+                    // System.exit 会跑 NeoForge/ModLauncher 的 shutdown hook，实测会挂住（进程不退）；
+                    // 预编译要的是"立刻退"，所以把日志刷出去后强制 halt，不跑 hook、也不保存世界。
+                    System.out.flush();
+                    System.err.flush();
+                    Runtime.getRuntime().halt(code);
                 }));
     }
 

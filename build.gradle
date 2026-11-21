@@ -71,6 +71,12 @@ runs {
         // 无客户端加载模组与数据包 → 把游戏没接受的内容映射回脚本行 → 按结果退出
         if (project.hasProperty('precompile') || project.hasProperty('validate')) {
             systemProperty 'uniyaml.precompile', 'true'
+            // 世界隔离：预编译只把数据包载入一遍，世界放进可丢弃的目录，跑完可以整目录删掉，
+            // 不碰玩家/开发存档（--universe 与 --world 是原版服务端参数）
+            programArgument '--universe'
+            programArgument file('runs/server/.uniyaml-precompile').absolutePath
+            programArgument '--world'
+            programArgument 'probe'
         }
     }
 

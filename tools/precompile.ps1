@@ -1,16 +1,23 @@
-# Lightweight "real run" launcher for UniYAML.
+# Lightweight precompile launcher for UniYAML.
 #
-#   .\tools\run-real.ps1 -Instance "D:\instances\my-pack"
-#   .\tools\run-real.ps1 -Instance "..." -DryRun      # print/write the argfile, run nothing
+#   .\tools\precompile.ps1 -Instance "D:\instances\my-pack"
+#   .\tools\precompile.ps1 -Instance "..." -DryRun        # print the argfile, run nothing
+#   .\tools\precompile.ps1 -Instance "..." -MaxHeapMb 4096
 #
 # What it does: read the NeoForge profile the player already installed
 # (versions/neoforge-*/neoforge-*.json), assemble its libraries into a classpath,
-# write a Java @argfile, and start the *server* launch target with our validation
-# switch. No client, no window, no assets, no world UI - the game logs go straight
-# to this console (stdio is inherited, nothing is captured or rewritten).
+# write a Java @argfile, and start the *server* launch target with the precompile
+# switch. No client, no window, no assets - the game logs go straight to this
+# console (stdio is inherited, nothing is captured or rewritten).
 #
-# Why an argfile: the classpath of a modded instance is far longer than the
-# Windows command line limit.
+# Hardening (a headless server is a real JVM, so treat it like one):
+#   * heap: auto-sized from free RAM (2-8 GB) unless -MaxHeapMb is given;
+#   * OOM: -XX:+ExitOnOutOfMemoryError so a bad pack dies with a clear exit code
+#     instead of thrashing swap for minutes;
+#   * saves: the world lives in <instance>\.uniyaml-precompile and is deleted
+#     afterwards (--universe/--world are vanilla server arguments), so the
+#     player's saves are never touched;
+#   * eula.txt: created only if missing, and removed again when we created it.
 #
 # ASCII-only on purpose: Windows PowerShell reads BOM-less scripts as ANSI.
 
@@ -18,7 +25,8 @@ param(
     [Parameter(Mandatory = $true)][string]$Instance,
     [string]$Version = '',
     [string]$Java = '',
-    [int]$MaxHeapMb = 2048,
+    [int]$MaxHeapMb = 0,
+    [switch]$KeepWorld,
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
@@ -57,7 +65,6 @@ if (-not $mainClass) { Fail "profile has no mainClass: $($profile.FullName)" }
 
 $librariesDir = Join-Path $instanceDir 'libraries'
 $classpath = New-Object System.Collections.Generic.List[string]
-$natives = New-Object System.Collections.Generic.List[string]
 foreach ($library in $data.libraries) {
     $artifact = $null
     if ($library.downloads -and $library.downloads.artifact) {
@@ -74,18 +81,26 @@ foreach ($library in $data.libraries) {
     if (-not $artifact) { continue }
     $full = Join-Path $librariesDir $artifact
     if (Test-Path $full) { $classpath.Add($full) }
-    $native = $null
-    if ($library.downloads -and $library.downloads.classifiers) {
-        $native = $library.downloads.classifiers.'natives-windows'
-    }
-    if ($native -and $native.path) {
-        $nativeDir = Join-Path $instanceDir ('uniyaml-natives\' + [IO.Path]::GetFileNameWithoutExtension($native.path))
-        $natives.Add($nativeDir)
-    }
 }
 
 if ($classpath.Count -eq 0) {
     Fail "no libraries resolved from $($profile.FullName); run the vanilla launcher once so it downloads them"
+}
+
+# ---- heap: 2-8 GB, from free physical RAM (a 60-mod pack needs headroom) ----
+if ($MaxHeapMb -le 0) {
+    $freeMb = 0
+    try {
+        $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
+        $freeMb = [int]($os.FreePhysicalMemory / 1KB)
+    } catch {
+        $freeMb = 0
+    }
+    if ($freeMb -le 0) {
+        $MaxHeapMb = 2048
+    } else {
+        $MaxHeapMb = [int]([math]::Min(8192, [math]::Max(2048, $freeMb / 3)))
+    }
 }
 
 $separator = ';'
@@ -101,6 +116,7 @@ function Expand-Placeholders([string]$text) {
     $result = $result.Replace('${assets_index_name}', [string]$data.assetIndex.id)
     return $result
 }
+
 # JVM arguments from the profile, minus client-only placeholders we cannot resolve.
 $jvm = New-Object System.Collections.Generic.List[string]
 if ($data.arguments -and $data.arguments.jvm) {
@@ -110,17 +126,45 @@ if ($data.arguments -and $data.arguments.jvm) {
         $jvm.Add($expanded)
     }
 }
-# Our own: light startup + the validation switch. No assets, no client.
+
+# ---- world isolation: throwaway universe directory ----
+$universeDir = Join-Path $instanceDir '.uniyaml-precompile'
+$eulaPath = Join-Path $instanceDir 'eula.txt'
+$createdEula = -not (Test-Path $eulaPath)
+if (-not $DryRun) {
+    if ($createdEula) {
+        Set-Content -LiteralPath $eulaPath -Value 'eula=true' -Encoding ASCII
+    }
+    if (-not (Test-Path $universeDir)) {
+        New-Item -ItemType Directory -Path $universeDir | Out-Null
+    }
+    # flat world, no structures: we never look at the world, only at the data reload
+    $properties = @(
+        'level-type=minecraft\:flat',
+        'generate-structures=false',
+        'spawn-protection=0',
+        'online-mode=false',
+        'sync-chunk-writes=false',
+        'max-tick-time=-1',
+        'allow-nether=false',
+        'enable-command-block=false'
+    )
+    Set-Content -LiteralPath (Join-Path $universeDir 'server.properties') -Value $properties -Encoding ASCII
+}
+
+# ---- JVM: light startup + fail-fast on OOM ----
 $jvm.Add('-Xmx' + $MaxHeapMb + 'm')
+$jvm.Add('-Xms512m')
 $jvm.Add('-XX:+UseSerialGC')
 $jvm.Add('-XX:TieredStopAtLevel=1')
 $jvm.Add('-Xshare:auto')
+$jvm.Add('-XX:+ExitOnOutOfMemoryError')
+$jvm.Add('-XX:MaxMetaspaceSize=1g')
 $jvm.Add('-Dfml.queryResult=confirm')
 $jvm.Add('-Duniyaml.precompile=true')
 $jvm.Add('-Dforge.logging.console.level=info')
 
-# Game arguments: take the profile's, flip the launch target to the server,
-# and force --nogui + the instance game dir.
+# ---- game arguments: server target, no GUI, isolated world ----
 $game = New-Object System.Collections.Generic.List[string]
 $launchTargetSeen = $false
 if ($data.arguments -and $data.arguments.game) {
@@ -148,6 +192,10 @@ if (-not $launchTargetSeen) {
 $game.Add('--nogui')
 $game.Add('--gameDir')
 $game.Add($instanceDir)
+$game.Add('--universe')
+$game.Add($universeDir)
+$game.Add('--world')
+$game.Add('precompile')
 
 $argfile = Join-Path $instanceDir 'uniyaml-run.args'
 $lines = New-Object System.Collections.Generic.List[string]
@@ -170,6 +218,8 @@ if ($javaExe -eq '') {
 
 Write-Host "precompile: profile   $($profile.FullName)"
 Write-Host "precompile: classpath $($classpath.Count) jars"
+Write-Host "precompile: heap      ${MaxHeapMb}m (ExitOnOutOfMemoryError, SerialGC, C1 only)"
+Write-Host "precompile: world     $universeDir (deleted afterwards unless -KeepWorld)"
 Write-Host "precompile: argfile   $argfile"
 Write-Host "precompile: java      $javaExe"
 Write-Host "precompile: target    forgeserver (no client, no assets, --nogui)"
@@ -183,8 +233,28 @@ if ($DryRun) {
     exit 0
 }
 
-& $javaExe "@$argfile"
-$code = $LASTEXITCODE
+$started = Get-Date
+# run from the throwaway universe dir so server.properties (flat world, no structures) is the one used
+Push-Location -LiteralPath $universeDir
+try {
+    & $javaExe "@$argfile"
+    $code = $LASTEXITCODE
+} finally {
+    Pop-Location
+}
+$elapsed = [int]((Get-Date) - $started).TotalSeconds
+
+# ---- cleanup: never leave a save or a world behind ----
+if (-not $KeepWorld) {
+    if (Test-Path -LiteralPath $universeDir) {
+        Remove-Item -LiteralPath $universeDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+if ($createdEula -and (Test-Path -LiteralPath $eulaPath)) {
+    Remove-Item -LiteralPath $eulaPath -Force -ErrorAction SilentlyContinue
+}
+
 Write-Host ''
-Write-Host "precompile: game exited with $code (0 = accepted, 2 = rejected, see $instanceDir\config\uniyaml\last-run.json)"
+Write-Host "precompile: game exited with $code (0 = accepted, 2 = rejected) after ${elapsed}s"
+Write-Host "precompile: report $instanceDir\config\uniyaml\last-run.json"
 exit $code
