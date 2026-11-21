@@ -33,6 +33,15 @@ const doc = [
     ''
 ].join('\n');
 fs.writeFileSync(file, doc, 'utf8');
+// 有零启动扫描的快照就带上，否则物品补全必然是 0 项（看不到候选集是否"对"）
+const scan = path.join(root, 'x-lint', 'scan-out');
+if (fs.existsSync(scan)) {
+    for (const name of ['registry.json', 'names.en_us.json']) {
+        if (fs.existsSync(path.join(scan, name))) {
+            fs.copyFileSync(path.join(scan, name), path.join(work, 'config', 'uniyaml', name));
+        }
+    }
+}
 const uri = 'file:///' + file.replace(/\\/g, '/');
 
 const server = spawn(java, ['-Dfile.encoding=UTF-8', '-cp', `${classes};${snake}`,
@@ -84,6 +93,12 @@ const labels = (result) => {
         ['配方体内部空行（第 10 行缩进 4）', 9, 4],
         ['flow 映射里的物品槽（give: {item: ）', 13, 27],
     ];
+    let failures = 0;
+    const check = (ok, name, detail) => {
+        console.log(`  [${ok ? 'OK' : 'FAIL'}]   ${name}${ok ? '' : '  <- ' + detail}`);
+        if (!ok) failures++;
+    };
+
     for (const [name, line, character] of probes) {
         const result = await request('textDocument/completion', {
             textDocument: { uri }, position: { line, character }
@@ -91,8 +106,18 @@ const labels = (result) => {
         const list = labels(result);
         console.log(`\n[${name}] 共 ${list.length} 项，前 8 个：`);
         console.log('  ' + (list.slice(0, 8).join(' | ') || '（无）'));
+        if (name.startsWith('loot JSON')) {
+            check(!list.some((l) => String(l).startsWith('minecraft:crafting_')),
+                '战利品 JSON 的 type 不再给配方类型', list.slice(0, 3).join(','));
+        } else if (name.startsWith('配方体')) {
+            check(list.includes('ingredients'), '配方体内部给字段', list.join(','));
+        } else if (name.startsWith('flow')) {
+            check(list.length > 0, 'flow 映射里的物品槽有候选', '0 项');
+            check(list.every((l) => String(l).includes(':')), '候选都是 namespace:id', list.slice(0, 3).join(','));
+        }
     }
     send({ id: 99, method: 'shutdown' });
     send({ method: 'exit' });
-    setTimeout(() => { server.kill(); process.exit(0); }, 200);
+    console.log(failures === 0 ? '\nLSP-CONTEXT: OK' : `\nLSP-CONTEXT: FAILED (${failures})`);
+    setTimeout(() => { server.kill(); process.exit(failures === 0 ? 0 : 1); }, 200);
 })().catch((e) => { console.error('probe failed:', e.message); server.kill(); process.exit(1); });

@@ -53,20 +53,101 @@ public final class LspFeatures {
 
     // ---------------------------------------------------------------- 补全
 
+    /**
+     * flow 风格里的值槽候选：{@code give: {item: |}}、{@code result: {id: |}}。
+     *
+     * <p>AST 对"空值"给不出节点（`{item: }` 的值是 null），但键名是确定的，
+     * 于是按键的语义给候选：item/id → 物品，tag → 标签，fluid → 流体。</p>
+     */
+    private static List<Object> flowValueItems(String key, String line, int character) {
+        if (key == null || key.isEmpty()) {
+            return null;
+        }
+        String token = inlineValue(line, key, character);
+        boolean quoted = token.startsWith("\"") || token.startsWith("'");
+        String bare = token.replaceAll("^[\"']", "");
+        return switch (key) {
+            case "item", "id", "ingredient", "result" -> itemItems(bare);
+            case "tag" -> tagItems(bare.startsWith("#") ? bare.substring(1) : bare,
+                    bare.startsWith("#"), quoted);
+            case "fluid" -> fluidItems(bare);
+            default -> null;
+        };
+    }
+
+    /** 取 {@code key:} 之后、光标之前的文本（去掉引号）。 */
+    private static String inlineValue(String line, String key, int character) {
+        int limit = Math.min(character, line.length());
+        int colon = line.lastIndexOf(key + ":", limit);
+        if (colon < 0) {
+            return "";
+        }
+        String rest = line.substring(colon + key.length() + 1, limit).trim();
+        if (rest.startsWith("\"") || rest.startsWith("'")) {
+            rest = rest.substring(1);
+        }
+        if (rest.endsWith("\"") || rest.endsWith("'")) {
+            rest = rest.substring(0, rest.length() - 1);
+        }
+        return rest;
+    }
+
     public static List<Object> completion(Doc doc, int line, int character, Path workspaceRoot) {
         List<String> lines = doc.lines();
         String current = line < lines.size() ? lines.get(line) : "";
         String prefix = current.substring(0, Math.min(character, current.length()));
+
+        // 语义上下文：指令 / 祖先键路径 / 键槽或值槽 / 是否 flow 风格。
+        // 先拿到它，再决定给什么候选——而不是拿当前行做正则猜。
+        CompletionContext.Ctx ctx = CompletionContext.resolve(doc, line, character);
 
         List<Object> composition = compositionItems(doc, prefix);
         if (composition != null) {
             return composition;
         }
 
-        if (prefix.matches(".*\\btype:\\s*[^#]*")) {
+        // datapack: 里面是原样透传的 JSON，不参与 YAML 语义补全
+        // （以前这里会掉进下面的 `type:` 正则，给出一堆配方类型）
+        if (ctx.in("datapack")) {
+            DatapackContext datapack = datapackContext(lines, line);
+            if (datapack != null) {
+                List<Object> datapackItems = datapackItems(datapack, lines, line, prefix);
+                if (datapackItems != null) {
+                    return datapackItems;
+                }
+            }
+            // 引用类补全（附魔/属性/物品/战利品表）在 datapack 里仍然有用
+            List<Object> universe = universeReferenceItems(prefix);
+            if (universe != null) {
+                return universe;
+            }
+            List<Object> assets = assetReferenceItems(prefix);
+            if (assets != null) {
+                return assets;
+            }
+            List<Object> loot = lootItems(lines, line, prefix);
+            return loot != null ? loot : List.of();
+        }
+
+        // flow 风格里的值槽（`give: {item: `）：AST 定位不到空值，但键是确定的
+        if (ctx.flow() && ctx.slot() == CompletionContext.Slot.VALUE) {
+            List<Object> inline = flowValueItems(ctx.key(), current, character);
+            if (inline != null) {
+                return inline;
+            }
+        }
+
+        // `type:` 只在配方体里给配方类型；战利品/数据包里的 type 不是配方类型
+        if (ctx.slot() == CompletionContext.Slot.VALUE && "type".equals(ctx.key())
+                && ctx.in("recipes")) {
             return typeItems();
         }
-        if (prefix.matches(".*\\btemplates?:\\s*[^#]*")) {
+        if (ctx.slot() == CompletionContext.Slot.KEY && "recipes".equals(ctx.directive())
+                && ctx.path().size() == 1) {
+            return recipeBodyTemplates(2, nextRecipeId(lines));
+        }
+        // 配方体里的 `template:` 才给模板名
+        if (current.contains("template:")) {
             return templateItems(doc, workspaceRoot);
         }
 
