@@ -84,3 +84,23 @@ VS Code 的补全列表 `CompletionItem` 没有图片字段；要做 ProbeJS 那
 - 图标来自 `config/uniyaml/icons`；
 - 客户端只把本机贴图写到本地，不随包分发；
 - 关闭设置即可恢复纯文本。
+## 配方信息提示
+
+配方 key 上有一层轻量提示，不抢诊断：
+
+- 蓝色 Information 波浪线（`UY200`）；
+- 消息只写类型、显示名、字段数：
+  ```
+  `create:crushing` · Create 粉碎 · 4 字段
+  ```
+- Hover 卡片补充：
+  - 字段列表；
+  - 必填字段；
+  - 第一条基线配方作为示例。
+
+设计原则：
+
+- 不在信息里重复整张契约；
+- 不把“影响分析”混进这层提示；
+- 蓝色是 Information，不是警告/错误；
+- 用户关闭 `diagnostics` 时不会影响 Hover。

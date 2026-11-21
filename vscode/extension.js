@@ -330,7 +330,10 @@ function applyDiagnostics(params) {
     const uri = vscode.Uri.parse(params.uri);
     const items = (params.diagnostics || []).map((item) => {
         const diagnostic = new vscode.Diagnostic(toRange(item.range), item.message,
-            item.severity === 1 ? vscode.DiagnosticSeverity.Error : vscode.DiagnosticSeverity.Warning);
+            item.severity === 1 ? vscode.DiagnosticSeverity.Error
+                : item.severity === 2 ? vscode.DiagnosticSeverity.Warning
+                    : item.severity === 3 ? vscode.DiagnosticSeverity.Information
+                        : vscode.DiagnosticSeverity.Hint);
         diagnostic.code = item.code;
         diagnostic.source = 'uniyaml';
         return diagnostic;

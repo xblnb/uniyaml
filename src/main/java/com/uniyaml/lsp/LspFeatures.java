@@ -1940,6 +1940,10 @@ public final class LspFeatures {
             return null;
         }
         String text = lines.get(line);
+        Object recipeInfo = RecipeInfo.hover(doc, line, character);
+        if (recipeInfo != null) {
+            return recipeInfo;
+        }
         Object compositionHover = compositionHover(doc, text, character);
         if (compositionHover != null) {
             return compositionHover;

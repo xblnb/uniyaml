@@ -243,6 +243,8 @@ public final class LspMain {
                     CompiledScript compiled = new ScriptCompiler(REGISTRY)
                             .compile(new SourceFile(doc.path(), doc.text()));
                     List<Diagnostic> pulled = new ArrayList<>(compiled.diagnostics());
+                    pulled.addAll(RecipeInfo.diagnostics(
+                            new SourceFile(doc.path(), doc.text())));
                     if (isIncludedFragment(doc.path())) {
                         pulled.removeIf(d -> "UY007".equals(d.code()));
                     }
@@ -337,6 +339,8 @@ public final class LspMain {
                 .compile(new SourceFile(document.path, document.text));
         List<Diagnostic> diagnostics = new ArrayList<>(compiled.diagnostics());
         diagnostics.addAll(templateDiagnostics);
+        diagnostics.addAll(RecipeInfo.diagnostics(
+                new SourceFile(document.path, document.text)));
 
         List<Instruction> instructions = compiled.instructions();
 
@@ -379,7 +383,8 @@ public final class LspMain {
             for (Diagnostic diagnostic : group.getValue()) {
                 Map<String, Object> item = new LinkedHashMap<>();
                 item.put("range", range(diagnostic.span()));
-                item.put("severity", diagnostic.isError() ? 1 : 2);
+                item.put("severity", diagnostic.severity() == com.uniyaml.core.Severity.INFO
+                    ? 3 : (diagnostic.isError() ? 1 : 2));
                 item.put("code", diagnostic.code());
                 item.put("source", "uniyaml");
                 item.put("message", diagnostic.hint() == null || diagnostic.hint().isBlank()
@@ -468,7 +473,8 @@ public final class LspMain {
         for (Diagnostic diagnostic : diagnostics) {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("range", range(diagnostic.span()));
-            item.put("severity", diagnostic.isError() ? 1 : 2);
+            item.put("severity", diagnostic.severity() == com.uniyaml.core.Severity.INFO
+                    ? 3 : (diagnostic.isError() ? 1 : 2));
             item.put("code", diagnostic.code());
             item.put("source", "uniyaml");
             item.put("message", diagnostic.hint() == null || diagnostic.hint().isBlank()
