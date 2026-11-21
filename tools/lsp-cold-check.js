@@ -42,18 +42,25 @@ function prepare(kind) {
     fs.mkdirSync(scripts, { recursive: true });
     const file = path.join(scripts, 'probe.yaml');
     fs.writeFileSync(file, doc, 'utf8');
-    if (kind === 'warm') {
+    // cold：什么都不放；scan：只放零启动扫描的产物；warm：放运行过游戏的完整快照
+    const scanSource = path.join(root, 'x-lint', 'scan-out');
+    if (kind === 'scan' || kind === 'warm') {
         const target = path.join(work, 'config', 'uniyaml');
-        for (const name of ['registry.json', 'recipes.json', 'universe.json',
-            'names.en_us.json', 'client.json']) {
-            const source = path.join(warmSource, name);
+        const from = kind === 'scan' ? scanSource : warmSource;
+        const names = kind === 'scan'
+            ? ['registry.json', 'universe.json', 'names.en_us.json', 'names.zh_cn.json']
+            : ['registry.json', 'recipes.json', 'universe.json', 'names.en_us.json', 'client.json'];
+        for (const name of names) {
+            const source = path.join(from, name);
             if (fs.existsSync(source)) {
                 fs.copyFileSync(source, path.join(target, name));
             }
         }
-        const contracts = path.join(warmSource, 'contracts');
-        if (fs.existsSync(contracts)) {
-            fs.cpSync(contracts, path.join(target, 'contracts'), { recursive: true });
+        if (kind === 'warm') {
+            const contracts = path.join(warmSource, 'contracts');
+            if (fs.existsSync(contracts)) {
+                fs.cpSync(contracts, path.join(target, 'contracts'), { recursive: true });
+            }
         }
     }
     return { work, file };
@@ -162,19 +169,23 @@ function labelCount(value) {
 }
 
 (async () => {
-    const cold = await session(prepare('cold'));
-    const warm = await session(prepare('warm'));
+    const modes = ['cold', 'scan', 'warm'];
+    const results = {};
+    for (const mode of modes) {
+        results[mode] = await session(prepare(mode));
+    }
 
     const codes = (set) => [...new Set(set.diagnostics.map(d => d.code))].join(', ') || '（无）';
-    console.log('\n=== 冷启动 vs 有快照（同一份脚本）===');
-    console.log('诊断码      cold: ' + codes(cold));
-    console.log('            warm: ' + codes(warm));
-    console.log('指令补全     cold: ' + labelCount(cold.directive) + ' 项   warm: ' + labelCount(warm.directive) + ' 项');
-    console.log('物品补全     cold: ' + labelCount(cold.completion) + ' 项   warm: ' + labelCount(warm.completion) + ' 项');
-    console.log('类型悬停     cold: ' + (cold.hoverType ? '有' : '无') + '   warm: ' + (warm.hoverType ? '有' : '无'));
-    const has = (s, code) => s.diagnostics.some(d => d.code === code);
+    const has = (set, code) => set.diagnostics.some(d => d.code === code);
+    const pad = (text) => text.padEnd(12);
+    console.log('\n=== 冷启动 / 零启动扫描 / 完整快照（同一份脚本）===');
+    console.log(pad('') + modes.map(pad).join(''));
+    console.log(pad('诊断码') + modes.map(m => pad(codes(results[m]))).join(''));
+    console.log(pad('指令补全') + modes.map(m => pad(labelCount(results[m].directive) + ' 项')).join(''));
+    console.log(pad('物品补全') + modes.map(m => pad(labelCount(results[m].completion) + ' 项')).join(''));
+    console.log(pad('类型悬停') + modes.map(m => pad(results[m].hoverType ? '有' : '无')).join(''));
     for (const code of ['UY020', 'UY038', 'UY040', 'UY042']) {
-        console.log(`${code}       cold: ${has(cold, code) ? '有' : '无'}   warm: ${has(warm, code) ? '有' : '无'}`);
+        console.log(pad(code) + modes.map(m => pad(has(results[m], code) ? '有' : '无')).join(''));
     }
     console.log('');
 })();

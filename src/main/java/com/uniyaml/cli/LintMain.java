@@ -74,6 +74,9 @@ public final class LintMain {
         boolean contractsReport = false;
         boolean versionCheck = false;
         boolean safetyCheck = false;
+        Path scanDir = null;
+        Path scanOut = null;
+        Path vanillaJar = null;
         com.uniyaml.core.McVersion targetVersion = null;
         boolean conformanceCheck = false;
         boolean conformanceWrite = false;
@@ -164,6 +167,27 @@ public final class LintMain {
                 }
                 case "--version-check" -> versionCheck = true;
                 case "--safety-check" -> safetyCheck = true;
+                case "--scan" -> {
+                    if (i + 1 >= args.length) {
+                        System.err.println("--scan 需要实例目录（包含 mods/ 与 versions/）");
+                        return;
+                    }
+                    scanDir = Path.of(args[++i]);
+                }
+                case "--scan-out" -> {
+                    if (i + 1 >= args.length) {
+                        System.err.println("--scan-out 需要一个输出目录");
+                        return;
+                    }
+                    scanOut = Path.of(args[++i]);
+                }
+                case "--vanilla" -> {
+                    if (i + 1 >= args.length) {
+                        System.err.println("--vanilla 需要原版 jar 路径");
+                        return;
+                    }
+                    vanillaJar = Path.of(args[++i]);
+                }
                 case "--contracts" -> contractsCheck = true;
                 case "--contracts-report" -> contractsReport = true;
                 case "--conformance" -> conformanceCheck = true;
@@ -274,6 +298,11 @@ public final class LintMain {
 
         if (safetyCheck) {
             runSafetyCheck(out);
+            return;
+        }
+
+        if (scanDir != null) {
+            runScan(scanDir, vanillaJar, scanOut, out);
             return;
         }
 
@@ -761,6 +790,52 @@ public final class LintMain {
     private static int check(boolean condition, String description, PrintStream out) {
         out.println((condition ? "  [OK]   " : "  [FAIL] ") + description);
         return condition ? 0 : 1;
+    }
+
+    /**
+     * 零启动扫描：不运行游戏，只读实例里的 jar，写出 LSP 需要的快照。
+     *
+     * <p>用途：新装一个整合包、还没启动过游戏时，编辑器就已经能补全物品 id、
+     * 检查引用是否存在——这是"必须启动一次游戏"之外的另一条路。</p>
+     */
+    private static void runScan(Path instanceDir, Path vanillaJar, Path scanOut, PrintStream out) {
+        out.println("\n== 零启动扫描 ==");
+        out.printf("实例 %s%n", instanceDir.toAbsolutePath());
+        if (vanillaJar != null) {
+            out.printf("原版 jar %s%n", vanillaJar.toAbsolutePath());
+        }
+        long started = System.nanoTime();
+        var result = com.uniyaml.core.scan.InstanceScan.scan(instanceDir, vanillaJar);
+        Path target = scanOut != null ? scanOut
+                : instanceDir.resolve("config").resolve("uniyaml");
+        // 真实快照（跑过游戏导出的）比扫描更准（99% vs 84% 精确）：默认不覆盖
+        if (scanOut == null && com.uniyaml.core.scan.InstanceScan.hasRuntimeSnapshot(target)) {
+            out.println("该实例已有一份跑过游戏导出的真实快照，扫描结果精度更低，默认不覆盖。");
+            out.println("要写到别处：--scan-out <目录>；确认要覆盖：先删掉 config/uniyaml 下的快照。");
+            System.exit(1);
+            return;
+        }
+        try {
+            com.uniyaml.core.scan.InstanceScan.write(target, result);
+        } catch (IOException e) {
+            out.println("写出快照失败: " + e.getMessage());
+            System.exit(1);
+            return;
+        }
+        long elapsed = (System.nanoTime() - started) / 1_000_000L;
+
+        out.printf("扫描 %d 个 jar，用时 %d ms%n", result.jars(), elapsed);
+        out.printf("物品 %d、方块 %d、物品标签 %d、方块标签 %d%n",
+                result.items().size(), result.blocks().size(),
+                result.itemTags().size(), result.blockTags().size());
+        out.printf("显示名 en_us %d / zh_cn %d%n",
+                result.namesEn().size(), result.namesZh().size());
+        for (var entry : result.universe().entrySet()) {
+            out.printf("注册表 %-12s %d%n", entry.getKey(), entry.getValue().size());
+        }
+        result.notes().stream().limit(5).forEach(note -> out.println("  " + note));
+        out.printf("已写出快照 → %s%n", target.toAbsolutePath());
+        out.println("仍需要启动游戏才能拿到的：契约（codec 探测）、代码侧注册表（属性/效果/音效）。");
     }
 
     /**
