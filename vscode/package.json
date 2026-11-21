@@ -33,6 +33,10 @@
             {
                 "command": "uniyaml.safeDelete",
                 "title": "UniYAML: 安全删除/影响分析"
+            },
+            {
+                "command": "uniyaml.showImpact",
+                "title": "UniYAML: Show Impact（查看影响）"
             }
         ],
         "configuration": {
@@ -99,6 +103,11 @@
             {
                 "command": "uniyaml.safeDelete",
                 "key": "ctrl+alt+shift+d",
+                "when": "editorTextFocus"
+            },
+            {
+                "command": "uniyaml.showImpact",
+                "key": "ctrl+alt+shift+i",
                 "when": "editorTextFocus"
             }
         ],

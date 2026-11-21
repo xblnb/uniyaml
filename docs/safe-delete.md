@@ -86,7 +86,7 @@
 
 1. 打开 `demo/instance/config/uniyaml/scripts/impact_demo.yaml`；
 2. 光标放在配方 id 上；
-3. `Ctrl+Alt+Shift+D`；
+3. `Ctrl+Alt+Shift+D`；\n4. `Ctrl+Alt+Shift+I` 直接打开当前配方的影响报告；
 4. QuickPick 显示影响数量；
-5. “查看完整影响”检查报告；
+5. “查看完整影响”检查报告（或 `Ctrl+Alt+Shift+I`）；
 6. “仍然删除”后确认配方块被完整删除。

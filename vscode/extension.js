@@ -1079,6 +1079,25 @@ async function showImpactReport(impact) {
     });
 }
 
+async function showImpactNow() {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || !isUniYamlDocument(editor.document)) {
+        vscode.window.showWarningMessage('UniYAML: 请在 YAML 配方声明上查看影响');
+        return;
+    }
+    const position = editor.selection.active;
+    const impact = await request('uniyaml/impact', {
+        textDocument: { uri: documentId(editor.document) },
+        position: { line: position.line, character: position.character }
+    });
+    if (!impact || impact.error) {
+        vscode.window.showWarningMessage('UniYAML: '
+            + ((impact && impact.error) || '影响分析失败'));
+        return;
+    }
+    await showImpactReport(impact);
+}
+
 async function safeDelete(uri, line, character) {
     let document;
     if (uri) {
@@ -1181,6 +1200,7 @@ function activate(context) {
         vscode.commands.registerCommand('uniyaml.renameAt', renameAt),
         vscode.commands.registerCommand('uniyaml.copyId', copyId),
         vscode.commands.registerCommand('uniyaml.safeDelete', safeDelete),
+        vscode.commands.registerCommand('uniyaml.showImpact', showImpactNow),
         vscode.commands.registerCommand('uniyaml.pickItem', pickItem));
 
     // 只在本工作区确实有 UniYAML 文件时才启动（打开无关 YAML 时不打扰）
@@ -1230,6 +1250,24 @@ function activate(context) {
             semanticProvider, semanticLegend)
     );
     log('providers registered');
+    let healthFailures = 0;
+    const healthTimer = setInterval(() => {
+        if (server && server.exitCode === null && !server.killed) {
+            healthFailures = 0;
+            return;
+        }
+        if (server) {
+            log('LSP health check: process dead');
+            server = null;
+        }
+        if (healthFailures >= 5) {
+            return;
+        }
+        healthFailures++;
+        start(context, vscode.window.activeTextEditor
+            ? vscode.window.activeTextEditor.document : undefined);
+    }, 5000);
+    context.subscriptions.push({ dispose: () => clearInterval(healthTimer) });
 
     async function pullDiagnostics(document) {
         if (!server || !isUniYamlDocument(document)) {
