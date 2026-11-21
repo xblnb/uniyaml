@@ -1,0 +1,133 @@
+# 数据包内容：进度、标签、谓词、伤害类型。
+datapack:
+  advancement/community/milestone_1:
+    display:
+      title: "Community Milestone 1"
+      description: "A community progression test."
+      icon: {id: minecraft:stone}
+      show_toast: true
+      announce_to_chat: false
+    criteria:
+      has_item:
+        trigger: minecraft:inventory_changed
+  advancement/community/milestone_2:
+    display:
+      title: "Community Milestone 2"
+      description: "A community progression test."
+      icon: {id: minecraft:iron_ingot}
+      show_toast: true
+      announce_to_chat: false
+    criteria:
+      has_item:
+        trigger: minecraft:inventory_changed
+  advancement/community/milestone_3:
+    display:
+      title: "Community Milestone 3"
+      description: "A community progression test."
+      icon: {id: minecraft:diamond}
+      show_toast: true
+      announce_to_chat: false
+    criteria:
+      has_item:
+        trigger: minecraft:inventory_changed
+  advancement/community/milestone_4:
+    display:
+      title: "Community Milestone 4"
+      description: "A community progression test."
+      icon: {id: create:andesite_alloy}
+      show_toast: true
+      announce_to_chat: false
+    criteria:
+      has_item:
+        trigger: minecraft:inventory_changed
+  advancement/community/milestone_5:
+    display:
+      title: "Community Milestone 5"
+      description: "A community progression test."
+      icon: {id: mekanism:ingot_osmium}
+      show_toast: true
+      announce_to_chat: false
+    criteria:
+      has_item:
+        trigger: minecraft:inventory_changed
+  advancement/community/milestone_6:
+    display:
+      title: "Community Milestone 6"
+      description: "A community progression test."
+      icon: {id: ae2:certus_quartz_crystal}
+      show_toast: true
+      announce_to_chat: false
+    criteria:
+      has_item:
+        trigger: minecraft:inventory_changed
+  advancement/community/milestone_7:
+    display:
+      title: "Community Milestone 7"
+      description: "A community progression test."
+      icon: {id: minecraft:netherite_ingot}
+      show_toast: true
+      announce_to_chat: false
+    criteria:
+      has_item:
+        trigger: minecraft:inventory_changed
+  tags/item/community/material_1:
+    values: [minecraft:iron_ingot]
+  tags/item/community/material_2:
+    values: [minecraft:gold_ingot]
+  tags/item/community/material_3:
+    values: [minecraft:copper_ingot]
+  tags/item/community/material_4:
+    values: [create:andesite_alloy]
+  tags/item/community/material_5:
+    values: [mekanism:ingot_osmium]
+  tags/item/community/material_6:
+    values: [ae2:certus_quartz_crystal]
+  tags/item/community/material_7:
+    values: [minecraft:diamond]
+  tags/item/community/material_8:
+    values: [minecraft:emerald]
+  predicate/community/check_1:
+    condition: minecraft:entity_properties
+    entity: this
+    predicate:
+      health: {max: 4.0}
+  predicate/community/check_2:
+    condition: minecraft:entity_properties
+    entity: this
+    predicate:
+      health: {max: 6.0}
+  predicate/community/check_3:
+    condition: minecraft:entity_properties
+    entity: this
+    predicate:
+      health: {max: 8.0}
+  predicate/community/check_4:
+    condition: minecraft:entity_properties
+    entity: this
+    predicate:
+      health: {max: 10.0}
+  predicate/community/check_5:
+    condition: minecraft:entity_properties
+    entity: this
+    predicate:
+      health: {max: 12.0}
+  damage_type/community/arcane_1:
+    message_id: community.arcane_1
+    exhaustion: 0.0
+    scaling: when_caused_by_living_non_player
+  damage_type/community/arcane_2:
+    message_id: community.arcane_2
+    exhaustion: 0.1
+    scaling: when_caused_by_living_non_player
+  damage_type/community/arcane_3:
+    message_id: community.arcane_3
+    exhaustion: 0.2
+    scaling: when_caused_by_living_non_player
+  damage_type/community/arcane_4:
+    message_id: community.arcane_4
+    exhaustion: 0.3
+    scaling: when_caused_by_living_non_player
+  damage_type/community/arcane_5:
+    message_id: community.arcane_5
+    exhaustion: 0.4
+    scaling: when_caused_by_living_non_player

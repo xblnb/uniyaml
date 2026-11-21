@@ -1,0 +1,23 @@
+# 常用标签补全：让社区材料进入整合包统一标签。
+tags:
+  item:
+    c:community_1:
+      add: [minecraft:iron_ingot]
+    c:community_2:
+      add: [minecraft:gold_ingot]
+    c:community_3:
+      add: [minecraft:copper_ingot]
+    c:community_4:
+      add: [create:andesite_alloy]
+    c:community_5:
+      add: [mekanism:ingot_osmium]
+    c:community_6:
+      add: [ae2:certus_quartz_crystal]
+    c:community_7:
+      add: [minecraft:diamond]
+    c:community_8:
+      add: [minecraft:emerald]
+    c:community_9:
+      add: [minecraft:netherite_ingot]
+    c:community_10:
+      add: [farmersdelight:tomato]

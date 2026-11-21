@@ -1,0 +1,272 @@
+# 社区常见物品定义：食物、工具、属性饰品。
+items:
+  uniyaml:community_food_01:
+    texture: minecraft:item/apple
+    food:
+      nutrition: 3
+      saturation: 0.2
+    lang:
+      en_us: Traveler Stew 1
+      zh_cn: 社区食物 1
+  uniyaml:community_food_02:
+    texture: minecraft:item/bread
+    food:
+      nutrition: 4
+      saturation: 0.3
+    lang:
+      en_us: Miner Snack 2
+      zh_cn: 社区食物 2
+  uniyaml:community_food_03:
+    texture: minecraft:item/cookie
+    food:
+      nutrition: 5
+      saturation: 0.4
+    lang:
+      en_us: Arcane Bread 3
+      zh_cn: 社区食物 3
+  uniyaml:community_food_04:
+    texture: minecraft:item/pumpkin_pie
+    food:
+      nutrition: 6
+      saturation: 0.5
+    lang:
+      en_us: Crushing Pie 4
+      zh_cn: 社区食物 4
+  uniyaml:community_food_05:
+    texture: minecraft:item/mushroom_stew
+    food:
+      nutrition: 7
+      saturation: 0.6
+    lang:
+      en_us: Engineer Tea 5
+      zh_cn: 社区食物 5
+  uniyaml:community_food_06:
+    texture: minecraft:item/apple
+    food:
+      nutrition: 3
+      saturation: 0.2
+    lang:
+      en_us: Traveler Stew 6
+      zh_cn: 社区食物 6
+  uniyaml:community_food_07:
+    texture: minecraft:item/bread
+    food:
+      nutrition: 4
+      saturation: 0.3
+    lang:
+      en_us: Miner Snack 7
+      zh_cn: 社区食物 7
+  uniyaml:community_food_08:
+    texture: minecraft:item/cookie
+    food:
+      nutrition: 5
+      saturation: 0.4
+    lang:
+      en_us: Arcane Bread 8
+      zh_cn: 社区食物 8
+  uniyaml:community_food_09:
+    texture: minecraft:item/pumpkin_pie
+    food:
+      nutrition: 6
+      saturation: 0.5
+    lang:
+      en_us: Crushing Pie 9
+      zh_cn: 社区食物 9
+  uniyaml:community_food_10:
+    texture: minecraft:item/mushroom_stew
+    food:
+      nutrition: 7
+      saturation: 0.6
+    lang:
+      en_us: Engineer Tea 10
+      zh_cn: 社区食物 10
+  uniyaml:community_tool_01:
+    texture: minecraft:item/iron_sword
+    tool: sword
+    tier: iron
+    durability: 300
+    lang:
+      en_us: Community sword 1
+      zh_cn: 社区工具 1
+  uniyaml:community_tool_02:
+    texture: minecraft:item/golden_pickaxe
+    tool: pickaxe
+    tier: diamond
+    durability: 340
+    lang:
+      en_us: Community pickaxe 2
+      zh_cn: 社区工具 2
+  uniyaml:community_tool_03:
+    texture: minecraft:item/diamond_axe
+    tool: axe
+    tier: netherite
+    durability: 380
+    lang:
+      en_us: Community axe 3
+      zh_cn: 社区工具 3
+  uniyaml:community_tool_04:
+    texture: minecraft:item/iron_shovel
+    tool: shovel
+    tier: iron
+    durability: 420
+    lang:
+      en_us: Community shovel 4
+      zh_cn: 社区工具 4
+  uniyaml:community_tool_05:
+    texture: minecraft:item/golden_hoe
+    tool: hoe
+    tier: diamond
+    durability: 460
+    lang:
+      en_us: Community hoe 5
+      zh_cn: 社区工具 5
+  uniyaml:community_tool_06:
+    texture: minecraft:item/diamond_sword
+    tool: sword
+    tier: netherite
+    durability: 500
+    lang:
+      en_us: Community sword 6
+      zh_cn: 社区工具 6
+  uniyaml:community_tool_07:
+    texture: minecraft:item/iron_pickaxe
+    tool: pickaxe
+    tier: iron
+    durability: 540
+    lang:
+      en_us: Community pickaxe 7
+      zh_cn: 社区工具 7
+  uniyaml:community_tool_08:
+    texture: minecraft:item/golden_axe
+    tool: axe
+    tier: diamond
+    durability: 580
+    lang:
+      en_us: Community axe 8
+      zh_cn: 社区工具 8
+  uniyaml:community_tool_09:
+    texture: minecraft:item/diamond_shovel
+    tool: shovel
+    tier: netherite
+    durability: 620
+    lang:
+      en_us: Community shovel 9
+      zh_cn: 社区工具 9
+  uniyaml:community_tool_10:
+    texture: minecraft:item/iron_hoe
+    tool: hoe
+    tier: iron
+    durability: 660
+    lang:
+      en_us: Community hoe 10
+      zh_cn: 社区工具 10
+  uniyaml:community_charm_01:
+    texture: minecraft:item/diamond
+    unbreakable: true
+    glint: true
+    attributes:
+      - attribute: minecraft:generic.armor
+        amount: 1
+        slot: head
+    lang:
+      en_us: Community Charm 1
+      zh_cn: 社区护符 1
+  uniyaml:community_charm_02:
+    texture: minecraft:item/emerald
+    unbreakable: true
+    glint: true
+    attributes:
+      - attribute: minecraft:generic.attack_damage
+        amount: 2
+        slot: head
+    lang:
+      en_us: Community Charm 2
+      zh_cn: 社区护符 2
+  uniyaml:community_charm_03:
+    texture: minecraft:item/amethyst_shard
+    unbreakable: true
+    glint: true
+    attributes:
+      - attribute: minecraft:generic.max_health
+        amount: 3
+        slot: head
+    lang:
+      en_us: Community Charm 3
+      zh_cn: 社区护符 3
+  uniyaml:community_charm_04:
+    texture: minecraft:item/gold_ingot
+    unbreakable: true
+    glint: true
+    attributes:
+      - attribute: minecraft:generic.movement_speed
+        amount: 4
+        slot: head
+    lang:
+      en_us: Community Charm 4
+      zh_cn: 社区护符 4
+  uniyaml:community_charm_05:
+    texture: minecraft:item/iron_ingot
+    unbreakable: true
+    glint: true
+    attributes:
+      - attribute: minecraft:generic.attack_speed
+        amount: 1
+        slot: head
+    lang:
+      en_us: Community Charm 5
+      zh_cn: 社区护符 5
+  uniyaml:community_charm_06:
+    texture: minecraft:item/diamond
+    unbreakable: true
+    glint: true
+    attributes:
+      - attribute: minecraft:generic.luck
+        amount: 2
+        slot: head
+    lang:
+      en_us: Community Charm 6
+      zh_cn: 社区护符 6
+  uniyaml:community_charm_07:
+    texture: minecraft:item/emerald
+    unbreakable: true
+    glint: true
+    attributes:
+      - attribute: minecraft:generic.knockback_resistance
+        amount: 3
+        slot: head
+    lang:
+      en_us: Community Charm 7
+      zh_cn: 社区护符 7
+  uniyaml:community_charm_08:
+    texture: minecraft:item/amethyst_shard
+    unbreakable: true
+    glint: true
+    attributes:
+      - attribute: minecraft:generic.armor_toughness
+        amount: 4
+        slot: head
+    lang:
+      en_us: Community Charm 8
+      zh_cn: 社区护符 8
+  uniyaml:community_charm_09:
+    texture: minecraft:item/gold_ingot
+    unbreakable: true
+    glint: true
+    attributes:
+      - attribute: minecraft:generic.max_absorption
+        amount: 1
+        slot: head
+    lang:
+      en_us: Community Charm 9
+      zh_cn: 社区护符 9
+  uniyaml:community_charm_10:
+    texture: minecraft:item/iron_ingot
+    unbreakable: true
+    glint: true
+    attributes:
+      - attribute: minecraft:generic.flying_speed
+        amount: 2
+        slot: head
+    lang:
+      en_us: Community Charm 10
+      zh_cn: 社区护符 10

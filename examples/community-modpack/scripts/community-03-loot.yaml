@@ -1,0 +1,204 @@
+# 社区常见掉落改法：方块掉落、宝箱池、GLM 修改。
+loot:
+  community:loot_block_01:
+    drops:
+      - item: minecraft:iron_nugget
+        count: 1..1
+        chance: 0.3
+        fortune: true
+  community:loot_block_02:
+    drops:
+      - item: minecraft:coal
+        count: 1..2
+        chance: 0.4
+        fortune: true
+  community:loot_block_03:
+    drops:
+      - item: minecraft:raw_iron
+        count: 1..3
+        chance: 0.5
+        fortune: true
+  community:loot_block_04:
+    drops:
+      - item: minecraft:raw_gold
+        count: 1..1
+        chance: 0.6
+        fortune: true
+  community:loot_block_05:
+    drops:
+      - item: minecraft:diamond
+        count: 1..2
+        chance: 0.7
+        fortune: true
+  community:loot_block_06:
+    drops:
+      - item: minecraft:redstone
+        count: 1..3
+        chance: 0.3
+        fortune: true
+  community:loot_block_07:
+    drops:
+      - item: minecraft:lapis_lazuli
+        count: 1..1
+        chance: 0.4
+        fortune: true
+  community:loot_block_08:
+    drops:
+      - item: minecraft:emerald
+        count: 1..2
+        chance: 0.5
+        fortune: true
+  community:loot_block_09:
+    drops:
+      - item: minecraft:flint
+        count: 1..3
+        chance: 0.6
+        fortune: true
+  community:loot_block_10:
+    drops:
+      - item: minecraft:glass
+        count: 1..1
+        chance: 0.7
+        fortune: true
+  community:loot_block_11:
+    drops:
+      - item: minecraft:apple
+        count: 1..2
+        chance: 0.3
+        fortune: true
+  community:loot_block_12:
+    drops:
+      - item: minecraft:wheat_seeds
+        count: 1..3
+        chance: 0.4
+        fortune: true
+  community:loot_block_13:
+    drops:
+      - item: minecraft:nether_brick
+        count: 1..1
+        chance: 0.5
+        fortune: true
+  community:loot_block_14:
+    drops:
+      - item: minecraft:basalt
+        count: 1..2
+        chance: 0.6
+        fortune: true
+  community:loot_block_15:
+    drops:
+      - item: minecraft:gilded_blackstone
+        count: 1..3
+        chance: 0.7
+        fortune: true
+  community:loot_block_16:
+    drops:
+      - item: minecraft:cobbled_deepslate
+        count: 1..1
+        chance: 0.3
+        fortune: true
+  community:loot_block_17:
+    drops:
+      - item: minecraft:copper_ingot
+        count: 1..2
+        chance: 0.4
+        fortune: true
+  community:loot_block_18:
+    drops:
+      - item: minecraft:calcite
+        count: 1..3
+        chance: 0.5
+        fortune: true
+  community:loot_block_19:
+    drops:
+      - item: minecraft:pointed_dripstone
+        count: 1..1
+        chance: 0.6
+        fortune: true
+  community:loot_block_20:
+    drops:
+      - item: minecraft:moss_carpet
+        count: 1..2
+        chance: 0.7
+        fortune: true
+
+  modify:
+    minecraft:blocks/stone:
+      drops:
+        - item: minecraft:iron_nugget
+          chance: 0.2
+    minecraft:blocks/coal_ore:
+      drops:
+        - item: minecraft:gold_nugget
+          chance: 0.3
+    minecraft:blocks/iron_ore:
+      drops:
+        - item: minecraft:copper_nugget
+          chance: 0.4
+    minecraft:blocks/gold_ore:
+      drops:
+        - item: minecraft:flint
+          chance: 0.5
+    minecraft:blocks/diamond_ore:
+      drops:
+        - item: minecraft:coal
+          chance: 0.2
+    minecraft:blocks/deepslate:
+      drops:
+        - item: minecraft:redstone
+          chance: 0.3
+    minecraft:blocks/gravel:
+      drops:
+        - item: minecraft:lapis_lazuli
+          chance: 0.4
+    minecraft:blocks/sand:
+      drops:
+        - item: minecraft:emerald
+          chance: 0.5
+    minecraft:blocks/oak_leaves:
+      drops:
+        - item: minecraft:apple
+          chance: 0.2
+    minecraft:blocks/netherrack:
+      drops:
+        - item: minecraft:nether_brick
+          chance: 0.3
+  community:chests/cache_01:
+    table:
+      type: minecraft:chest
+      pools:
+        - rolls: 2
+          entries:
+            - {type: minecraft:item, name: minecraft:iron_ingot, weight: 3}
+            - {type: minecraft:item, name: minecraft:emerald, weight: 1}
+  community:chests/cache_02:
+    table:
+      type: minecraft:chest
+      pools:
+        - rolls: 2
+          entries:
+            - {type: minecraft:item, name: minecraft:gold_ingot, weight: 3}
+            - {type: minecraft:item, name: minecraft:emerald, weight: 1}
+  community:chests/cache_03:
+    table:
+      type: minecraft:chest
+      pools:
+        - rolls: 2
+          entries:
+            - {type: minecraft:item, name: create:andesite_alloy, weight: 3}
+            - {type: minecraft:item, name: minecraft:emerald, weight: 1}
+  community:chests/cache_04:
+    table:
+      type: minecraft:chest
+      pools:
+        - rolls: 2
+          entries:
+            - {type: minecraft:item, name: mekanism:ingot_osmium, weight: 3}
+            - {type: minecraft:item, name: minecraft:emerald, weight: 1}
+  community:chests/cache_05:
+    table:
+      type: minecraft:chest
+      pools:
+        - rolls: 2
+          entries:
+            - {type: minecraft:item, name: ae2:certus_quartz_crystal, weight: 3}
+            - {type: minecraft:item, name: minecraft:emerald, weight: 1}

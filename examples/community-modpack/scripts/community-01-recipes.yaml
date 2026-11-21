@@ -1,0 +1,298 @@
+# 社区常见魔改：批量熔炼/高炉/合成/Create 处理。
+recipes:
+  community:smelt_01:
+    type: minecraft:smelting
+    ingredient: minecraft:raw_iron
+    result: minecraft:iron_ingot
+    experience: 0.3
+    cookingtime: 120
+  community:smelt_02:
+    type: minecraft:smelting
+    ingredient: minecraft:raw_gold
+    result: minecraft:gold_ingot
+    experience: 0.4
+    cookingtime: 130
+  community:smelt_03:
+    type: minecraft:smelting
+    ingredient: minecraft:raw_copper
+    result: minecraft:copper_ingot
+    experience: 0.5
+    cookingtime: 140
+  community:smelt_04:
+    type: minecraft:smelting
+    ingredient: minecraft:iron_ore
+    result: minecraft:iron_ingot
+    experience: 0.6
+    cookingtime: 150
+  community:smelt_05:
+    type: minecraft:smelting
+    ingredient: minecraft:gold_ore
+    result: minecraft:gold_ingot
+    experience: 0.7
+    cookingtime: 160
+  community:smelt_06:
+    type: minecraft:smelting
+    ingredient: minecraft:copper_ore
+    result: minecraft:copper_ingot
+    experience: 0.8
+    cookingtime: 170
+  community:smelt_07:
+    type: minecraft:smelting
+    ingredient: create:crushed_raw_iron
+    result: minecraft:iron_ingot
+    experience: 0.3
+    cookingtime: 180
+  community:smelt_08:
+    type: minecraft:smelting
+    ingredient: create:crushed_raw_gold
+    result: minecraft:gold_ingot
+    experience: 0.4
+    cookingtime: 190
+  community:smelt_09:
+    type: minecraft:smelting
+    ingredient: create:crushed_raw_copper
+    result: minecraft:copper_ingot
+    experience: 0.5
+    cookingtime: 200
+  community:smelt_10:
+    type: minecraft:smelting
+    ingredient: mekanism:raw_osmium
+    result: mekanism:ingot_osmium
+    experience: 0.6
+    cookingtime: 210
+  community:smelt_11:
+    type: minecraft:smelting
+    ingredient: mekanism:raw_lead
+    result: mekanism:ingot_lead
+    experience: 0.7
+    cookingtime: 220
+  community:smelt_12:
+    type: minecraft:smelting
+    ingredient: mekanism:raw_tin
+    result: mekanism:ingot_tin
+    experience: 0.8
+    cookingtime: 230
+  community:smelt_13:
+    type: minecraft:smelting
+    ingredient: mekanism:raw_uranium
+    result: mekanism:ingot_uranium
+    experience: 0.3
+    cookingtime: 240
+  community:smelt_14:
+    type: minecraft:smelting
+    ingredient: minecraft:sand
+    result: minecraft:glass
+    experience: 0.4
+    cookingtime: 250
+  community:smelt_15:
+    type: minecraft:smelting
+    ingredient: minecraft:cobblestone
+    result: minecraft:stone
+    experience: 0.5
+    cookingtime: 260
+  community:smelt_16:
+    type: minecraft:smelting
+    ingredient: minecraft:clay_ball
+    result: minecraft:brick
+    experience: 0.6
+    cookingtime: 270
+  community:smelt_17:
+    type: minecraft:smelting
+    ingredient: minecraft:netherrack
+    result: minecraft:nether_brick
+    experience: 0.7
+    cookingtime: 280
+  community:smelt_18:
+    type: minecraft:smelting
+    ingredient: minecraft:wet_sponge
+    result: minecraft:sponge
+    experience: 0.8
+    cookingtime: 290
+  community:smelt_19:
+    type: minecraft:smelting
+    ingredient: farmersdelight:rice
+    result: farmersdelight:cooked_rice
+    experience: 0.3
+    cookingtime: 300
+  community:smelt_20:
+    type: minecraft:smelting
+    ingredient: minecraft:beef
+    result: minecraft:cooked_beef
+    experience: 0.4
+    cookingtime: 310
+  community:craft_01:
+    type: minecraft:crafting_shapeless
+    ingredients: [{item: minecraft:oak_planks}]
+    result: {item: minecraft:stick, count: 4}
+  community:craft_02:
+    type: minecraft:crafting_shapeless
+    ingredients: [{item: minecraft:spruce_planks}]
+    result: {item: minecraft:stick, count: 4}
+  community:craft_03:
+    type: minecraft:crafting_shapeless
+    ingredients: [{item: minecraft:birch_planks}]
+    result: {item: minecraft:stick, count: 4}
+  community:craft_04:
+    type: minecraft:crafting_shapeless
+    ingredients: [{item: minecraft:jungle_planks}]
+    result: {item: minecraft:stick, count: 4}
+  community:craft_05:
+    type: minecraft:crafting_shaped
+    pattern: ["III", "III", "III"]
+    key: {I: minecraft:iron_ingot}
+    result: {item: minecraft:iron_block, count: 1}
+  community:craft_06:
+    type: minecraft:crafting_shaped
+    pattern: ["III", "III", "III"]
+    key: {I: minecraft:gold_ingot}
+    result: {item: minecraft:gold_block, count: 1}
+  community:craft_07:
+    type: minecraft:crafting_shaped
+    pattern: ["III", "III", "III"]
+    key: {I: minecraft:copper_ingot}
+    result: {item: minecraft:copper_block, count: 1}
+  community:craft_08:
+    type: minecraft:crafting_shaped
+    pattern: ["III", "III", "III"]
+    key: {I: minecraft:netherite_ingot}
+    result: {item: minecraft:netherite_block, count: 1}
+  community:craft_09:
+    type: minecraft:crafting_shapeless
+    ingredients: [{item: minecraft:iron_block}]
+    result: {item: minecraft:iron_ingot, count: 9}
+  community:craft_10:
+    type: minecraft:crafting_shapeless
+    ingredients: [{item: minecraft:gold_block}]
+    result: {item: minecraft:gold_ingot, count: 9}
+  community:craft_11:
+    type: minecraft:crafting_shapeless
+    ingredients: [{item: minecraft:copper_block}]
+    result: {item: minecraft:copper_ingot, count: 9}
+  community:craft_12:
+    type: minecraft:crafting_shapeless
+    ingredients: [{item: minecraft:wheat}]
+    result: {item: minecraft:bread, count: 1}
+  community:craft_13:
+    type: minecraft:crafting_shapeless
+    ingredients: [{item: minecraft:cocoa_beans}]
+    result: {item: minecraft:cookie, count: 8}
+  community:craft_14:
+    type: minecraft:crafting_shapeless
+    ingredients: [{item: minecraft:pumpkin}]
+    result: {item: minecraft:pumpkin_pie, count: 1}
+  community:craft_15:
+    type: minecraft:crafting_shapeless
+    ingredients: [{item: minecraft:brown_mushroom}]
+    result: {item: minecraft:mushroom_stew, count: 1}
+  community:craft_16:
+    type: minecraft:crafting_shapeless
+    ingredients: [{item: minecraft:coal}]
+    result: {item: minecraft:torch, count: 4}
+  community:craft_17:
+    type: minecraft:crafting_shapeless
+    ingredients: [{item: minecraft:andesite}]
+    result: {item: create:andesite_alloy, count: 1}
+  community:craft_18:
+    type: minecraft:crafting_shaped
+    pattern: ["III", "III", "III"]
+    key: {I: mekanism:ingot_osmium}
+    result: {item: mekanism:block_osmium, count: 1}
+  community:craft_19:
+    type: minecraft:crafting_shaped
+    pattern: ["III", "III", "III"]
+    key: {I: ae2:certus_quartz_crystal}
+    result: {item: ae2:quartz_block, count: 1}
+  community:craft_20:
+    type: minecraft:crafting_shapeless
+    ingredients: [{item: farmersdelight:tomato}]
+    result: {item: farmersdelight:tomato_sauce, count: 1}
+  community:create_01:
+    type: create:crushing
+    ingredients: [{item: minecraft:iron_ore}]
+    results: [{id: create:crushed_raw_iron, count: 1}]
+    processing_time: 100
+  community:create_02:
+    type: create:crushing
+    ingredients: [{item: minecraft:gold_ore}]
+    results: [{id: create:crushed_raw_gold, count: 1}]
+    processing_time: 120
+  community:create_03:
+    type: create:crushing
+    ingredients: [{item: minecraft:copper_ore}]
+    results: [{id: create:crushed_raw_copper, count: 1}]
+    processing_time: 140
+  community:create_04:
+    type: create:milling
+    ingredients: [{item: minecraft:wheat}]
+    results: [{id: create:wheat_flour, count: 1}]
+    processing_time: 160
+  community:create_05:
+    type: create:milling
+    ingredients: [{item: minecraft:bone}]
+    results: [{id: minecraft:bone_meal, count: 3}]
+    processing_time: 180
+  community:create_06:
+    type: create:pressing
+    ingredients: [{item: minecraft:iron_ingot}]
+    results: [{id: create:iron_sheet, count: 1}]
+    processing_time: 200
+  community:create_07:
+    type: create:pressing
+    ingredients: [{item: minecraft:copper_ingot}]
+    results: [{id: create:copper_sheet, count: 1}]
+    processing_time: 220
+  community:create_08:
+    type: create:pressing
+    ingredients: [{item: minecraft:gold_ingot}]
+    results: [{id: create:golden_sheet, count: 1}]
+    processing_time: 240
+  community:create_09:
+    type: create:mixing
+    ingredients: [{item: minecraft:andesite}]
+    results: [{id: create:andesite_alloy, count: 1}]
+    processing_time: 260
+  community:create_10:
+    type: create:mixing
+    ingredients: [{item: minecraft:iron_ingot}]
+    results: [{id: create:crushed_raw_iron, count: 1}]
+    processing_time: 280
+  community:cut_01:
+    type: minecraft:stonecutting
+    ingredient: minecraft:stone
+    result: {id: minecraft:stone_stairs, count: 1}
+  community:cut_02:
+    type: minecraft:stonecutting
+    ingredient: minecraft:stone
+    result: {id: minecraft:stone_slab, count: 2}
+  community:cut_03:
+    type: minecraft:stonecutting
+    ingredient: minecraft:stone
+    result: {id: minecraft:cobblestone_wall, count: 1}
+  community:cut_04:
+    type: minecraft:stonecutting
+    ingredient: minecraft:deepslate
+    result: {id: minecraft:deepslate_tiles, count: 1}
+  community:cut_05:
+    type: minecraft:stonecutting
+    ingredient: minecraft:deepslate
+    result: {id: minecraft:deepslate_brick_stairs, count: 1}
+  community:cut_06:
+    type: minecraft:stonecutting
+    ingredient: minecraft:andesite
+    result: {id: minecraft:andesite_stairs, count: 1}
+  community:cut_07:
+    type: minecraft:stonecutting
+    ingredient: minecraft:granite
+    result: {id: minecraft:granite_slab, count: 2}
+  community:cut_08:
+    type: minecraft:stonecutting
+    ingredient: minecraft:diorite
+    result: {id: minecraft:diorite_wall, count: 1}
+  community:cut_09:
+    type: minecraft:stonecutting
+    ingredient: minecraft:blackstone
+    result: {id: minecraft:blackstone_stairs, count: 1}
+  community:cut_10:
+    type: minecraft:stonecutting
+    ingredient: minecraft:calcite
+    result: {id: create:cut_calcite_stairs, count: 1}

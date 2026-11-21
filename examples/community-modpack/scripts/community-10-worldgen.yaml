@@ -1,0 +1,82 @@
+# 社区矿石世界生成：测试 worldgen 路径与重启生效。
+worldgen:
+  community:ore_01:
+    ore:
+      block: uniyaml:community_block_01
+      size: 4
+      count: 1
+      height: {min: -48, max: 16}
+      targets: [stone_ore_replaceables]
+      biomes: "#minecraft:is_overworld"
+  community:ore_02:
+    ore:
+      block: uniyaml:community_block_02
+      size: 5
+      count: 2
+      height: {min: -44, max: 20}
+      targets: [stone_ore_replaceables]
+      biomes: "#minecraft:is_overworld"
+  community:ore_03:
+    ore:
+      block: uniyaml:community_block_03
+      size: 6
+      count: 3
+      height: {min: -40, max: 24}
+      targets: [stone_ore_replaceables]
+      biomes: "#minecraft:is_overworld"
+  community:ore_04:
+    ore:
+      block: uniyaml:community_block_04
+      size: 7
+      count: 4
+      height: {min: -36, max: 28}
+      targets: [stone_ore_replaceables]
+      biomes: "#minecraft:is_overworld"
+  community:ore_05:
+    ore:
+      block: uniyaml:community_block_05
+      size: 8
+      count: 1
+      height: {min: -32, max: 32}
+      targets: [stone_ore_replaceables]
+      biomes: "#minecraft:is_overworld"
+  community:ore_06:
+    ore:
+      block: uniyaml:community_block_06
+      size: 9
+      count: 2
+      height: {min: -28, max: 36}
+      targets: [stone_ore_replaceables]
+      biomes: "#minecraft:is_overworld"
+  community:ore_07:
+    ore:
+      block: uniyaml:community_block_07
+      size: 4
+      count: 3
+      height: {min: -24, max: 40}
+      targets: [stone_ore_replaceables]
+      biomes: "#minecraft:is_overworld"
+  community:ore_08:
+    ore:
+      block: uniyaml:community_block_08
+      size: 5
+      count: 4
+      height: {min: -20, max: 44}
+      targets: [stone_ore_replaceables]
+      biomes: "#minecraft:is_overworld"
+  community:ore_09:
+    ore:
+      block: uniyaml:community_block_09
+      size: 6
+      count: 1
+      height: {min: -16, max: 48}
+      targets: [stone_ore_replaceables]
+      biomes: "#minecraft:is_overworld"
+  community:ore_10:
+    ore:
+      block: uniyaml:community_block_10
+      size: 7
+      count: 2
+      height: {min: -12, max: 52}
+      targets: [stone_ore_replaceables]
+      biomes: "#minecraft:is_overworld"

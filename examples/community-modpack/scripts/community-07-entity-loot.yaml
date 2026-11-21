@@ -1,0 +1,103 @@
+# 生物掉落改法：在原版实体战利品表上追加社区掉落。
+loot:
+  modify:
+    minecraft:entities/zombie:
+      drops:
+        - item: minecraft:iron_ingot
+          chance: 0.2
+          fortune: true
+    minecraft:entities/skeleton:
+      drops:
+        - item: minecraft:bone
+          chance: 0.3
+          fortune: true
+    minecraft:entities/creeper:
+      drops:
+        - item: minecraft:gunpowder
+          chance: 0.4
+          fortune: true
+    minecraft:entities/spider:
+      drops:
+        - item: minecraft:string
+          chance: 0.5
+          fortune: true
+    minecraft:entities/enderman:
+      drops:
+        - item: minecraft:ender_pearl
+          chance: 0.2
+          fortune: true
+    minecraft:entities/blaze:
+      drops:
+        - item: minecraft:blaze_rod
+          chance: 0.3
+          fortune: true
+    minecraft:entities/wither_skeleton:
+      drops:
+        - item: minecraft:coal
+          chance: 0.4
+          fortune: true
+    minecraft:entities/piglin:
+      drops:
+        - item: minecraft:gold_ingot
+          chance: 0.5
+          fortune: true
+    minecraft:entities/drowned:
+      drops:
+        - item: minecraft:copper_ingot
+          chance: 0.2
+          fortune: true
+    minecraft:entities/husk:
+      drops:
+        - item: minecraft:rotten_flesh
+          chance: 0.3
+          fortune: true
+    minecraft:entities/witch:
+      drops:
+        - item: minecraft:redstone
+          chance: 0.4
+          fortune: true
+    minecraft:entities/slime:
+      drops:
+        - item: minecraft:slime_ball
+          chance: 0.5
+          fortune: true
+    minecraft:entities/magma_cube:
+      drops:
+        - item: minecraft:magma_cream
+          chance: 0.2
+          fortune: true
+    minecraft:entities/ghast:
+      drops:
+        - item: minecraft:ghast_tear
+          chance: 0.3
+          fortune: true
+    minecraft:entities/phantom:
+      drops:
+        - item: minecraft:phantom_membrane
+          chance: 0.4
+          fortune: true
+    minecraft:entities/pillager:
+      drops:
+        - item: minecraft:emerald
+          chance: 0.5
+          fortune: true
+    minecraft:entities/vindicator:
+      drops:
+        - item: minecraft:iron_axe
+          chance: 0.2
+          fortune: true
+    minecraft:entities/evoker:
+      drops:
+        - item: minecraft:totem_of_undying
+          chance: 0.3
+          fortune: true
+    minecraft:entities/ravager:
+      drops:
+        - item: minecraft:saddle
+          chance: 0.4
+          fortune: true
+    minecraft:entities/warden:
+      drops:
+        - item: minecraft:sculk_catalyst
+          chance: 0.5
+          fortune: true

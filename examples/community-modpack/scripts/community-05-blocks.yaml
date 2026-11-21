@@ -1,0 +1,137 @@
+# 社区方块：矿块、装饰块与世界生成目标。
+blocks:
+  uniyaml:community_block_01:
+    texture: minecraft:block/stone
+    hardness: 1.5
+    resistance: 3
+    light: 0
+    requires_tool: true
+    lang:
+      en_us: Community Block 1
+      zh_cn: 社区方块 1
+  uniyaml:community_block_02:
+    texture: minecraft:block/deepslate
+    hardness: 2.5
+    resistance: 4
+    light: 1
+    requires_tool: true
+    lang:
+      en_us: Community Block 2
+      zh_cn: 社区方块 2
+  uniyaml:community_block_03:
+    texture: minecraft:block/andesite
+    hardness: 3.5
+    resistance: 5
+    light: 2
+    requires_tool: true
+    lang:
+      en_us: Community Block 3
+      zh_cn: 社区方块 3
+  uniyaml:community_block_04:
+    texture: minecraft:block/granite
+    hardness: 4.5
+    resistance: 6
+    light: 0
+    requires_tool: true
+    lang:
+      en_us: Community Block 4
+      zh_cn: 社区方块 4
+  uniyaml:community_block_05:
+    texture: minecraft:block/diorite
+    hardness: 5.5
+    resistance: 3
+    light: 1
+    requires_tool: true
+    lang:
+      en_us: Community Block 5
+      zh_cn: 社区方块 5
+  uniyaml:community_block_06:
+    texture: minecraft:block/stone
+    hardness: 1.5
+    resistance: 4
+    light: 2
+    requires_tool: true
+    lang:
+      en_us: Community Block 6
+      zh_cn: 社区方块 6
+  uniyaml:community_block_07:
+    texture: minecraft:block/deepslate
+    hardness: 2.5
+    resistance: 5
+    light: 0
+    requires_tool: true
+    lang:
+      en_us: Community Block 7
+      zh_cn: 社区方块 7
+  uniyaml:community_block_08:
+    texture: minecraft:block/andesite
+    hardness: 3.5
+    resistance: 6
+    light: 1
+    requires_tool: true
+    lang:
+      en_us: Community Block 8
+      zh_cn: 社区方块 8
+  uniyaml:community_block_09:
+    texture: minecraft:block/granite
+    hardness: 4.5
+    resistance: 3
+    light: 2
+    requires_tool: true
+    lang:
+      en_us: Community Block 9
+      zh_cn: 社区方块 9
+  uniyaml:community_block_10:
+    texture: minecraft:block/diorite
+    hardness: 5.5
+    resistance: 4
+    light: 0
+    requires_tool: true
+    lang:
+      en_us: Community Block 10
+      zh_cn: 社区方块 10
+  uniyaml:community_block_11:
+    texture: minecraft:block/stone
+    hardness: 1.5
+    resistance: 5
+    light: 1
+    requires_tool: true
+    lang:
+      en_us: Community Block 11
+      zh_cn: 社区方块 11
+  uniyaml:community_block_12:
+    texture: minecraft:block/deepslate
+    hardness: 2.5
+    resistance: 6
+    light: 2
+    requires_tool: true
+    lang:
+      en_us: Community Block 12
+      zh_cn: 社区方块 12
+  uniyaml:community_block_13:
+    texture: minecraft:block/andesite
+    hardness: 3.5
+    resistance: 3
+    light: 0
+    requires_tool: true
+    lang:
+      en_us: Community Block 13
+      zh_cn: 社区方块 13
+  uniyaml:community_block_14:
+    texture: minecraft:block/granite
+    hardness: 4.5
+    resistance: 4
+    light: 1
+    requires_tool: true
+    lang:
+      en_us: Community Block 14
+      zh_cn: 社区方块 14
+  uniyaml:community_block_15:
+    texture: minecraft:block/diorite
+    hardness: 5.5
+    resistance: 5
+    light: 2
+    requires_tool: true
+    lang:
+      en_us: Community Block 15
+      zh_cn: 社区方块 15

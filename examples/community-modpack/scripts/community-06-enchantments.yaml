@@ -1,0 +1,262 @@
+# 1.21 数据包附魔：社区常见数值改法。
+datapack:
+  enchantment/community_ench_01:
+    description: "Community Enchantment 1"
+    supported_items: "#minecraft:enchantable/weapon"
+    weight: 1
+    max_level: 2
+    min_cost: {base: 1, per_level_above_first: 8}
+    max_cost: {base: 21, per_level_above_first: 8}
+    anvil_cost: 1
+    slots: [mainhand]
+    effects:
+      minecraft:damage:
+        type: add
+        value: {base: 1, per_level_above_first: 0.5}
+  enchantment/community_ench_02:
+    description: "Community Enchantment 2"
+    supported_items: "#minecraft:enchantable/armor"
+    weight: 2
+    max_level: 3
+    min_cost: {base: 1, per_level_above_first: 8}
+    max_cost: {base: 21, per_level_above_first: 8}
+    anvil_cost: 1
+    slots: [chest]
+    effects:
+      minecraft:protection:
+        type: add
+        value: {base: 2, per_level_above_first: 0.5}
+  enchantment/community_ench_03:
+    description: "Community Enchantment 3"
+    supported_items: "#minecraft:enchantable/weapon"
+    weight: 3
+    max_level: 4
+    min_cost: {base: 1, per_level_above_first: 8}
+    max_cost: {base: 21, per_level_above_first: 8}
+    anvil_cost: 1
+    slots: [mainhand]
+    effects:
+      minecraft:damage:
+        type: add
+        value: {base: 3, per_level_above_first: 0.5}
+  enchantment/community_ench_04:
+    description: "Community Enchantment 4"
+    supported_items: "#minecraft:enchantable/armor"
+    weight: 4
+    max_level: 5
+    min_cost: {base: 1, per_level_above_first: 8}
+    max_cost: {base: 21, per_level_above_first: 8}
+    anvil_cost: 1
+    slots: [chest]
+    effects:
+      minecraft:protection:
+        type: add
+        value: {base: 4, per_level_above_first: 0.5}
+  enchantment/community_ench_05:
+    description: "Community Enchantment 5"
+    supported_items: "#minecraft:enchantable/weapon"
+    weight: 5
+    max_level: 2
+    min_cost: {base: 1, per_level_above_first: 8}
+    max_cost: {base: 21, per_level_above_first: 8}
+    anvil_cost: 1
+    slots: [mainhand]
+    effects:
+      minecraft:damage:
+        type: add
+        value: {base: 1, per_level_above_first: 0.5}
+  enchantment/community_ench_06:
+    description: "Community Enchantment 6"
+    supported_items: "#minecraft:enchantable/armor"
+    weight: 1
+    max_level: 3
+    min_cost: {base: 1, per_level_above_first: 8}
+    max_cost: {base: 21, per_level_above_first: 8}
+    anvil_cost: 1
+    slots: [chest]
+    effects:
+      minecraft:protection:
+        type: add
+        value: {base: 2, per_level_above_first: 0.5}
+  enchantment/community_ench_07:
+    description: "Community Enchantment 7"
+    supported_items: "#minecraft:enchantable/weapon"
+    weight: 2
+    max_level: 4
+    min_cost: {base: 1, per_level_above_first: 8}
+    max_cost: {base: 21, per_level_above_first: 8}
+    anvil_cost: 1
+    slots: [mainhand]
+    effects:
+      minecraft:damage:
+        type: add
+        value: {base: 3, per_level_above_first: 0.5}
+  enchantment/community_ench_08:
+    description: "Community Enchantment 8"
+    supported_items: "#minecraft:enchantable/armor"
+    weight: 3
+    max_level: 5
+    min_cost: {base: 1, per_level_above_first: 8}
+    max_cost: {base: 21, per_level_above_first: 8}
+    anvil_cost: 1
+    slots: [chest]
+    effects:
+      minecraft:protection:
+        type: add
+        value: {base: 4, per_level_above_first: 0.5}
+  enchantment/community_ench_09:
+    description: "Community Enchantment 9"
+    supported_items: "#minecraft:enchantable/weapon"
+    weight: 4
+    max_level: 2
+    min_cost: {base: 1, per_level_above_first: 8}
+    max_cost: {base: 21, per_level_above_first: 8}
+    anvil_cost: 1
+    slots: [mainhand]
+    effects:
+      minecraft:damage:
+        type: add
+        value: {base: 1, per_level_above_first: 0.5}
+  enchantment/community_ench_10:
+    description: "Community Enchantment 10"
+    supported_items: "#minecraft:enchantable/armor"
+    weight: 5
+    max_level: 3
+    min_cost: {base: 1, per_level_above_first: 8}
+    max_cost: {base: 21, per_level_above_first: 8}
+    anvil_cost: 1
+    slots: [chest]
+    effects:
+      minecraft:protection:
+        type: add
+        value: {base: 2, per_level_above_first: 0.5}
+  enchantment/community_ench_11:
+    description: "Community Enchantment 11"
+    supported_items: "#minecraft:enchantable/weapon"
+    weight: 1
+    max_level: 4
+    min_cost: {base: 1, per_level_above_first: 8}
+    max_cost: {base: 21, per_level_above_first: 8}
+    anvil_cost: 1
+    slots: [mainhand]
+    effects:
+      minecraft:damage:
+        type: add
+        value: {base: 3, per_level_above_first: 0.5}
+  enchantment/community_ench_12:
+    description: "Community Enchantment 12"
+    supported_items: "#minecraft:enchantable/armor"
+    weight: 2
+    max_level: 5
+    min_cost: {base: 1, per_level_above_first: 8}
+    max_cost: {base: 21, per_level_above_first: 8}
+    anvil_cost: 1
+    slots: [chest]
+    effects:
+      minecraft:protection:
+        type: add
+        value: {base: 4, per_level_above_first: 0.5}
+  enchantment/community_ench_13:
+    description: "Community Enchantment 13"
+    supported_items: "#minecraft:enchantable/weapon"
+    weight: 3
+    max_level: 2
+    min_cost: {base: 1, per_level_above_first: 8}
+    max_cost: {base: 21, per_level_above_first: 8}
+    anvil_cost: 1
+    slots: [mainhand]
+    effects:
+      minecraft:damage:
+        type: add
+        value: {base: 1, per_level_above_first: 0.5}
+  enchantment/community_ench_14:
+    description: "Community Enchantment 14"
+    supported_items: "#minecraft:enchantable/armor"
+    weight: 4
+    max_level: 3
+    min_cost: {base: 1, per_level_above_first: 8}
+    max_cost: {base: 21, per_level_above_first: 8}
+    anvil_cost: 1
+    slots: [chest]
+    effects:
+      minecraft:protection:
+        type: add
+        value: {base: 2, per_level_above_first: 0.5}
+  enchantment/community_ench_15:
+    description: "Community Enchantment 15"
+    supported_items: "#minecraft:enchantable/weapon"
+    weight: 5
+    max_level: 4
+    min_cost: {base: 1, per_level_above_first: 8}
+    max_cost: {base: 21, per_level_above_first: 8}
+    anvil_cost: 1
+    slots: [mainhand]
+    effects:
+      minecraft:damage:
+        type: add
+        value: {base: 3, per_level_above_first: 0.5}
+  enchantment/community_ench_16:
+    description: "Community Enchantment 16"
+    supported_items: "#minecraft:enchantable/armor"
+    weight: 1
+    max_level: 5
+    min_cost: {base: 1, per_level_above_first: 8}
+    max_cost: {base: 21, per_level_above_first: 8}
+    anvil_cost: 1
+    slots: [chest]
+    effects:
+      minecraft:protection:
+        type: add
+        value: {base: 4, per_level_above_first: 0.5}
+  enchantment/community_ench_17:
+    description: "Community Enchantment 17"
+    supported_items: "#minecraft:enchantable/weapon"
+    weight: 2
+    max_level: 2
+    min_cost: {base: 1, per_level_above_first: 8}
+    max_cost: {base: 21, per_level_above_first: 8}
+    anvil_cost: 1
+    slots: [mainhand]
+    effects:
+      minecraft:damage:
+        type: add
+        value: {base: 1, per_level_above_first: 0.5}
+  enchantment/community_ench_18:
+    description: "Community Enchantment 18"
+    supported_items: "#minecraft:enchantable/armor"
+    weight: 3
+    max_level: 3
+    min_cost: {base: 1, per_level_above_first: 8}
+    max_cost: {base: 21, per_level_above_first: 8}
+    anvil_cost: 1
+    slots: [chest]
+    effects:
+      minecraft:protection:
+        type: add
+        value: {base: 2, per_level_above_first: 0.5}
+  enchantment/community_ench_19:
+    description: "Community Enchantment 19"
+    supported_items: "#minecraft:enchantable/weapon"
+    weight: 4
+    max_level: 4
+    min_cost: {base: 1, per_level_above_first: 8}
+    max_cost: {base: 21, per_level_above_first: 8}
+    anvil_cost: 1
+    slots: [mainhand]
+    effects:
+      minecraft:damage:
+        type: add
+        value: {base: 3, per_level_above_first: 0.5}
+  enchantment/community_ench_20:
+    description: "Community Enchantment 20"
+    supported_items: "#minecraft:enchantable/armor"
+    weight: 5
+    max_level: 5
+    min_cost: {base: 1, per_level_above_first: 8}
+    max_cost: {base: 21, per_level_above_first: 8}
+    anvil_cost: 1
+    slots: [chest]
+    effects:
+      minecraft:protection:
+        type: add
+        value: {base: 4, per_level_above_first: 0.5}

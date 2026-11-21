@@ -1,0 +1,34 @@
+# 常见整合包改法：移除基础配方，再用社区配方补回。
+recipe_remove:
+  - id: minecraft:torch
+  - id: minecraft:stick
+  - id: minecraft:crafting_table
+  - id: minecraft:furnace
+  - id: minecraft:chest
+  - id: minecraft:bread
+  - id: minecraft:iron_pickaxe
+  - id: minecraft:golden_apple
+  - id: minecraft:arrow
+  - id: minecraft:shield
+
+recipes_patch:
+  - match: {type: create:crushing}
+    replace_input: {from: minecraft:iron_ore, to: minecraft:copper_ore}
+  - match: {type: create:milling}
+    replace_input: {from: minecraft:wheat, to: minecraft:rice}
+  - match: {type: create:crushing}
+    replace_input: {from: minecraft:iron_ore, to: minecraft:copper_ore}
+  - match: {type: create:milling}
+    replace_input: {from: minecraft:wheat, to: minecraft:rice}
+  - match: {type: create:crushing}
+    replace_input: {from: minecraft:iron_ore, to: minecraft:copper_ore}
+  - match: {type: create:milling}
+    replace_input: {from: minecraft:wheat, to: minecraft:rice}
+  - match: {type: create:crushing}
+    replace_input: {from: minecraft:iron_ore, to: minecraft:copper_ore}
+  - match: {type: create:milling}
+    replace_input: {from: minecraft:wheat, to: minecraft:rice}
+  - match: {type: create:crushing}
+    replace_input: {from: minecraft:iron_ore, to: minecraft:copper_ore}
+  - match: {type: create:milling}
+    replace_input: {from: minecraft:wheat, to: minecraft:rice}
