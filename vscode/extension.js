@@ -19,6 +19,7 @@ function log(...args) {
 }
 
 let server = null;
+let restartAttempts = 0;
 let extensionContext = null;
 let diagnostics = null;
 let output = null;
@@ -186,6 +187,7 @@ function start(context, document) {
     }
 
     server = cp.spawn(java, args, { stdio: ['pipe', 'pipe', 'pipe'] });
+    log('LSP spawn pid=' + server.pid);
     server.on('error', (error) => {
         server = null;
         const hint = error.code === 'ENOENT'
@@ -196,11 +198,21 @@ function start(context, document) {
             promptForJava();
         }
     });
-    server.stderr.on('data', (chunk) => console.error('[uniyaml-lsp]', chunk.toString()));
+    server.stderr.on('data', (chunk) => log('[lsp stderr] ' + chunk.toString()));
     server.stdout.on('data', (chunk) => onData(chunk));
     server.on('exit', (code) => {
-        console.warn('[uniyaml] 语言服务器退出', code);
+        log('LSP exit code=' + code);
         server = null;
+        if (code !== 0 && restartAttempts < 3 && extensionContext) {
+            restartAttempts++;
+            log('LSP restart attempt ' + restartAttempts);
+            setTimeout(() => {
+                if (!server && extensionContext) {
+                    start(extensionContext, vscode.window.activeTextEditor
+                        ? vscode.window.activeTextEditor.document : undefined);
+                }
+            }, 1500);
+        }
     });
 
     send({ jsonrpc: '2.0', id: nextId++, method: 'initialize', params: { capabilities: {} } });
@@ -549,12 +561,14 @@ const documentLinkProvider = {
         const result = await request('textDocument/documentLink', {
             textDocument: { uri: documentId(document) }
         });
-        return (Array.isArray(result) ? result : []).map((item) => {
-            const link = new vscode.DocumentLink(toRange(item.range),
-                vscode.Uri.parse(item.target));
-            link.tooltip = item.tooltip;
-            return link;
-        });
+        return (Array.isArray(result) ? result : [])
+            .filter((item) => item && item.range && item.target)
+            .map((item) => {
+                const link = new vscode.DocumentLink(toRange(item.range),
+                    vscode.Uri.parse(item.target));
+                link.tooltip = item.tooltip;
+                return link;
+            });
     }
 };
 
