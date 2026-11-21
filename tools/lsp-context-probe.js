@@ -85,6 +85,10 @@ const doc = [
     '  - event: player.logged_in',                                     // 66
     '    when:',                                                       // 67
     '      - player.hea',                                              // 68 表达式属性
+    'recipe_remove:',                                                  // 69
+    '  - typ',                                                         // 70 筛选器字段
+    'topology:',                                                       // 71
+    '  dis',                                                           // 72 拓扑字段
     ''
 ].join('\n');
 fs.writeFileSync(file, doc, 'utf8');
@@ -173,6 +177,8 @@ const labels = (result) => {
         ['assert: 的参数（no_recipe_outputs: [minecraft:sto]）', 60, 40],
         ['generate: 的载荷指令（reci）', 64, 8],
         ['when: 的表达式属性（player.hea）', 68, 19],
+        ['recipe_remove: 的筛选字段（typ）', 70, 7],
+        ['topology: 的字段（dis）', 72, 6],
     ];
     let failures = 0;
     const check = (ok, name, detail) => {
@@ -246,6 +252,10 @@ const labels = (result) => {
             check(list.some((l) => String(l).startsWith('recipes')), '载荷指令含 recipes', list.slice(0, 5).join(','));
         } else if (name.startsWith('when: 的表达式属性')) {
             check(list.includes('health'), 'when 里给当前事件的属性', list.join(','));
+        } else if (name.startsWith('recipe_remove: 的筛选字段')) {
+            check(list.includes('type'), '筛选字段含 type', list.join(','));
+        } else if (name.startsWith('topology: 的字段')) {
+            check(list.includes('disabled'), '拓扑字段含 disabled', list.join(','));
         }
     }
     send({ id: 99, method: 'shutdown' });

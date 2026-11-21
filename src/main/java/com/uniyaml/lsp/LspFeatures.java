@@ -197,6 +197,15 @@ public final class LspFeatures {
         if (whenCtxItems != null) {
             return whenCtxItems;
         }
+        // recipe_remove / topology / debug：字段 + 值
+        List<Object> removeCtxItems = recipeRemoveCompletion(ctx, prefix, current);
+        if (removeCtxItems != null) {
+            return removeCtxItems;
+        }
+        List<Object> directiveFieldItems = directiveFieldsCompletion(ctx, prefix, current);
+        if (directiveFieldItems != null) {
+            return directiveFieldItems;
+        }
         // 配方体里的 `template:` 才给模板名
         if (current.contains("template:")) {
             return templateItems(doc, workspaceRoot);
@@ -2344,6 +2353,73 @@ public final class LspFeatures {
             }
         }
         return null;
+    }
+
+    /** {@code recipe_remove:} 的补全：筛选器字段 + 值。 */
+    private static List<Object> recipeRemoveCompletion(CompletionContext.Ctx ctx, String prefix,
+                                                       String current) {
+        if (!ctx.in("recipe_remove")) {
+            return null;
+        }
+        String token = listToken(prefix);
+        boolean typingKey = current.trim().endsWith(":");
+        if (!typingKey && ctx.slot() == CompletionContext.Slot.VALUE) {
+            return switch (ctx.key()) {
+                case "type" -> typeItems();
+                case "output", "input", "id" -> itemItems(token);
+                case "allow_orphans" -> plainValues(java.util.List.of("true", "false"), token);
+                default -> null;
+            };
+        }
+        String[][] fields = {
+                {"type", "按配方类型筛选"}, {"id", "按配方 id 筛选"},
+                {"output", "产物是某个物品"}, {"input", "原料含某个物品"},
+                {"mod", "按模组命名空间"}, {"allow_orphans", "允许删成孤儿（默认拒绝）"},
+        };
+        List<Object> items = new ArrayList<>();
+        for (String[] field : fields) {
+            if (!matchesToken(field[0], token)) {
+                continue;
+            }
+            Map<String, Object> item = plainItem(field[0], field[1], 10, token);
+            item.put("insertText", field[0] + ": ");
+            items.add(item);
+        }
+        return items;
+    }
+
+    /** {@code topology:} / {@code debug:} 的字段（schema 来自 Directive.fields）。 */
+    private static List<Object> directiveFieldsCompletion(CompletionContext.Ctx ctx, String prefix,
+                                                          String current) {
+        String directive = ctx.directive();
+        if (!"topology".equals(directive) && !"debug".equals(directive)) {
+            return null;
+        }
+        String token = valueToken(prefix);
+        boolean typingKey = current.trim().endsWith(":");
+        if (!typingKey && ctx.slot() == CompletionContext.Slot.VALUE) {
+            if ("level".equals(ctx.key())) {
+                return plainValues(java.util.List.of("info", "warn", "error"), token);
+            }
+            if ("allowed_orphans".equals(ctx.key()) || "allowed_cycles".equals(ctx.key())) {
+                return itemItems(token);
+            }
+            return null;
+        }
+        var definition = com.uniyaml.core.DirectiveRegistry.builtin().get(directive).orElse(null);
+        if (definition == null) {
+            return null;
+        }
+        List<Object> items = new ArrayList<>();
+        for (var field : definition.fields()) {
+            if (!matchesToken(field.name(), token)) {
+                continue;
+            }
+            Map<String, Object> item = plainItem(field.name(), field.doc(), 10, token);
+            item.put("insertText", field.name() + ": ");
+            items.add(item);
+        }
+        return items;
     }
 
     /** {@code loot:} 的补全：目标表 → 条目字段 → drops 内的掉落字段 / 物品 / 标签。 */
