@@ -35,11 +35,26 @@ import org.slf4j.Logger;
 public final class ContractProbeRunner {
 
     private static final Logger LOGGER = LogUtils.getLogger();
+    private static volatile boolean ready;
 
     private ContractProbeRunner() {
     }
 
+    /** 探针尚未完成时，脚本初次加载不应把旧契约当成结论。 */
+    public static boolean isPending(java.nio.file.Path configDir) {
+        return Files.isRegularFile(configDir.resolve("uniyaml").resolve("probe.txt")) && !ready;
+    }
+
     public static boolean runIfConfigured(MinecraftServer server) {
+        try {
+            return runProbe(server);
+        } finally {
+            ready = true;
+            com.uniyaml.core.contract.ContractLibrary.INSTANCE.setLenient(false);
+        }
+    }
+
+    private static boolean runProbe(MinecraftServer server) {
         Path config = Platforms.get().configDir().resolve("uniyaml");
         Path probeFile = config.resolve("probe.txt");
         if (!Files.isRegularFile(probeFile)) {

@@ -43,12 +43,22 @@ public final class ContractLibrary {
 
     private volatile Map<String, Entry> byType = Map.of();
     private volatile int fileCount;
+    private volatile boolean lenient;
 
     private ContractLibrary() {
     }
 
     public int fileCount() {
         return fileCount;
+    }
+
+    /** 初次加载、契约探针尚未运行时，暂不把“契约缺字段”当结论。 */
+    public boolean isLenient() {
+        return lenient;
+    }
+
+    public void setLenient(boolean lenient) {
+        this.lenient = lenient;
     }
 
     public int typeCount() {

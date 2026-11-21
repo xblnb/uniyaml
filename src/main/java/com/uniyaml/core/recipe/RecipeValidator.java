@@ -155,9 +155,11 @@ public final class RecipeValidator {
                 if (contract.isPresent()) {
                     var field = contract.get().field(entry.key());
                     if (field.isEmpty()) {
+                        if (!com.uniyaml.core.contract.ContractLibrary.INSTANCE.isLenient()) {
                         diagnostics.add(Diagnostic.warning("UY038", entry.keySpan(),
                                         "契约里没有字段 `" + entry.key() + "`，已忽略")
                                 .withHint("契约字段: " + String.join(", ", contract.get().fieldNames())));
+                    }
                         continue;
                     } else if (com.uniyaml.core.contract.JsonShape.of(plain) != field.get().shape()) {
                         diagnostics.add(Diagnostic.warning("UY039", entry.value().span(),
