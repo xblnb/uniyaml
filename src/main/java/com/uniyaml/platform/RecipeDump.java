@@ -35,11 +35,46 @@ public final class RecipeDump {
             return;
         }
         written = true;
+        if (unchanged(server)) {
+            com.uniyaml.UniYamlCommon.LOGGER.info("UniYAML: 配方快照未变化，跳过导出");
+            return;
+        }
         write(server);
+    }
+
+    private static boolean unchanged(MinecraftServer server) {
+        try {
+            Path config = Platforms.get().configDir().resolve("uniyaml");
+            Path file = config.resolve("recipes.json");
+            Path meta = config.resolve("recipes.meta");
+            if (!Files.isRegularFile(file) || !Files.isRegularFile(meta)) {
+                return false;
+            }
+            String manifest = Files.readString(config.resolve("manifest.json"), StandardCharsets.UTF_8);
+            var matcher = java.util.regex.Pattern.compile("\"hash\"\\s*:\\s*\"([0-9a-f]+)\"").matcher(manifest);
+            if (!matcher.find()) {
+                return false;
+            }
+            String expected = matcher.group(1) + "|" + server.getRecipeManager().getRecipes().size();
+            return expected.equals(Files.readString(meta, StandardCharsets.UTF_8).trim());
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     public static void reset() {
         written = false;
+    }
+
+    private static String manifestHash(MinecraftServer server) {
+        try {
+            String manifest = Files.readString(Platforms.get().configDir()
+                    .resolve("uniyaml/manifest.json"), StandardCharsets.UTF_8);
+            var matcher = java.util.regex.Pattern.compile("\"hash\"\\s*:\\s*\"([0-9a-f]+)\"").matcher(manifest);
+            return matcher.find() ? matcher.group(1) : "";
+        } catch (Exception ignored) {
+            return "";
+        }
     }
 
     public static void write(MinecraftServer server) {
@@ -114,6 +149,7 @@ public final class RecipeDump {
         try {
             Files.createDirectories(file.getParent());
             Files.writeString(file, JsonCanonical.write(root) + "\n", StandardCharsets.UTF_8);
+            Files.writeString(file.resolveSibling("recipes.meta"), manifestHash(server) + "|" + list.size() + "\n", StandardCharsets.UTF_8);
             long elapsed = (System.nanoTime() - started) / 1_000_000L;
             com.uniyaml.UniYamlCommon.LOGGER.info(
                     "UniYAML: 已导出配方快照（{} 条，JSON 样本 {}，{} ms）→ {}",
