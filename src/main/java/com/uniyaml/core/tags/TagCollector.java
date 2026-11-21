@@ -32,6 +32,11 @@ public final class TagCollector {
     private static final Set<String> KINDS = Set.of("item", "block", "fluid", "entity_type",
             "game_event", "damage_type");
 
+    /** 支持的标签种类（补全与校验共用）。 */
+    public static java.util.Set<String> kinds() {
+        return KINDS;
+    }
+
     private TagCollector() {
     }
 

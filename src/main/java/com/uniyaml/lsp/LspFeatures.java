@@ -146,6 +146,17 @@ public final class LspFeatures {
                 && ctx.path().size() == 1) {
             return recipeBodyTemplates(2, nextRecipeId(lines));
         }
+
+        // 事件绑定：绑定键 / 事件名 / 动作名 / 动作字段 / 字段值，全部按路径分派
+        List<Object> onItems = onCompletion(ctx, lines, line, prefix);
+        if (onItems != null) {
+            return onItems;
+        }
+        // 标签：种类 / 标签 id / add|replace / 成员值
+        List<Object> tagCtxItems = tagsCompletion(ctx, lines, line, prefix);
+        if (tagCtxItems != null) {
+            return tagCtxItems;
+        }
         // 配方体里的 `template:` 才给模板名
         if (current.contains("template:")) {
             return templateItems(doc, workspaceRoot);
@@ -1754,6 +1765,277 @@ public final class LspFeatures {
             items.add(item);
         }
         return items;
+    }
+
+    // ---------------------------------------------------------------- 上下文分派：on: / tags:
+
+    /**
+     * {@code on:} 的补全，按路径形状分派（不依赖固定下标）：
+     * 绑定键 / 事件名 / 动作名 / 动作字段 / 字段值。
+     */
+    private static List<Object> onCompletion(CompletionContext.Ctx ctx, List<String> lines,
+                                             int line, String prefix) {
+        if (!ctx.in("on")) {
+            return null;
+        }
+        List<String> path = ctx.path();
+        String current = line < lines.size() ? lines.get(line).trim() : "";
+        boolean listItem = current.startsWith("- ");
+
+        int doIndex = path.lastIndexOf("do");
+        if (doIndex < 0) {
+            if ("event".equals(ctx.key()) && ctx.slot() == CompletionContext.Slot.VALUE) {
+                return eventItems(prefix);
+            }
+            return bindingItems(prefix);
+        }
+
+        String actionId = null;
+        String field = null;
+        for (int i = doIndex + 1; i < path.size(); i++) {
+            String segment = path.get(i);
+            if ("*".equals(segment)) {
+                continue;
+            }
+            if (actionId == null) {
+                actionId = segment;
+            } else if (field == null) {
+                field = segment;
+            }
+        }
+        // `do:` 下面新起一行 `- ` → 给动作
+        if (actionId == null && listItem) {
+            return actionItems(prefix);
+        }
+        if (actionId == null) {
+            return bindingItems(prefix);
+        }
+        if (field == null) {
+            return ctx.slot() == CompletionContext.Slot.VALUE ? null
+                    : actionFieldItems(actionId, prefix);
+        }
+        return actionValueItems(actionId, field, prefix);
+    }
+    private static List<Object> bindingItems(String prefix) {
+        List<Object> items = new ArrayList<>();
+        items.add(plainItem("event", "事件名，例如 player.logged_in", 10, prefix));
+        items.add(plainItem("when", "条件表达式列表（可选）", 10, prefix));
+        items.add(plainItem("do", "动作列表", 10, prefix));
+        return items;
+    }
+
+    private static List<Object> eventItems(String prefix) {
+        List<Object> items = new ArrayList<>();
+        String token = listToken(prefix);
+        for (var event : com.uniyaml.core.event.EventRegistry.all()) {
+            if (!matchesToken(event.id(), token)) {
+                continue;
+            }
+            items.add(plainItem(event.id(), event.doc()
+                    + (event.wired() ? "" : "（未接线）"), 12, token));
+        }
+        return items;
+    }
+
+    private static List<Object> actionItems(String prefix) {
+        List<Object> items = new ArrayList<>();
+        String token = listToken(prefix);
+        for (var action : com.uniyaml.core.event.ActionRegistry.all()) {
+            if (!matchesToken(action.id(), token)) {
+                continue;
+            }
+            items.add(plainItem(action.id(), action.doc(), 10, token));
+        }
+        return items;
+    }
+
+    private static List<Object> actionFieldItems(String actionId, String prefix) {
+        var spec = com.uniyaml.core.event.ActionRegistry.get(actionId).orElse(null);
+        if (spec == null) {
+            return null;
+        }
+        List<Object> items = new ArrayList<>();
+        String token = listToken(prefix);
+        for (var field : spec.fields().values()) {
+            if (!matchesToken(field.name(), token)) {
+                continue;
+            }
+            Map<String, Object> item = plainItem(field.name(), field.doc(), 10, token);
+            item.put("insertText", field.name() + ": ");
+            items.add(item);
+        }
+        return items;
+    }
+
+    /** 动作字段值：只有语义明确的槽给候选，纯字符串/数字不猜。 */
+    private static List<Object> actionValueItems(String actionId, String field, String prefix) {
+        String token = valueToken(prefix);
+        return switch (actionId + "." + field) {
+            case "give.item" -> itemItems(token);
+            case "set_block.block" -> blockItems(token);
+            case "effect.id" -> effectItems(token);
+            default -> null;
+        };
+    }
+
+    /** {@code tags:} 的补全，按路径形状分派：种类 / 标签 id / add|replace / 成员。 */
+    private static List<Object> tagsCompletion(CompletionContext.Ctx ctx, List<String> lines,
+                                               int line, String prefix) {
+        if (!ctx.in("tags")) {
+            return null;
+        }
+        List<String> path = ctx.path();
+        String token = valueToken(prefix);
+        int kindIndex = -1;
+        for (int i = 1; i < path.size(); i++) {
+            if (com.uniyaml.core.tags.TagCollector.kinds().contains(path.get(i))) {
+                kindIndex = i;
+                break;
+            }
+        }
+        if (kindIndex < 0) {
+            return tagKindItems(token);
+        }
+        String kind = path.get(kindIndex);
+        int depth = path.size() - kindIndex - 1;
+        if (depth == 0) {
+            return tagKindItems(token);
+        }
+        if (depth == 1) {
+            return tagIdItems(kind, token);
+        }
+        if (depth == 2) {
+            return tagEditItems(token);
+        }
+        return tagMemberItems(kind, token);
+    }
+
+    private static List<Object> tagKindItems(String token) {
+        List<Object> items = new ArrayList<>();
+        for (String kind : new java.util.TreeSet<>(com.uniyaml.core.tags.TagCollector.kinds())) {
+            if (!matchesToken(kind, token)) {
+                continue;
+            }
+            items.add(plainItem(kind + ":", "标签种类", 10, token));
+        }
+        return items;
+    }
+
+    private static List<Object> tagEditItems(String token) {
+        List<Object> items = new ArrayList<>();
+        items.add(plainItem("add", "往标签里加条目", 10, token));
+        items.add(plainItem("replace", "整体替换标签内容", 10, token));
+        return items;
+    }
+
+    private static List<Object> tagMemberItems(String kind, String token) {
+        if (token.startsWith("#")) {
+            return tagIdItems(kind, token.substring(1));
+        }
+        return switch (kind) {
+            case "item" -> itemItems(token);
+            case "block" -> blockItems(token);
+            case "fluid" -> fluidItems(token);
+            default -> null;
+        };
+    }
+    private static List<Object> tagIdItems(String kind, String token) {
+        var snapshot = com.uniyaml.core.registry.RegistrySnapshot.INSTANCE;
+        java.util.Set<String> tags = switch (kind) {
+            case "item" -> snapshot.itemTags();
+            case "block" -> snapshot.blockTags();
+            default -> java.util.Set.of();
+        };
+        List<Object> items = new ArrayList<>();
+        for (String tag : new java.util.TreeSet<>(tags)) {
+            if (!matchesToken(tag, token)) {
+                continue;
+            }
+            items.add(plainItem(tag + ":", "已有标签", 12, token));
+        }
+        return items;
+    }
+
+    private static List<Object> blockItems(String token) {
+        var snapshot = com.uniyaml.core.registry.RegistrySnapshot.INSTANCE;
+        List<Object> items = new ArrayList<>();
+        for (String id : snapshot.blocks()) {
+            if (!matchesToken(id, token)) {
+                continue;
+            }
+            items.add(plainItem(id, "方块", 12, token));
+        }
+        return items;
+    }
+
+    private static List<Object> effectItems(String token) {
+        var ids = com.uniyaml.core.registry.UniverseSnapshot.INSTANCE.ids("effect");
+        if (ids == null || ids.isEmpty()) {
+            return null;
+        }
+        List<Object> items = new ArrayList<>();
+        for (String id : new java.util.TreeSet<>(ids)) {
+            if (!matchesToken(id, token)) {
+                continue;
+            }
+            items.add(plainItem(id, "状态效果", 12, token));
+        }
+        return items;
+    }
+
+    /** 一个最普通的补全项：label / detail / insertText / filterText / sortText。 */
+    private static Map<String, Object> plainItem(String label, String detail, int kind, String token) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("label", label);
+        item.put("kind", kind);
+        item.put("detail", detail);
+        item.put("filterText", label.replace(":", ""));
+        item.put("sortText", label);
+        item.put("insertText", label);
+        if (!token.isEmpty()) {
+            item.put("textEdit", Map.of(
+                    "newText", label,
+                    "range", currentWordRange(token)));
+        }
+        return item;
+    }
+
+    /** 值槽里的当前输入（去掉 `key: ` 前缀、flow 的收尾符号与引号）。 */
+    private static String valueToken(String prefix) {
+        String text = prefix.trim();
+        int marker = text.lastIndexOf(": ");
+        if (marker >= 0) {
+            text = text.substring(marker + 2).trim();
+        } else if (text.endsWith(":")) {
+            text = "";
+        }
+        // flow 里光标还在括号内：`{item: minecraft:}` → `minecraft:`
+        text = text.replaceAll("[}\\],]+$", "").trim();
+        return stripHash(text.replaceAll("^[\"']", "").replaceAll("[\"']$", ""));
+    }
+
+    /** 序列项里的当前输入（去掉 `- ` 前缀后再按值槽规则取）。 */
+    private static String listToken(String prefix) {
+        String text = prefix.trim();
+        if (text.startsWith("- ")) {
+            text = text.substring(2).trim();
+        }
+        return valueToken(text);
+    }
+
+    private static String stripHash(String token) {
+        return token.startsWith("#") ? token.substring(1) : token;
+    }
+
+    private static boolean matchesToken(String candidate, String token) {
+        return token.isEmpty() || candidate.toLowerCase(java.util.Locale.ROOT)
+                .contains(token.toLowerCase(java.util.Locale.ROOT));
+    }
+
+    private static Map<String, Object> currentWordRange(String token) {
+        Map<String, Object> start = Map.of("line", 0, "character", 0);
+        Map<String, Object> end = Map.of("line", 0, "character", token.length());
+        return Map.of("start", start, "end", end);
     }
 
     private static List<Object> typeItems() {

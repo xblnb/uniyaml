@@ -82,12 +82,94 @@ public final class CompletionContext {
             }
         }
 
-        // AST 定位不到（典型：`key: ` 空值、flow 里还没闭合）→ 用行内键 + 已知指令
-        if (!lineKey.isEmpty()) {
-            return new Ctx(List.of(lineKey), Slot.VALUE, lineKey, directiveOf(doc, lines, line), flow,
-                    false);
+        // AST 定位不到（典型：`key: ` 空值、`type: minecraft:` 这种写到一半的非法 YAML）→
+        // 按缩进把祖先键路径重建出来，仍然交给路径分派，而不是退回"只看当前行"。
+        List<String> fallbackPath = new ArrayList<>(indentPath(lines, line, lineKey));
+        // flow 里同一行有两个键（`give: {item: `）：外层键在 `{` 之前，要补进路径
+        if (flow && !lineKey.isEmpty()) {
+            String outer = keyBeforeFlow(current, character);
+            if (!outer.isEmpty() && !outer.equals(lineKey)) {
+                fallbackPath.add(Math.max(0, fallbackPath.size() - 1), outer);
+            }
         }
-        return new Ctx(List.of(), Slot.UNKNOWN, "", "", flow, false);
+        Slot fallbackSlot = lineKey.isEmpty() ? Slot.KEY : Slot.VALUE;
+        String fallbackDirective = fallbackPath.isEmpty() ? "" : fallbackPath.get(0);
+        return new Ctx(List.copyOf(fallbackPath), fallbackSlot, lineKey, fallbackDirective, flow,
+                false);
+    }
+
+    /**
+     * 按缩进重建祖先键路径（AST 不可用时的兜底）。
+     *
+     * <p>缩进更小的行是祖先；{@code - key:} 既代表一个序列项（路径里的 {@code *}），
+     * 也可能代表它自己的键（当光标缩进比它更深时）。</p>
+     */
+    private static List<String> indentPath(List<String> lines, int line, String currentKey) {
+        List<String> path = new ArrayList<>();
+        int currentIndent = indent(lines, line);
+        for (int i = line - 1; i >= 0 && currentIndent > 0; i--) {
+            String text = lines.get(i);
+            String trimmed = text.trim();
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                continue;
+            }
+            int lineIndent = indent(lines, i);
+            if (lineIndent >= currentIndent) {
+                continue;
+            }
+            boolean seqItem = trimmed.startsWith("- ");
+            String body = seqItem ? trimmed.substring(2).trim() : trimmed;
+            String key;
+            if (body.endsWith(":")) {
+                key = body.substring(0, body.length() - 1).trim();
+            } else {
+                int colon = body.indexOf(": ");
+                if (colon <= 0) {
+                    continue;
+                }
+                key = body.substring(0, colon).trim();
+            }
+            if (key.isEmpty()) {
+                continue;
+            }
+            int keyIndent = seqItem ? lineIndent + 2 : lineIndent;
+            if (currentIndent > keyIndent) {
+                path.add(0, key);
+            }
+            if (seqItem) {
+                path.add(0, "*");
+            }
+            currentIndent = lineIndent;
+        }
+        if (!currentKey.isEmpty()) {
+            path.add(currentKey);
+        }
+        return path;
+    }
+
+    /** 同一行 flow 之前的外层键：{@code give: {item: }} 里的 {@code give}。 */
+    private static String keyBeforeFlow(String line, int character) {
+        String text = line.substring(0, Math.min(character, line.length()));
+        int open = text.indexOf('{');
+        if (open < 0) {
+            open = text.indexOf('[');
+        }
+        if (open <= 0) {
+            return "";
+        }
+        return keyOnLine(text.substring(0, open), open);
+    }
+
+    private static int indent(List<String> lines, int line) {
+        if (line < 0 || line >= lines.size()) {
+            return 0;
+        }
+        String text = lines.get(line);
+        int count = 0;
+        while (count < text.length() && text.charAt(count) == ' ') {
+            count++;
+        }
+        return count;
     }
 
     private static YamlNode parse(LspFeatures.Doc doc) {
@@ -155,31 +237,35 @@ public final class CompletionContext {
         return line != span.endLine() || column <= span.endColumn();
     }
 
-    /** 行内最近的 {@code key:}（光标之前），用于空值/未闭合的 flow。 */
+    /**
+     * 行内正在编辑的键。
+     *
+     * <p>三种形态：{@code key:}（值还没写）、{@code key: value}（值槽）、
+     * 以及 {@code ns:path:} 这种**键里带冒号**的（标签 id、`datapack:` 路径）。</p>
+     */
     private static String keyOnLine(String line, int character) {
-        String text = line.substring(0, Math.min(character, line.length()));
-        String best = "";
-        int index = 0;
-        while (index < text.length()) {
-            int colon = text.indexOf(':', index);
-            if (colon < 0) {
-                break;
-            }
-            int start = colon - 1;
-            while (start >= 0 && (Character.isLetterOrDigit(text.charAt(start))
-                    || text.charAt(start) == '_' || text.charAt(start) == '-'
-                    || text.charAt(start) == '.')) {
-                start--;
-            }
-            String token = text.substring(start + 1, colon).trim();
-            if (!token.isEmpty()) {
-                best = token;
-            }
-            index = colon + 1;
+        String text = line.substring(0, Math.min(character, line.length())).trim();
+        if (text.startsWith("- ")) {
+            text = text.substring(2).trim();
         }
-        return best;
+        int open = text.lastIndexOf('{');
+        if (open >= 0 && open > text.lastIndexOf('}')) {
+            text = text.substring(open + 1).trim();
+        }
+        if (text.isEmpty()) {
+            return "";
+        }
+        if (text.endsWith(":")) {
+            String candidate = text.substring(0, text.length() - 1).trim();
+            int space = candidate.indexOf(": ");
+            if (space > 0) {
+                candidate = candidate.substring(0, space);
+            }
+            return candidate;
+        }
+        int idx = text.indexOf(": ");
+        return idx > 0 ? text.substring(0, idx).trim() : "";
     }
-
     /** 顶层指令：向上找缩进为 0 的那一行。 */
     private static String directiveOf(LspFeatures.Doc doc, List<String> lines, int line) {
         for (int i = Math.min(line, lines.size() - 1); i >= 0; i--) {

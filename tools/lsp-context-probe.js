@@ -29,7 +29,18 @@ const doc = [
     'on:',                                                             // 10
     '  - event: player.logged_in',                                     // 11
     '    do:',                                                         // 12
-    '      - give: {item: ',                                           // 13 (item slot inside flow map)
+    '      - give: {item: minecraft:}',                              // 13 (item slot inside flow map)
+    'on:',                                                             // 14
+    '  - event: player.',                                              // 15 事件值 → 事件名
+    '    do:',                                                         // 16
+    '      - giv',                                                     // 17 动作名
+    '      - give:',                                                   // 18
+    '          item: minecraft:',                                      // 19 动作字段值 → 物品
+    'tags:',                                                           // 20
+    '  item:',                                                         // 21 标签种类
+    '    c:ingots:',                                                   // 22 已有标签 id
+    '      add:',                                                      // 23 add / replace
+    '        - minecraft:',                                            // 24 成员值
     ''
 ].join('\n');
 fs.writeFileSync(file, doc, 'utf8');
@@ -91,7 +102,14 @@ const labels = (result) => {
     const probes = [
         ['loot JSON 的值槽（第 6 行 type: minecraft:）', 5, 33],
         ['配方体内部空行（第 10 行缩进 4）', 9, 4],
-        ['flow 映射里的物品槽（give: {item: ）', 13, 27],
+        ['flow 映射里的物品槽（give: {item: ）', 13, 29],
+        ['on: 的事件值（event: player.）', 15, 18],
+        ['on: 的动作名（- giv）', 17, 11],
+        ['on: 动作字段值（give.item）', 19, 24],
+        ['tags: 的种类（item:）', 21, 7],
+        ['tags: 的标签 id（c:ingots:）', 22, 13],
+        ['tags: 的编辑键（add:）', 23, 10],
+        ['tags: 的成员值（- minecraft:）', 24, 20],
     ];
     let failures = 0;
     const check = (ok, name, detail) => {
@@ -114,6 +132,21 @@ const labels = (result) => {
         } else if (name.startsWith('flow')) {
             check(list.length > 0, 'flow 映射里的物品槽有候选', '0 项');
             check(list.every((l) => String(l).includes(':')), '候选都是 namespace:id', list.slice(0, 3).join(','));
+        } else if (name.startsWith('on: 的事件值')) {
+            check(list.some((l) => String(l).startsWith('player.')), '事件值给事件名', list.join(','));
+        } else if (name.startsWith('on: 的动作名')) {
+            check(list.includes('give'), '动作名给动作 id', list.join(','));
+        } else if (name.startsWith('on: 动作字段值')) {
+            check(list.some((l) => String(l).startsWith('minecraft:')), '动作字段值给物品', list.slice(0, 3).join(','));
+        } else if (name.startsWith('tags: 的种类')) {
+            check(list.includes('block:'), '标签种类含 block', list.join(','));
+            check(list.includes('item:'), '标签种类含 item', list.join(','));
+        } else if (name.startsWith('tags: 的标签 id')) {
+            check(list.length > 0 && list.every((l) => String(l).includes(':')), '标签 id 候选都是 namespace:path', list.slice(0, 3).join(','));
+        } else if (name.startsWith('tags: 的编辑键')) {
+            check(list.includes('add') && list.includes('replace'), '编辑键 add/replace', list.join(','));
+        } else if (name.startsWith('tags: 的成员值')) {
+            check(list.length > 0 && list.every((l) => String(l).includes(':')), '成员值给物品 id', list.slice(0, 3).join(','));
         }
     }
     send({ id: 99, method: 'shutdown' });
