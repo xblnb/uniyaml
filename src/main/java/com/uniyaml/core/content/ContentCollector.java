@@ -54,6 +54,35 @@ public final class ContentCollector {
             "wool", "glass", "metal", "plant", "snow", "ladder", "bamboo", "deepslate",
             "netherite_block", "mud");
 
+    /** IDE 补全用的字段/枚举清单：和校验共用同一份定义，避免两处漂移。 */
+    public static java.util.Set<String> itemFields() {
+        return ITEM_FIELDS;
+    }
+
+    public static java.util.Set<String> blockFields() {
+        return BLOCK_FIELDS;
+    }
+
+    public static List<String> rarities() {
+        return RARITIES;
+    }
+
+    public static List<String> tools() {
+        return TOOLS;
+    }
+
+    public static List<String> tiers() {
+        return TIERS;
+    }
+
+    public static List<String> blockTypes() {
+        return BLOCK_TYPES;
+    }
+
+    public static List<String> sounds() {
+        return SOUNDS;
+    }
+
     private ContentCollector() {
     }
 

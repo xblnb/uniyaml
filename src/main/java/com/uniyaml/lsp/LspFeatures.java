@@ -167,6 +167,11 @@ public final class LspFeatures {
         if (patchCtxItems != null) {
             return patchCtxItems;
         }
+        // 物品/方块：字段 + 该字段的枚举值
+        List<Object> contentCtxItems = contentCompletion(ctx, prefix, current);
+        if (contentCtxItems != null) {
+            return contentCtxItems;
+        }
         // 配方体里的 `template:` 才给模板名
         if (current.contains("template:")) {
             return templateItems(doc, workspaceRoot);
@@ -1999,6 +2004,72 @@ public final class LspFeatures {
         items.add(plainItem("from", "被替换的物品", 10, token));
         items.add(plainItem("to", "替换成什么", 10, token));
         return items;
+    }
+
+    /** {@code items:} / {@code blocks:} 的补全：字段 + 该字段的枚举值。 */
+    private static List<Object> contentCompletion(CompletionContext.Ctx ctx, String prefix,
+                                                  String current) {
+        boolean items = ctx.in("items");
+        boolean blocks = ctx.in("blocks");
+        if (!items && !blocks) {
+            return null;
+        }
+        List<String> path = ctx.path();
+        String token = valueToken(prefix);
+        boolean typingKey = current.trim().endsWith(":");
+        if (path.size() <= 1) {
+            return null;
+        }
+        if (path.size() == 2 || typingKey) {
+            return items ? fieldItemsOf(com.uniyaml.core.content.ContentCollector.itemFields(), token)
+                    : fieldItemsOf(com.uniyaml.core.content.ContentCollector.blockFields(), token);
+        }
+        String field = ctx.key();
+        List<String> values = items ? itemEnumValues(field) : blockEnumValues(field);
+        if (values == null) {
+            return null;
+        }
+        List<Object> candidates = new ArrayList<>();
+        for (String value : values) {
+            if (!matchesToken(value, token)) {
+                continue;
+            }
+            candidates.add(plainItem(value, "可选值", 12, token));
+        }
+        return candidates;
+    }
+
+    private static List<Object> fieldItemsOf(java.util.Set<String> fields, String token) {
+        List<Object> items = new ArrayList<>();
+        for (String field : new java.util.TreeSet<>(fields)) {
+            if (!matchesToken(field, token)) {
+                continue;
+            }
+            Map<String, Object> item = plainItem(field, "字段", 10, token);
+            item.put("insertText", field + ": ");
+            items.add(item);
+        }
+        return items;
+    }
+
+    private static List<String> itemEnumValues(String field) {
+        return switch (field) {
+            case "rarity" -> com.uniyaml.core.content.ContentCollector.rarities();
+            case "tool" -> com.uniyaml.core.content.ContentCollector.tools();
+            case "tier" -> com.uniyaml.core.content.ContentCollector.tiers();
+            case "model" -> java.util.List.of("generated", "handheld");
+            default -> null;
+        };
+    }
+
+    private static List<String> blockEnumValues(String field) {
+        return switch (field) {
+            case "sound" -> com.uniyaml.core.content.ContentCollector.sounds();
+            case "block_type" -> com.uniyaml.core.content.ContentCollector.blockTypes();
+            case "model_type" -> java.util.List.of("cube_all", "cube_bottom_top", "cube_column",
+                    "slab", "stairs", "fence", "wall", "button", "pressure_plate");
+            default -> null;
+        };
     }
 
     /** {@code loot:} 的补全：目标表 → 条目字段 → drops 内的掉落字段 / 物品 / 标签。 */

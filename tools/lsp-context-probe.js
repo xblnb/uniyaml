@@ -52,6 +52,20 @@ const doc = [
     '    replace_input:',                                              // 33
     '      - from: minecraft:iron_ore',                                // 34
     '        to: minecraft:copper_ore',                                // 35
+    'items:',                                                          // 36
+    '  uniyaml:probe_item:',                                           // 37
+    '    rarity: rar',                                                 // 38 枚举值
+    '    tool: pic',                                                   // 39 枚举值
+    'blocks:',                                                         // 40
+    '  uniyaml:probe_block:',                                          // 41
+    '    sound: sto',                                                  // 42 枚举值
+    '    block_type: sla',                                             // 43 枚举值
+    'blocks:',                                                         // 44
+    '  uniyaml:probe_block2:',                                         // 45
+    '    lig',                                                         // 46 方块字段
+    'items:',                                                          // 47
+    '  uniyaml:probe_item2:',                                          // 48
+    '    dur',                                                         // 49 物品字段
     ''
 ].join('\n');
 fs.writeFileSync(file, doc, 'utf8');
@@ -127,6 +141,12 @@ const labels = (result) => {
         ['recipes_patch: 的类型匹配（type: create:）', 32, 25],
         ['recipes_patch: 的替换项（from:）', 34, 31],
         ['recipes_patch: 的替换项（to:）', 35, 29],
+        ['items: 的枚举值（rarity: rar）', 38, 17],
+        ['items: 的枚举值（tool: pic）', 39, 15],
+        ['blocks: 的枚举值（sound: sto）', 42, 17],
+        ['blocks: 的枚举值（block_type: sla）', 43, 23],
+        ['blocks: 的字段（lig）', 46, 7],
+        ['items: 的字段（dur）', 49, 7],
     ];
     let failures = 0;
     const check = (ok, name, detail) => {
@@ -174,6 +194,18 @@ const labels = (result) => {
             check(list.includes('create:crushing') || list.includes('minecraft:crafting_shaped'), '补丁的 type 给配方类型', list.slice(0, 3).join(','));
         } else if (name.startsWith('recipes_patch: 的替换项')) {
             check(list.length > 0 && list.every((l) => String(l).includes(':')), '替换项是 namespace:id', list.slice(0, 3).join(','));
+        } else if (name.startsWith('items: 的枚举值（rarity')) {
+            check(list.includes('rare'), 'rarity 枚举含 rare', list.join(','));
+        } else if (name.startsWith('items: 的枚举值（tool')) {
+            check(list.includes('pickaxe'), 'tool 枚举含 pickaxe', list.join(','));
+        } else if (name.startsWith('blocks: 的枚举值（sound')) {
+            check(list.includes('stone'), 'sound 枚举含 stone', list.join(','));
+        } else if (name.startsWith('blocks: 的枚举值（block_type')) {
+            check(list.includes('slab'), 'block_type 枚举含 slab', list.join(','));
+        } else if (name.startsWith('blocks: 的字段')) {
+            check(list.includes('light'), '方块字段含 light', list.join(','));
+        } else if (name.startsWith('items: 的字段')) {
+            check(list.includes('durability'), '物品字段含 durability', list.join(','));
         }
     }
     send({ id: 99, method: 'shutdown' });
