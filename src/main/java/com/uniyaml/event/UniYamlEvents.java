@@ -32,7 +32,9 @@ public final class UniYamlEvents {
 
     @SubscribeEvent
     public static void onServerStarted(ServerStartedEvent event) {
-        CommonHooks.onServerStarted(event.getServer());
-        com.uniyaml.probe.ContractProbeRunner.runIfConfigured(event.getServer());
+        // 先探针并写入最新契约，再加载脚本；否则第一次启动会用上一轮旧契约校验，
+        // 出现“codec 实测通过、契约却缺字段”的假象。
+        boolean contractsRefreshed = com.uniyaml.probe.ContractProbeRunner.runIfConfigured(event.getServer());
+        CommonHooks.onServerStarted(event.getServer(), contractsRefreshed);
     }
 }

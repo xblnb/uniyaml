@@ -39,11 +39,11 @@ public final class ContractProbeRunner {
     private ContractProbeRunner() {
     }
 
-    public static void runIfConfigured(MinecraftServer server) {
+    public static boolean runIfConfigured(MinecraftServer server) {
         Path config = Platforms.get().configDir().resolve("uniyaml");
         Path probeFile = config.resolve("probe.txt");
         if (!Files.isRegularFile(probeFile)) {
-            return;
+            return false;
         }
 
         List<String> lines;
@@ -54,13 +54,13 @@ public final class ContractProbeRunner {
                     .toList();
         } catch (Exception e) {
             LOGGER.error("UniYAML: 读取 probe.txt 失败", e);
-            return;
+            return false;
         }
 
         Oracle oracle = Platforms.get().recipeOracle(server.registryAccess());
         if (oracle == null) {
             LOGGER.warn("UniYAML: 当前加载器不提供配方探测，跳过契约生成");
-            return;
+            return false;
         }
 
         Scan scan = scanObservedCandidates(server);
@@ -69,7 +69,7 @@ public final class ContractProbeRunner {
         Set<String> types = auto ? new TreeSet<>(observed.keySet()) : new TreeSet<>(lines);
         if (types.isEmpty()) {
             LOGGER.warn("UniYAML: 没有可探测的配方类型（probe.txt 为空且没有扫描到数据）");
-            return;
+            return false;
         }
 
         RecipeProbe probe = new RecipeProbe(oracle);
@@ -81,7 +81,8 @@ public final class ContractProbeRunner {
         for (String type : types) {
             ProbedContract contract = probe.probe(type, observed.getOrDefault(type, Map.of()));
             write(outDir, contract, type,
-                    scan.elementKeys().getOrDefault(type, Map.of()));
+                    scan.elementKeys().getOrDefault(type, Map.of()),
+                    observed.getOrDefault(type, Map.of()).keySet());
             totalFields += contract.fields().size();
             requiredFields += contract.requiredNames().size();
             if (contract.fields().stream().anyMatch(ProbedContract.Field::required)
@@ -95,6 +96,7 @@ public final class ContractProbeRunner {
 
         LOGGER.info("UniYAML: 契约生成完成：{} 个类型（完整 {}），{} 个字段（必填 {}），输出 {}",
                 types.size(), completeTypes, totalFields, requiredFields, outDir);
+        return true;
     }
 
     private record Scan(Map<String, Map<String, List<Object>>> values,
@@ -173,7 +175,8 @@ public final class ContractProbeRunner {
     }
 
     private static void write(Path dir, ProbedContract contract, String type,
-                              Map<String, Set<String>> elementKeys) {
+                              Map<String, Set<String>> elementKeys,
+                              Set<String> observedNames) {
         String namespace = type.contains(":") ? type.substring(0, type.indexOf(':')) : "minecraft";
         String path = type.contains(":") ? type.substring(type.indexOf(':') + 1) : type;
 
@@ -196,6 +199,7 @@ public final class ContractProbeRunner {
         entry.put("kind", "recipe_type");
         entry.put("mod", namespace);
         entry.put("fields", fields);
+        entry.put("x-observed-fields", new TreeSet<>(observedNames));
         if (!contract.notes().isEmpty()) {
             entry.put("x-notes", contract.notes());
         }

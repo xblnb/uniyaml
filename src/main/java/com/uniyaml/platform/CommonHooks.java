@@ -32,6 +32,10 @@ public final class CommonHooks {
      * 否则配方管理器读到的还是空包。</p>
      */
     public static void onServerStarted(MinecraftServer server) {
+        onServerStarted(server, false);
+    }
+
+    public static void onServerStarted(MinecraftServer server, boolean contractsRefreshed) {
         // 先导出注册表快照：后续脚本重载的引用校验要用它
         com.uniyaml.platform.RegistryDump.write(server);
         com.uniyaml.platform.UniverseDump.write(server);
