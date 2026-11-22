@@ -38,13 +38,13 @@ public final class ClientScriptReloadListener extends SimplePreparableReloadList
             return;
         }
 
-        LOGGER.info("UniYAML: 客户端脚本已生成资源，追加一次资源重载以让模型管理器读到");
+        LOGGER.info(com.uniyaml.core.Docs.fmt("UniYAML: 客户端脚本已生成资源，追加一次资源重载以让模型管理器读到", "UniYAML: client resources regenerated; reloading once so the model manager sees them"));
         Minecraft.getInstance().execute(() -> {
             try {
                 ScriptManager.requestHandlerSuppression();
                 Minecraft.getInstance().reloadResourcePacks();
             } catch (Exception e) {
-                LOGGER.error("UniYAML: 客户端追加资源重载失败", e);
+                LOGGER.error(com.uniyaml.core.Docs.fmt("UniYAML: 客户端追加资源重载失败", "UniYAML: client follow-up reload failed"), e);
             } finally {
                 FOLLOW_UP.set(false);
             }

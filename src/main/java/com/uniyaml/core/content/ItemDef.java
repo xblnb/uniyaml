@@ -45,25 +45,25 @@ public record ItemDef(String id, String model, String texture, Integer stack, St
             text.append(tool).append('/').append(tier);
         }
         if (durability != null) {
-            append(text, "耐久 " + durability);
+            append(text, com.uniyaml.core.Docs.fmt("耐久 ", "durability ") + durability);
         }
         if (attributes != null && !attributes.isEmpty()) {
-            append(text, "属性 " + attributes.size());
+            append(text, com.uniyaml.core.Docs.fmt("属性 ", "attributes ") + attributes.size());
         }
         if (Boolean.TRUE.equals(fireResistant)) {
-            append(text, "抗火");
+            append(text, com.uniyaml.core.Docs.fmt("抗火", "fire resistant"));
         }
         if (Boolean.TRUE.equals(unbreakable)) {
-            append(text, "不可破坏");
+            append(text, com.uniyaml.core.Docs.fmt("不可破坏", "unbreakable"));
         }
         if (food != null) {
-            append(text, "食物 " + food.nutrition() + "/" + food.saturation());
+            append(text, com.uniyaml.core.Docs.fmt("食物 ", "food ") + food.nutrition() + "/" + food.saturation());
         }
         if (rarity != null) {
-            append(text, "稀有度 " + rarity);
+            append(text, com.uniyaml.core.Docs.fmt("稀有度 ", "rarity ") + rarity);
         }
         if (text.isEmpty()) {
-            return "普通";
+            return com.uniyaml.core.Docs.fmt("普通", "common");
         }
         return text.toString();
     }

@@ -38,18 +38,18 @@ public record BlockDef(String id, String model, String texture, String modelType
 
     public String summary() {
         StringBuilder text = new StringBuilder();
-        text.append("硬度 ").append(effectiveHardness());
+        text.append(com.uniyaml.core.Docs.fmt("硬度 ", "hardness ")).append(effectiveHardness());
         if (resistance != null) {
-            text.append("，抗爆 ").append(resistance);
+            text.append(com.uniyaml.core.Docs.fmt("，抗爆 ", ", blast resistance ")).append(resistance);
         }
         if (light != null && light > 0) {
-            text.append("，发光 ").append(light);
+            text.append(com.uniyaml.core.Docs.fmt("，发光 ", ", light ")).append(light);
         }
         if (sound != null) {
-            text.append("，音效 ").append(sound);
+            text.append(com.uniyaml.core.Docs.fmt("，音效 ", ", sound ")).append(sound);
         }
         if (Boolean.TRUE.equals(requiresTool)) {
-            text.append("，需正确工具");
+            text.append(com.uniyaml.core.Docs.fmt("，需正确工具", ", needs the right tool"));
         }
         return text.toString();
     }

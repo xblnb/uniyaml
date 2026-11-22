@@ -13,6 +13,12 @@ public final class DocsMsg {
     /** 片段对：{zh, en}。按字符串长度从长到短匹配，避免短片段吃掉长片段。 */
     private static final String[][] PAIRS = {
             // ---- 通用 ----
+            {"UniYAML 已加载", "UniYAML loaded"},
+            {"启动检查", "startup check"},
+            {"红宝石块", "Ruby Block"},
+            {"红宝石", "Ruby"},
+            {"获得一颗红宝石", "Obtain a ruby"},
+            {"血量告急", "Low health"},
             {"删除配方 `", "Deleting recipe `"},
             {"` 后，这些物品失去唯一配方来源: ", "` removes the only recipe source for: "},
             {"后，这些物品失去唯一配方来源: ", " removes the only recipe source for: "},

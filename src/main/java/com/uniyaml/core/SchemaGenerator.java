@@ -19,7 +19,7 @@ import com.uniyaml.core.recipe.RecipeType;
  * {@code # yaml-language-server: $schema=../uniyaml.schema.json}，VSCode / IDEA 的 YAML 插件
  * 就能补全指令名和字段、并标出未知键。</p>
  *
- * <p>schema 与校验器共用同一份 {@link Directive} 定义，不存在"补全提示和实际校验不一致"的问题。</p>
+ * <p>schema 与校验器共用同一份 {@link Directive} 定义，不存在com.uniyaml.core.Docs.fmt("补全提示和实际校验不一致", "completion hints disagree with validation")的问题。</p>
  */
 public final class SchemaGenerator {
 
@@ -30,8 +30,8 @@ public final class SchemaGenerator {
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("$schema", "https://json-schema.org/draft/2020-12/schema");
         root.put("$id", "https://uniyaml.dev/schema/script.schema.json");
-        root.put("title", "UniYAML 脚本");
-        root.put("description", "config/uniyaml/scripts 下的脚本文件格式");
+        root.put("title", com.uniyaml.core.Docs.fmt("UniYAML 脚本", "UniYAML scripts"));
+        root.put("description", com.uniyaml.core.Docs.fmt("config/uniyaml/scripts 下的脚本文件格式", "Script file format under config/uniyaml/scripts"));
         root.put("type", "object");
         root.put("additionalProperties", false);
         // `_xxx` / `x-xxx` 是给锚点模板用的定义键，不是指令
@@ -120,7 +120,7 @@ public final class SchemaGenerator {
             }
             case RECIPES -> {
                 schema.put("type", "object");
-                schema.put("description", "键是配方 id，值是 type + 字段");
+                schema.put("description", com.uniyaml.core.Docs.fmt("键是配方 id，值是 type + 字段", "Keys are recipe ids; values are type + fields"));
 
                 Map<String, Object> recipe = new LinkedHashMap<>();
                 recipe.put("type", "object");
@@ -130,15 +130,15 @@ public final class SchemaGenerator {
             }
             case DATAPACK -> {
                 schema.put("type", "object");
-                schema.put("description", "键是 data/ 或 assets/ 下的 .json 路径，值是任意 JSON（YAML 写法）");
+                schema.put("description", com.uniyaml.core.Docs.fmt("键是 data/ 或 assets/ 下的 .json 路径，值是任意 JSON（YAML 写法）", "Keys are .json paths under data/ or assets/; values are arbitrary JSON written as YAML"));
                 schema.put("additionalProperties", Map.of("type", "object"));
                 schema.put("propertyNames", Map.of("pattern", "^(data|assets)/[a-z0-9_.-]+/.+\\.json$"));
             }
             case ITEMS, BLOCKS -> {
                 schema.put("type", "object");
                 schema.put("description", kind == ValueKind.ITEMS
-                        ? "键是物品 id，值是 model/texture/stack/rarity/lang/tags"
-                        : "键是方块 id，值是 model/texture/model_type/lang/tags/item_tags");
+                        ? com.uniyaml.core.Docs.fmt("键是物品 id，值是 model/texture/stack/rarity/lang/tags", "Keys are item ids; values are model/texture/stack/rarity/lang/tags")
+                        : com.uniyaml.core.Docs.fmt("键是方块 id，值是 model/texture/model_type/lang/tags/item_tags", "Keys are block ids; values are model/texture/model_type/lang/tags/item_tags"));
                 schema.put("additionalProperties", Map.of("type", "object"));
                 schema.put("propertyNames", Map.of("pattern", "^[a-z0-9_.-]+:[a-z0-9_./-]+$"));
             }
@@ -153,8 +153,8 @@ public final class SchemaGenerator {
                 properties.put("when", Map.of("type", "array", "items", Map.of("type", "string")));
                 properties.put("do", Map.of("type", "array", "items", Map.of("type", "object")));
                 single.put("properties", properties);
-                single.put("description", "可用事件: " + String.join(", ", EventRegistry.ids())
-                        + "；可用动作: " + String.join(", ", ActionRegistry.ids()));
+                single.put("description", com.uniyaml.core.Docs.fmt("可用事件: ", "Events: ") + String.join(", ", EventRegistry.ids())
+                        + com.uniyaml.core.Docs.fmt("；可用动作: ", "; actions: ") + String.join(", ", ActionRegistry.ids()));
 
                 // 单个绑定或绑定列表都合法
                 schema.put("oneOf", List.of(single, Map.of("type", "array", "items", single)));
@@ -164,13 +164,13 @@ public final class SchemaGenerator {
             }
             case LOOT -> {
                 schema.put("type", "object");
-                schema.put("description", "键是战利品表 id；不带 `/` 视为方块掉落，带 `/` 视为完整表路径");
+                schema.put("description", com.uniyaml.core.Docs.fmt("键是战利品表 id；不带 `/` 视为方块掉落，带 `/` 视为完整表路径", "Keys are loot table ids; without `/` it is a block drop, with `/` it is a full table path"));
                 schema.put("additionalProperties", Map.of("type", "object"));
                 schema.put("propertyNames", Map.of("pattern", "^[a-z0-9_.-]+:[a-z0-9_./-]+$"));
             }
             case WORLDGEN -> {
                 schema.put("type", "object");
-                schema.put("description", "键是世界生成特征 id；生成 configured_feature、placed_feature 与 biome_modifier");
+                schema.put("description", com.uniyaml.core.Docs.fmt("键是世界生成特征 id；生成 configured_feature、placed_feature 与 biome_modifier", "Keys are worldgen feature ids; generates configured_feature, placed_feature and biome_modifier"));
                 schema.put("additionalProperties", Map.of("type", "object"));
                 schema.put("propertyNames", Map.of("pattern", "^[a-z0-9_.-]+:[a-z0-9_./-]+$"));
             }

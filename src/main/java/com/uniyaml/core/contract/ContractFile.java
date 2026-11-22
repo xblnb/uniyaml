@@ -14,7 +14,7 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
  * 一份可分享的契约文件（JSON）。
  *
  * <p>文件自带版本绑定：Minecraft 版本、加载器、加载器版本、以及各 mod 的版本。
- * 版本对不上的文件整体拒绝——这是"数据化契约"能安全共享的前提。</p>
+ * 版本对不上的文件整体拒绝——这是com.uniyaml.core.Docs.fmt("数据化契约", "datapack contract")能安全共享的前提。</p>
  *
  * <pre>
  * {
@@ -45,14 +45,14 @@ public record ContractFile(String schema, String minecraft, String loader, Strin
     public static ContractFile parse(String json, String origin) {
         Object root = new Yaml(new SafeConstructor(new LoaderOptions())).load(json);
         if (!(root instanceof Map<?, ?> map)) {
-            throw new IllegalArgumentException(origin + ": 契约文件根节点必须是对象");
+            throw new IllegalArgumentException(origin + com.uniyaml.core.Docs.fmt(": 契约文件根节点必须是对象", ": contract root must be an object"));
         }
 
         List<String> issues = ContractValidator.validate(root);
         if (!issues.isEmpty()) {
             int shown = Math.min(8, issues.size());
-            StringBuilder message = new StringBuilder(origin).append(": 契约文件不合规（")
-                    .append(issues.size()).append(" 项）");
+            StringBuilder message = new StringBuilder(origin).append(com.uniyaml.core.Docs.fmt(": 契约文件不合规（", ": contract is not valid ("))
+                    .append(issues.size()).append(com.uniyaml.core.Docs.fmt(" 项）", " issue(s))"));
             issues.subList(0, shown).forEach(issue -> message.append("\n  - ").append(issue));
             if (issues.size() > shown) {
                 message.append("\n  - …");
@@ -62,14 +62,14 @@ public record ContractFile(String schema, String minecraft, String loader, Strin
 
         String schema = string(map, "schema", "");
         if (!schema.startsWith(SCHEMA_PREFIX)) {
-            throw new IllegalArgumentException(origin + ": 不支持的 schema `" + schema + "`，期望 "
+            throw new IllegalArgumentException(origin + com.uniyaml.core.Docs.fmt(": 不支持的 schema `", ": unsupported schema `") + schema + "`，期望 "
                     + SCHEMA_PREFIX + "N");
         }
 
         String minecraft = string(map, "minecraft", "");
         String loader = string(map, "loader", "");
         if (minecraft.isEmpty() || loader.isEmpty()) {
-            throw new IllegalArgumentException(origin + ": 缺少 minecraft 或 loader 版本绑定");
+            throw new IllegalArgumentException(origin + com.uniyaml.core.Docs.fmt(": 缺少 minecraft 或 loader 版本绑定", ": missing the minecraft or loader version binding"));
         }
 
         TrustTier tier = TrustTier.AUTO;
@@ -77,7 +77,7 @@ public record ContractFile(String schema, String minecraft, String loader, Strin
         try {
             tier = TrustTier.valueOf(tierText.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException(origin + ": 未知的 tier `" + tierText + "`");
+            throw new IllegalArgumentException(origin + com.uniyaml.core.Docs.fmt(": 未知的 tier `", ": unknown tier `") + tierText + "`");
         }
 
         Map<String, String> modVersions = new LinkedHashMap<>();
@@ -101,7 +101,7 @@ public record ContractFile(String schema, String minecraft, String loader, Strin
     private static ContractEntry parseEntry(Map<?, ?> map, String origin) {
         String id = string(map, "id", "");
         if (id.isEmpty()) {
-            throw new IllegalArgumentException(origin + ": 契约条目缺少 id");
+            throw new IllegalArgumentException(origin + com.uniyaml.core.Docs.fmt(": 契约条目缺少 id", ": contract entry has no id"));
         }
         String kind = string(map, "kind", "recipe_type");
         String mod = string(map, "mod", "");
@@ -129,7 +129,7 @@ public record ContractFile(String schema, String minecraft, String loader, Strin
         try {
             return JsonShape.valueOf(text.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException(origin + ": 未知的字段形状 `" + text + "`");
+            throw new IllegalArgumentException(origin + com.uniyaml.core.Docs.fmt(": 未知的字段形状 `", ": unknown field shape `") + text + "`");
         }
     }
 
