@@ -1,10 +1,12 @@
-# 特殊配方：把数据包写短
+# Special recipes: writing datapacks more briefly
 
-像 Create 序列装配、自然灵气树仪式、工业先锋化学溶解室这类配方，本质都是**数据包 JSON**。
-YAML 本来就能原样写 JSON，但字段名、对象包裹、字符串转义会劝退新手。这一层做的是**展开**，
-不是新格式：写短的 YAML → 编译成标准数据包 JSON，游戏看到的完全是原版格式。
+Recipes such as Create sequenced assembly, Nature's Aura tree ritual or Industrial
+Foregoing dissolution chamber are, at heart, **datapack JSON**. YAML can already hold
+that JSON verbatim, but field names, object wrapping and string escaping scare
+newcomers away. This layer does **expansion**, not a new format: short YAML compiles to
+standard datapack JSON, and the game sees the vanilla-format document.
 
-## 1. 机械动力序列装配：`assembly:`
+## 1. Create sequenced assembly: `assembly:`
 
 ```yaml
 recipes:
@@ -22,7 +24,7 @@ recipes:
         - pressing: {}
 ```
 
-编译成：
+Compiles to:
 
 ```json
 {
@@ -47,29 +49,33 @@ recipes:
 }
 ```
 
-规则：
+Rules:
 
-- `transitional` 自动成为每一步的第一个原料和产出；
-- `steps` 每项是"单键映射"，键就是步骤类型（`deploying` / `filling` / `pressing` / `emptying` / `spouting` / `cutting` / `milling` …），前缀 `create:` 自动补；
-- `deploying` 用 `with: 物品`（也接受 `item:` / `tag:` / 列表）；
-- `filling` / `emptying` / `spouting` 用 `fluid:` + 可选 `amount:`（默认 1000），自动包成 NeoForge 的 single fluid 元素；
-- `loops` 默认 1；`results` 省略时默认产出配方 id 的物品。
+- `transitional` becomes the first ingredient and the output of every step;
+- each `steps` entry is a single-key mapping whose key is the step type (`deploying`,
+  `filling`, `pressing`, `emptying`, `spouting`, `cutting`, `milling`, ...); the
+  `create:` prefix is added automatically;
+- `deploying` takes `with: item` (also accepts `item:`, `tag:` or a list);
+- `filling` / `emptying` / `spouting` take `fluid:` plus an optional `amount:`
+  (default 1000) and are wrapped into NeoForge's single-fluid element;
+- `loops` defaults to 1; when `results` is omitted the recipe produces the item named
+  by the recipe id.
 
-## 2. 任意模组配方：原料/产物简写
+## 2. Any modded recipe: ingredient and result shorthand
 
-对**没有内置 schema 的类型**（`create:*`、`naturesaura:*`、`industrialforegoing:*` …），
-写数据包字段时可以直接用简写：
+For types with **no built-in schema** (`create:*`, `naturesaura:*`,
+`industrialforegoing:*`, ...), datapack fields may use shorthand:
 
-| 简写 | 展开 |
+| Shorthand | Expands to |
 | --- | --- |
-| `minecraft:stone`（在 `ingredients` / `input` 列表里） | `{item: minecraft:stone}` |
+| `minecraft:stone` (inside `ingredients` / `input` lists) | `{item: minecraft:stone}` |
 | `"#minecraft:planks"` | `{tag: minecraft:planks}` |
 | `{fluid: minecraft:water, amount: 1000}` | `{type: neoforge:single, fluid: ..., amount: ...}` |
 | `output: minecraft:diamond` | `output: {item: minecraft:diamond}` |
 | `sapling: minecraft:oak_sapling` | `sapling: {item: ...}` |
 | `results: [minecraft:stick]` | `results: [{id: minecraft:stick}]` |
 
-### 自然灵气 树仪式
+### Nature's Aura tree ritual
 
 ```yaml
 recipes:
@@ -79,13 +85,13 @@ recipes:
       - create:creative_blaze_cake
       - create:precision_mechanism
       - naturesaura:token_joy
-      - "#minecraft:planks"          # 标签
+      - "#minecraft:planks"          # a tag
     sapling: minecraft:oak_sapling
     output: {item: naturesaura:nature_altar, count: 1}
     time: 100
 ```
 
-### 工业先锋 化学溶解室
+### Industrial Foregoing dissolution chamber
 
 ```yaml
 recipes:
@@ -101,19 +107,21 @@ recipes:
     outputFluid: ''
 ```
 
-`inputFluid` 这类"字段里塞一段字符串 NBT"的写法没有做魔法推断：直接按字符串写，
-引号用单引号包住即可。**不确定字段名时，用 `datapack:` 原样写仍然是最稳的**。
+Fields such as `inputFluid` that embed an NBT string get no magic inference: write the
+string as is and wrap it in single quotes. **When you are unsure about a field name,
+`datapack:` with the raw JSON is still the safest option.**
 
-## 4. 任意模组的模板：按契约自动生成
+## 4. Templates for any mod: generated from contracts
 
-契约（`config/uniyaml/contracts/auto-*.json`）里已经有每个配方类型的字段名、形状、
-必填性和元素键，所以模板可以**自动生成**，不需要为每个模组手写：
+Contracts (`config/uniyaml/contracts/auto-*.json`) already record the field names,
+shapes, required flags and element keys of every recipe type, so templates can be
+**generated**, not hand-written per mod:
 
 ```powershell
 .\tools\lint.ps1 --recipe-templates config\uniyaml\templates
 ```
 
-会按 `类型 -> 文件` 写出 40 份（以当前装了什么模组为准）：
+This writes about 40 files, grouped as `type -> file` (based on the installed mods):
 
 ```
 templates/
@@ -127,11 +135,12 @@ templates/
     └── ...
 ```
 
-每个文件是一份**能通过校验**的配方骨架，复制到 `scripts/` 改值即可：
+Each file is a recipe skeleton that **passes validation**; copy it into `scripts/` and
+edit the values:
 
 ```yaml
-# 自动生成：create:filling
-# 契约字段: results, ingredients
+# generated: create:filling
+# contract fields: results, ingredients
 recipes:
   uniyaml:template_create_filling:
     type: create:filling
@@ -141,27 +150,33 @@ recipes:
       - item: minecraft:stone
 ```
 
-编辑器里等价的能力：写完 `type: <任意模组类型>` 后，在下一行补全会出现
-「补全字段（<type>，按契约生成）」——选中后按契约把字段、数组元素键全部铺好，
-Tab 依次填值。
+The editor equivalent: after writing `type: <any modded type>`, completion on the next
+line offers "Complete fields (<type>, from contract)"; selecting it fills in every field
+and array element key from the contract, with Tab to move through the values.
 
-模板不是硬编码的说明：每一项的文档由**本地数据**拼出来——
+Templates are not hardcoded prose: every entry is assembled from **local data**:
 
-- 字段/必填来自契约（或内置 schema 的字段说明）；
-- 「实例：`create:filling/chocolate_glazed_berries` → …」来自
-  `config/uniyaml/recipes.json` 里该类型的真实配方；
-- 文档里的 YAML 预览就是选中后会插入的内容（去掉 snippet 占位符）。
+- fields and required flags come from contracts (or the built-in schema descriptions);
+- "Example: `create:filling/chocolate_glazed_berries` -> ..." comes from a real recipe of
+  that type in `config/uniyaml/recipes.json`;
+- the YAML preview in the documentation is exactly what gets inserted (minus snippet
+  placeholders).
 
-所以装了什么模组，就有什么模板和示例；没有装、或还没跑过服务端时，会明确写
-"实例：无（启动服务端后生成）"，而不是编一个。
+So the templates and examples match what you have installed; without a mod or before the
+server has run, the documentation explicitly says "Example: none (generated after the
+server starts)" instead of inventing one.
 
-前提是契约存在：装好模组启动一次服务端，`probe.txt` 写 `auto`（默认）即可生成。
-没有契约时只能退回"必填字段名"的简单骨架。
+This requires contracts: install the mods, start the server once, and keep `probe.txt` at
+`auto` (the default). Without contracts the fallback is a skeleton of required field
+names only.
 
-## 5. 边界
+## 5. Boundaries
 
-- 简写只对**未知类型**生效；原版 23 种类型仍走内置 schema（`pattern` / `key` / `result` 等）。
-- 契约存在时（`contracts/auto-*.json`），字段名仍会被校验（UY038），简写不改变"字段是否存在"。
-- `assembly` 是专用语法，不能再和 `type` / 其它字段混写。
-- 所有产物都是标准 JSON，跨加载器一致；`neoforge:single` 流体元素是 NeoForge 格式，
-  Fabric 上需要对应加载器的等价写法（用 `datapack:` 兜底）。
+- shorthand applies to **unknown types only**; the 23 vanilla types still use the
+  built-in schema (`pattern` / `key` / `result`, ...).
+- when contracts exist (`contracts/auto-*.json`), field names are still validated
+  (UY038); shorthand does not change whether a field exists.
+- `assembly` is dedicated syntax and cannot be mixed with `type` or other fields.
+- every output is standard JSON and identical across loaders; the `neoforge:single`
+  fluid element is NeoForge format, so Fabric needs the loader's equivalent (use
+  `datapack:` as the fallback).
