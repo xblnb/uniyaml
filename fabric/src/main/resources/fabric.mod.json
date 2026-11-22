@@ -3,7 +3,7 @@
   "id": "uniyaml",
   "version": "${version}",
   "name": "UniYAML (Fabric)",
-  "description": "YAML 驱动的 Minecraft 配置层（Fabric）。",
+  "description": "YAML-driven configuration layer for Minecraft (Fabric).",
   "authors": ["UniYAML"],
   "license": "MIT",
   "environment": "*",
