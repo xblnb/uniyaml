@@ -86,7 +86,7 @@ public final class ScriptManager {
     public void register(ScriptHandler handler) {
         ScriptHandler previous = handlers.put(handler.id(), handler);
         if (previous != null) {
-            LOGGER.warn("脚本指令 '{}' 被重复注册，后者覆盖前者", handler.id());
+            LOGGER.warn(com.uniyaml.core.Docs.fmt("脚本指令 '{}' 被重复注册，后者覆盖前者", "script directive '{}' registered twice; the later one wins"), handler.id());
         }
     }
 
@@ -274,7 +274,7 @@ public final class ScriptManager {
                 } catch (Exception e) {
                     diagnostics.add(Diagnostic.error("UY010", instruction.span(),
                             "执行 `" + instruction.directive() + "` 失败: " + describe(e)));
-                    LOGGER.error("UniYAML: 执行 {} 失败（{}）", instruction.directive(), file.getFileName(), e);
+                    LOGGER.error(com.uniyaml.core.Docs.fmt("UniYAML: 执行 {} 失败（{}）", "UniYAML: running {} failed ({})"), instruction.directive(), file.getFileName(), e);
                 }
                 execNanos += System.nanoTime() - execStart;
             }
@@ -382,7 +382,7 @@ public final class ScriptManager {
         lastDiagnostics = List.copyOf(diagnostics);
         lastDiagnostics.forEach(this::logDiagnostic);
 
-        LOGGER.info("UniYAML: 生效 {} 个脚本文件（重编译 {}，缓存 {}），编译 {}ms，执行 {}ms，{} 条诊断{}",
+        LOGGER.info(com.uniyaml.core.Docs.fmt("UniYAML: 生效 {} 个脚本文件（重编译 {}，缓存 {}），编译 {}ms，执行 {}ms，{} 条诊断{}", "UniYAML: {} script file(s) active ({} recompiled, {} cached), compiled {}ms, ran {}ms, {} diagnostic(s){}"),
                 scripts.size(), cache.misses(), cache.hits(),
                 compileNanos / 1_000_000, execNanos / 1_000_000, diagnostics.size(),
                 contentChanged ? "，内容已更新" : "");
@@ -401,7 +401,7 @@ public final class ScriptManager {
                     generated, com.uniyaml.core.recipe.RecipeFilters.INSTANCE.signature()),
                     StandardCharsets.UTF_8);
         } catch (Exception e) {
-            LOGGER.warn("UniYAML: 写出内容清单失败", e);
+            LOGGER.warn(com.uniyaml.core.Docs.fmt("UniYAML: 写出内容清单失败", "UniYAML: failed to write the content manifest"), e);
         }
     }
     /** 阶段清单：文件 -> startup/data/runtime/mixed，供团队看出"改了要不要重启"。 */
@@ -416,7 +416,7 @@ public final class ScriptManager {
             Files.writeString(target, com.uniyaml.core.PhaseReport.of(phases),
                     StandardCharsets.UTF_8);
         } catch (Exception e) {
-            LOGGER.warn("UniYAML: 写出阶段清单失败", e);
+            LOGGER.warn(com.uniyaml.core.Docs.fmt("UniYAML: 写出阶段清单失败", "UniYAML: failed to write the phase manifest"), e);
         }
     }
     /** 物品/方块只能在启动期注册，重载后如果 id 集合变了，提示需要重启。 */
@@ -458,12 +458,12 @@ public final class ScriptManager {
                 || !blocks.equals(new LinkedHashSet<>(startup.blocks().keySet()))) {
             diagnostics.add(Diagnostic.warning("UY029", SourceSpan.point(dir, 1, 1),
                             "物品/方块定义与启动时不一致，需要重启游戏才能生效")
-                    .withHint("/uniyaml reload 只重载数据包内容（配方、标签、模型等），不重新注册物品"));
+                    .withHint(com.uniyaml.core.Docs.fmt("/uniyaml reload 只重载数据包内容（配方、标签、模型等），不重新注册物品", "/uniyaml reload only reloads datapack content (recipes, tags, models, ...), it does not re-register items")));
         }
         if (!worldgen.equals(new LinkedHashSet<>(startup.worldgenIds()))) {
             diagnostics.add(Diagnostic.warning("UY064", SourceSpan.point(dir, 1, 1),
-                            "世界生成定义与启动时不一致，需要重启服务器才生效")
-                    .withHint("世界生成注册表在服务器构造前就读完了，/reload 不会重读；"
+                            com.uniyaml.core.Docs.fmt("世界生成定义与启动时不一致，需要重启服务器才生效", "worldgen definitions differ from startup; restart the server to apply"))
+                    .withHint(com.uniyaml.core.Docs.fmt("世界生成注册表在服务器构造前就读完了，/reload 不会重读；", "the worldgen registry is read before the server is built; /reload will not re-read it; ")
                             + "重启后也只影响尚未生成的区块"));
         }
     }
@@ -485,7 +485,7 @@ public final class ScriptManager {
         public String summary() {
             return loaded + " 个文件生效（重编译 " + recompiled + "，缓存 " + cached
                     + "）· 编译 " + compileMillis + "ms · 执行 " + execMillis + "ms"
-                    + (contentChanged ? " · 内容已更新" : "");
+                    + (contentChanged ? com.uniyaml.core.Docs.fmt(" · 内容已更新", " · content updated") : "");
         }
     }
 
@@ -527,7 +527,7 @@ public final class ScriptManager {
         }
         Files.createDirectories(schema.getParent());
         Files.writeString(schema, SchemaGenerator.toJson(directives), StandardCharsets.UTF_8);
-        LOGGER.info("UniYAML: 已生成 JSON Schema {}", schema);
+        LOGGER.info(com.uniyaml.core.Docs.fmt("UniYAML: 已生成 JSON Schema {}", "UniYAML: wrote JSON Schema {}"), schema);
     }
 
     /** 首次运行时放一个可执行示例，方便确认脚本目录确实生效。 */
@@ -538,9 +538,9 @@ public final class ScriptManager {
         }
         try {
             Files.writeString(example, com.uniyaml.core.ExampleScript.content(), StandardCharsets.UTF_8);
-            LOGGER.info("UniYAML: 首次运行已生成示例脚本 {}（改 count 后执行 /uniyaml reload）", example);
+            LOGGER.info(com.uniyaml.core.Docs.fmt("UniYAML: 首次运行已生成示例脚本 {}（改 count 后执行 /uniyaml reload）", "UniYAML: wrote the example script {} (edit count, then run /uniyaml reload)"), example);
         } catch (IOException e) {
-            LOGGER.warn("UniYAML: 无法写入示例脚本 {}", example, e);
+            LOGGER.warn(com.uniyaml.core.Docs.fmt("UniYAML: 无法写入示例脚本 {}", "UniYAML: cannot write the example script {}"), example, e);
         }
     }
 

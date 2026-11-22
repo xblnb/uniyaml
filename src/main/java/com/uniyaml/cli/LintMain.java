@@ -607,7 +607,7 @@ public final class LintMain {
             }
 
             if (emitDir != null) {
-                out.printf("已写出 %d 个数据包文件到 %s%n",
+                out.printf(com.uniyaml.core.Docs.fmt("已写出 %d 个数据包文件到 %s%n", "Wrote %d datapack file(s) to %s%n"),
                         writeFiles(emitDir, generated), emitDir.toAbsolutePath());
             }
 
@@ -800,9 +800,9 @@ public final class LintMain {
      */
     private static void runScan(Path instanceDir, Path vanillaJar, Path scanOut, PrintStream out) {
         out.println("\n== 零启动扫描 ==");
-        out.printf("实例 %s%n", instanceDir.toAbsolutePath());
+        out.printf(com.uniyaml.core.Docs.fmt("实例 %s%n", "Instance %s%n"), instanceDir.toAbsolutePath());
         if (vanillaJar != null) {
-            out.printf("原版 jar %s%n", vanillaJar.toAbsolutePath());
+            out.printf(com.uniyaml.core.Docs.fmt("原版 jar %s%n", "Vanilla jar %s%n"), vanillaJar.toAbsolutePath());
         }
         long started = System.nanoTime();
         var result = com.uniyaml.core.scan.InstanceScan.scan(instanceDir, vanillaJar);
@@ -810,31 +810,31 @@ public final class LintMain {
                 : instanceDir.resolve("config").resolve("uniyaml");
         // 真实快照（跑过游戏导出的）比扫描更准（99% vs 84% 精确）：默认不覆盖
         if (scanOut == null && com.uniyaml.core.scan.InstanceScan.hasRuntimeSnapshot(target)) {
-            out.println("该实例已有一份跑过游戏导出的真实快照，扫描结果精度更低，默认不覆盖。");
-            out.println("要写到别处：--scan-out <目录>；确认要覆盖：先删掉 config/uniyaml 下的快照。");
+            out.println(com.uniyaml.core.Docs.fmt("该实例已有一份跑过游戏导出的真实快照，扫描结果精度更低，默认不覆盖。", "This instance already has a real snapshot exported by the game; the scan is less accurate, so it is not overwritten by default."));
+            out.println(com.uniyaml.core.Docs.fmt("要写到别处：--scan-out <目录>；确认要覆盖：先删掉 config/uniyaml 下的快照。", "Write elsewhere with --scan-out <dir>; to overwrite, delete the snapshots under config/uniyaml first."));
             System.exit(1);
             return;
         }
         try {
             com.uniyaml.core.scan.InstanceScan.write(target, result);
         } catch (IOException e) {
-            out.println("写出快照失败: " + e.getMessage());
+            out.println(com.uniyaml.core.Docs.fmt("写出快照失败: ", "Failed to write the snapshot: ") + e.getMessage());
             System.exit(1);
             return;
         }
         long elapsed = (System.nanoTime() - started) / 1_000_000L;
 
-        out.printf("扫描 %d 个 jar，用时 %d ms%n", result.jars(), elapsed);
-        out.printf("物品 %d、方块 %d、物品标签 %d、方块标签 %d%n",
+        out.printf(com.uniyaml.core.Docs.fmt("扫描 %d 个 jar，用时 %d ms%n", "Scanned %d jar(s) in %d ms%n"), result.jars(), elapsed);
+        out.printf(com.uniyaml.core.Docs.fmt("物品 %d、方块 %d、物品标签 %d、方块标签 %d%n", "Items %d, blocks %d, item tags %d, block tags %d%n"),
                 result.items().size(), result.blocks().size(),
                 result.itemTags().size(), result.blockTags().size());
-        out.printf("显示名 en_us %d / zh_cn %d%n",
+        out.printf(com.uniyaml.core.Docs.fmt("显示名 en_us %d / zh_cn %d%n", "Display names en_us %d / zh_cn %d%n"),
                 result.namesEn().size(), result.namesZh().size());
         for (var entry : result.universe().entrySet()) {
-            out.printf("注册表 %-12s %d%n", entry.getKey(), entry.getValue().size());
+            out.printf(com.uniyaml.core.Docs.fmt("注册表 %-12s %d%n", "Registry %-12s %d%n"), entry.getKey(), entry.getValue().size());
         }
         result.notes().stream().limit(5).forEach(note -> out.println("  " + note));
-        out.printf("已写出快照 → %s%n", target.toAbsolutePath());
+        out.printf(com.uniyaml.core.Docs.fmt("已写出快照 → %s%n", "Wrote snapshot -> %s%n"), target.toAbsolutePath());
         out.println("仍需要启动游戏才能拿到的：契约（codec 探测）、代码侧注册表（属性/效果/音效）。");
     }
 

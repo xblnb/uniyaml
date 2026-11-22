@@ -75,20 +75,20 @@ public final class CommonHooks {
         }
 
         if (result != null && result.contentChanged()) {
-            com.uniyaml.UniYamlCommon.LOGGER.info("UniYAML: 触发启动后资源重载（{} 个数据包文件）",
+            com.uniyaml.UniYamlCommon.LOGGER.info(com.uniyaml.core.Docs.fmt("UniYAML: 触发启动后资源重载（{} 个数据包文件）", "UniYAML: triggering post-startup reload ({} datapack files)"),
                     com.uniyaml.core.ScriptData.INSTANCE.size());
             ScriptManager.requestHandlerSuppression();
             try {
                 server.reloadResources(server.getPackRepository().getSelectedIds())
                         .whenComplete((ignored, error) -> {
                             if (error != null) {
-                                com.uniyaml.UniYamlCommon.LOGGER.error("UniYAML: 资源重载失败", error);
+                                com.uniyaml.UniYamlCommon.LOGGER.error(com.uniyaml.core.Docs.fmt("UniYAML: 资源重载失败", "UniYAML: resource reload failed"), error);
                             } else {
-                                com.uniyaml.UniYamlCommon.LOGGER.info("UniYAML: 资源重载完成");
+                                com.uniyaml.UniYamlCommon.LOGGER.info(com.uniyaml.core.Docs.fmt("UniYAML: 资源重载完成", "UniYAML: resource reload complete"));
                             }
                         });
             } catch (Exception e) {
-                com.uniyaml.UniYamlCommon.LOGGER.error("UniYAML: 资源重载调用异常", e);
+                com.uniyaml.UniYamlCommon.LOGGER.error(com.uniyaml.core.Docs.fmt("UniYAML: 资源重载调用异常", "UniYAML: resource reload threw an exception"), e);
             }
         }
 
@@ -117,11 +117,11 @@ public final class CommonHooks {
         }
         var log = com.uniyaml.UniYamlCommon.LOGGER;
         long started = System.currentTimeMillis();
-        log.info("UniYAML: 预编译模式（无客户端），加载完成后自动退出");
+        log.info(com.uniyaml.core.Docs.fmt("UniYAML: 预编译模式（无客户端），加载完成后自动退出", "UniYAML: precompile mode (no client), exits after loading"));
         server.reloadResources(server.getPackRepository().getSelectedIds())
                 .whenComplete((ignored, error) -> server.execute(() -> {
                     if (error != null) {
-                        log.error("UniYAML: 资源重载失败", error);
+                        log.error(com.uniyaml.core.Docs.fmt("UniYAML: 资源重载失败", "UniYAML: resource reload failed"), error);
                     }
                     Path dir = Platforms.get().configDir().resolve("uniyaml");
                     RealRunReport.Report report = RealRunReport.build(server);
@@ -130,9 +130,9 @@ public final class CommonHooks {
                     // 只把"能指到我们源码"的结论打出来，格式与 lint 一致
                     String rendered = report.render();
                     if (rendered.isEmpty()) {
-                        log.info("UniYAML: 没有指向我们脚本内容的游戏错误");
+                        log.info(com.uniyaml.core.Docs.fmt("UniYAML: 没有指向我们脚本内容的游戏错误", "UniYAML: no game errors point at our scripts"));
                     } else {
-                        log.info("UniYAML: === 游戏侧结论（与编辑器同一套 UY 码）===");
+                        log.info(com.uniyaml.core.Docs.fmt("UniYAML: === 游戏侧结论（与编辑器同一套 UY 码）===", "UniYAML: === game-side findings (same UY codes as the editor) ==="));
                         for (String line : rendered.split("\n")) {
                             log.info("UniYAML: {}", line);
                         }
@@ -140,7 +140,7 @@ public final class CommonHooks {
                     log.info("UniYAML: {}；报告 {}，完整游戏日志 {}（我们不干预）",
                             report.summary(), dir.resolve("last-run.diag"), RealRunReport.logFile(server));
                     int code = report.ok() ? 0 : 2;
-                    log.info("UniYAML: 预编译{}，退出码 {}", report.ok() ? "通过" : "失败", code);
+                    log.info(com.uniyaml.core.Docs.fmt("UniYAML: 预编译{}，退出码 {}", "UniYAML: precompile {}, exit code {}"), report.ok() ? com.uniyaml.core.Docs.fmt("通过", "passed") : com.uniyaml.core.Docs.fmt("失败", "failed"), code);
                     // 不调用 halt：halt 会 saveAllChunks。预编译用的是可丢弃的临时世界，
                     // 既不该写盘拖慢收尾，也不该留下任何存档。
                     log.info("UniYAML: precompile total {} ms",
@@ -168,19 +168,19 @@ public final class CommonHooks {
         int configured = countRegistered(server, net.minecraft.core.registries.Registries.CONFIGURED_FEATURE, ids);
         int placed = countRegistered(server, net.minecraft.core.registries.Registries.PLACED_FEATURE, ids);
         com.uniyaml.UniYamlCommon.LOGGER.info(
-                "UniYAML: 世界生成已装载 configured_feature {}/{}、placed_feature {}/{}",
+                com.uniyaml.core.Docs.fmt("UniYAML: 世界生成已装载 configured_feature {}/{}、placed_feature {}/{}", "UniYAML: worldgen loaded configured_feature {}/{}, placed_feature {}/{}"),
                 configured, ids.size(), placed, ids.size());
 
         if (configured < ids.size() || placed < ids.size()) {
             com.uniyaml.UniYamlCommon.LOGGER.warn(
-                    "UniYAML: 有世界生成特征没有进注册表，它们不会生成；"
+                    com.uniyaml.core.Docs.fmt("UniYAML: 有世界生成特征没有进注册表，它们不会生成；", "UniYAML: some worldgen features are not in the registry; they will not generate; ")
                             + "先看启动日志里有没有 `Couldn't parse element` / `Unknown block` 之类的报错");
         }
 
         if ("fabric".equals(com.uniyaml.platform.Platforms.get().loaderId())) {
             com.uniyaml.UniYamlCommon.LOGGER.warn(
-                    "UniYAML: Fabric 不读取 neoforge:add_features；世界生成特征已生成，"
-                            + "但不会自动加入生物群系。可把 biomes 设为 false，再用 datapack: 自行接线");
+                    com.uniyaml.core.Docs.fmt("UniYAML: Fabric 不读取 neoforge:add_features；世界生成特征已生成，", "UniYAML: Fabric does not read neoforge:add_features; features were generated, ")
+                            + com.uniyaml.core.Docs.fmt("但不会自动加入生物群系。可把 biomes 设为 false，再用 datapack: 自行接线", "but are not added to biomes; set biomes: false and wire them yourself with datapack:"));
         }
     }
 

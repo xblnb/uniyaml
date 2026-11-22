@@ -18,7 +18,7 @@ import net.minecraft.network.chat.Component;
 /**
  * {@code /uniyaml reload [文件] | status | errors | docs [指令]}，权限等级 2。
  *
- * <p>聊天框只给"谁错了、错在哪行"，完整 caret 片段写进服务端日志。</p>
+ * <p>聊天框只给com.uniyaml.core.Docs.fmt("谁错了、错在哪行", "what failed and where")，完整 caret 片段写进服务端日志。</p>
  */
 public final class UniYamlCommand {
 
@@ -74,36 +74,36 @@ public final class UniYamlCommand {
         if (result.ok()) {
             context.getSource().sendSuccess(() -> Component.literal(
                     "UniYAML: " + result.summary()
-                            + (result.contentChanged() ? "，已触发资源重载" : "")), true);
+                            + (result.contentChanged() ? com.uniyaml.core.Docs.fmt("，已触发资源重载", ", resource reload triggered") : "")), true);
             return 1;
         }
 
         context.getSource().sendFailure(Component.literal(
-                "UniYAML: " + result.summary() + "，" + result.errorCount() + " 条错误（完整片段见日志）"));
+                "UniYAML: " + result.summary() + "，" + result.errorCount() + com.uniyaml.core.Docs.fmt(" 条错误（完整片段见日志）", " error(s); see the log for full snippets")));
         for (Diagnostic diagnostic : result.diagnostics()) {
             context.getSource().sendFailure(Component.literal(
                     "  " + diagnostic.span().shortLocation() + "  "
                             + diagnostic.code() + "  " + diagnostic.message()));
             if (diagnostic.hint() != null && !diagnostic.hint().isBlank()) {
-                // 只发第一行：聊天框里的提示要短，"应该怎么写"比错误码更有用
+                // 只发第一行：聊天框里的提示要短，com.uniyaml.core.Docs.fmt("应该怎么写", "how to fix it")比错误码更有用
                 context.getSource().sendFailure(Component.literal(
                         "     → " + diagnostic.hint().split("\n", 2)[0]));
             }
         }
         context.getSource().sendFailure(Component.literal(
-                "改好文件后再执行一次 /uniyaml reload；示例见 config/uniyaml/scripts/example.yaml"));
+                com.uniyaml.core.Docs.fmt("改好文件后再执行一次 /uniyaml reload；示例见 config/uniyaml/scripts/example.yaml", "fix the files then run /uniyaml reload again; examples live in config/uniyaml/scripts/example.yaml")));
         return 0;
     }
 
     private static int status(CommandContext<CommandSourceStack> context) {
         ScriptManager manager = ScriptManager.INSTANCE;
         context.getSource().sendSuccess(() -> Component.literal(
-                "脚本目录: " + manager.scriptsDir()), false);
+                com.uniyaml.core.Docs.fmt("脚本目录: ", "Scripts: ") + manager.scriptsDir()), false);
         context.getSource().sendSuccess(() -> Component.literal(
-                "已生效文件: " + manager.loadedFiles().size()
-                        + "，已注册执行器: " + String.join(", ", manager.executableIds())), false);
+                com.uniyaml.core.Docs.fmt("已生效文件: ", "Active files: ") + manager.loadedFiles().size()
+                        + com.uniyaml.core.Docs.fmt("，已注册执行器: ", ", executors: ") + String.join(", ", manager.executableIds())), false);
         context.getSource().sendSuccess(() -> Component.literal(
-                "已定义指令: " + String.join(", ", manager.directives().ids())), false);
+                com.uniyaml.core.Docs.fmt("已定义指令: ", "Directives: ") + String.join(", ", manager.directives().ids())), false);
         return 1;
     }
 
@@ -111,17 +111,17 @@ public final class UniYamlCommand {
         var data = com.uniyaml.core.ScriptData.INSTANCE;
         if (data.size() == 0) {
             context.getSource().sendSuccess(() -> Component.literal(
-                    "UniYAML: 当前没有生成任何数据包内容"), false);
+                    com.uniyaml.core.Docs.fmt("UniYAML: 当前没有生成任何数据包内容", "UniYAML: no datapack content generated yet")), false);
             return 1;
         }
 
         context.getSource().sendSuccess(() -> Component.literal(
-                "UniYAML: 已生成 " + data.size() + " 个数据包文件"), false);
+                com.uniyaml.core.Docs.fmt("UniYAML: 已生成 ", "UniYAML: generated ") + data.size() + com.uniyaml.core.Docs.fmt(" 个数据包文件", " datapack file(s)")), false);
 
         int shown = 0;
         for (String path : data.paths().keySet()) {
             if (shown++ >= 20) {
-                context.getSource().sendSuccess(() -> Component.literal("  …（其余省略）"), false);
+                context.getSource().sendSuccess(() -> Component.literal(com.uniyaml.core.Docs.fmt("  …（其余省略）", "  ... (rest omitted)")), false);
                 break;
             }
             context.getSource().sendSuccess(() -> Component.literal("  " + path), false);
@@ -133,22 +133,22 @@ public final class UniYamlCommand {
         var bindings = com.uniyaml.core.event.EventBindings.INSTANCE.all();
         if (bindings.isEmpty()) {
             context.getSource().sendSuccess(() -> Component.literal(
-                    "UniYAML: 当前没有事件绑定"), false);
+                    com.uniyaml.core.Docs.fmt("UniYAML: 当前没有事件绑定", "UniYAML: no event bindings")), false);
             return 1;
         }
 
         int total = com.uniyaml.core.event.EventBindings.INSTANCE.size();
         context.getSource().sendSuccess(() -> Component.literal(
-                "UniYAML: 已绑定 " + bindings.size() + " 类事件，共 " + total + " 条"), false);
+                com.uniyaml.core.Docs.fmt("UniYAML: 已绑定 ", "UniYAML: bound ") + bindings.size() + com.uniyaml.core.Docs.fmt(" 类事件，共 ", " event type(s), ") + total + com.uniyaml.core.Docs.fmt(" 条", " binding(s)")), false);
 
         bindings.forEach((eventId, list) -> {
             boolean wired = com.uniyaml.core.event.EventRegistry.get(eventId)
                     .map(com.uniyaml.core.event.EventSpec::wired).orElse(false);
             list.forEach(binding -> context.getSource().sendSuccess(() -> Component.literal(
-                    "  " + eventId + (wired ? "" : "（未接线，不会触发）")
+                    "  " + eventId + (wired ? "" : com.uniyaml.core.Docs.fmt("（未接线，不会触发）", " (not wired, will not fire)"))
                             + "  ← " + binding.span().shortLocation()
-                            + "（" + binding.conditions().size() + " 条件 / "
-                            + binding.actions().size() + " 动作）"), false));
+                            + "（" + binding.conditions().size() + com.uniyaml.core.Docs.fmt(" 条件 / ", " condition(s) / ")
+                            + binding.actions().size() + com.uniyaml.core.Docs.fmt(" 动作）", " action(s))")), false));
         });
         return 1;
     }
@@ -158,13 +158,13 @@ public final class UniYamlCommand {
         boolean wrote = com.uniyaml.platform.Platforms.get().refreshContracts(server);
         if (!wrote) {
             context.getSource().sendFailure(Component.literal(
-                    "UniYAML: 没有执行契约探测；检查 config/uniyaml/probe.txt"));
+                    com.uniyaml.core.Docs.fmt("UniYAML: 没有执行契约探测；检查 config/uniyaml/probe.txt", "UniYAML: contract probing did not run; check config/uniyaml/probe.txt")));
             return 0;
         }
         com.uniyaml.core.contract.ContractLibrary.INSTANCE.setLenient(false);
         com.uniyaml.platform.Platforms.get().markContractsApplied();
         context.getSource().sendSuccess(() -> Component.literal(
-                "UniYAML: 契约已重新生成，正在重载脚本"), false);
+                com.uniyaml.core.Docs.fmt("UniYAML: 契约已重新生成，正在重载脚本", "UniYAML: contracts regenerated, reloading scripts")), false);
         return report(context, ScriptManager.INSTANCE.reload(server));
     }
 
@@ -175,7 +175,7 @@ public final class UniYamlCommand {
         var oracle = com.uniyaml.platform.Platforms.get().recipeOracle(server.registryAccess());
         if (oracle == null) {
             context.getSource().sendFailure(Component.literal(
-                    "当前加载器不提供配方探测（需要 codec 级 API，例如 NeoForge 的 Recipe.CONDITIONAL_CODEC）"));
+                    com.uniyaml.core.Docs.fmt("当前加载器不提供配方探测（需要 codec 级 API，例如 NeoForge 的 Recipe.CONDITIONAL_CODEC）", "this loader cannot probe recipes (needs a codec-level API such as NeoForge Recipe.CONDITIONAL_CODEC)")));
             return 0;
         }
 
@@ -192,15 +192,15 @@ public final class UniYamlCommand {
         long millis = (System.nanoTime() - start) / 1_000_000;
 
         context.getSource().sendSuccess(() -> Component.literal(
-                "探测 " + typeId + "（" + millis + "ms）：" + contract.fields().size() + " 个字段"), false);
+                com.uniyaml.core.Docs.fmt("探测 ", "probed ") + typeId + "（" + millis + "ms）：" + contract.fields().size() + com.uniyaml.core.Docs.fmt(" 个字段", " field(s)")), false);
 
         for (com.uniyaml.core.contract.ProbedContract.Field field : contract.fields()) {
             context.getSource().sendSuccess(() -> Component.literal(
                     "  " + field.name() + "  " + field.shape().label()
-                            + (field.required() ? "  必填" : "  可选")), false);
+                            + (field.required() ? com.uniyaml.core.Docs.fmt("  必填 ", "  required ") : com.uniyaml.core.Docs.fmt("  可选", "  optional"))), false);
         }
         for (String note : contract.notes()) {
-            context.getSource().sendFailure(Component.literal("  注意: " + note));
+            context.getSource().sendFailure(Component.literal(com.uniyaml.core.Docs.fmt("  注意: ", "  Note: ") + note));
         }
         return 1;
     }
@@ -208,11 +208,11 @@ public final class UniYamlCommand {
     private static int errors(CommandContext<CommandSourceStack> context) {
         var diagnostics = ScriptManager.INSTANCE.lastDiagnostics();
         if (diagnostics.isEmpty()) {
-            context.getSource().sendSuccess(() -> Component.literal("UniYAML: 上次重载没有诊断"), false);
+            context.getSource().sendSuccess(() -> Component.literal(com.uniyaml.core.Docs.fmt("UniYAML: 上次重载没有诊断", "UniYAML: last reload had no diagnostics")), false);
             return 1;
         }
         context.getSource().sendSuccess(() -> Component.literal(
-                "UniYAML: 上次重载 " + diagnostics.size() + " 条诊断"), false);
+                com.uniyaml.core.Docs.fmt("UniYAML: 上次重载 ", "UniYAML: last reload had ") + diagnostics.size() + com.uniyaml.core.Docs.fmt(" 条诊断", " diagnostic(s)")), false);
         for (Diagnostic diagnostic : diagnostics) {
             context.getSource().sendSuccess(() -> Component.literal(
                     "  " + diagnostic.span().shortLocation() + "  "
@@ -223,7 +223,7 @@ public final class UniYamlCommand {
 
     private static int listDocs(CommandContext<CommandSourceStack> context) {
         context.getSource().sendSuccess(() -> Component.literal(
-                "可用指令（/uniyaml docs <指令> 查看字段）:"), false);
+                com.uniyaml.core.Docs.fmt("可用指令（/uniyaml docs <指令> 查看字段）:", "Directives (use /uniyaml docs <directive> for fields):")), false);
         for (Directive directive : ScriptManager.INSTANCE.directives().all()) {
             context.getSource().sendSuccess(() -> Component.literal(
                     "  " + directive.id() + "  —  " + directive.doc()), false);
@@ -233,11 +233,11 @@ public final class UniYamlCommand {
 
     private static int showDoc(CommandContext<CommandSourceStack> context, Directive directive) {
         context.getSource().sendSuccess(() -> Component.literal(
-                "指令 " + directive.id() + " — " + directive.doc()), false);
+                com.uniyaml.core.Docs.fmt("指令 ", "Directive ") + directive.id() + " — " + directive.doc()), false);
 
         if (directive.fields().isEmpty()) {
             context.getSource().sendSuccess(() -> Component.literal(
-                    "  值类型: " + directive.kind().label()), false);
+                    com.uniyaml.core.Docs.fmt("  值类型: ", "  value type: ") + directive.kind().label()), false);
         }
 
         for (FieldSpec field : directive.fields()) {
@@ -246,7 +246,7 @@ public final class UniYamlCommand {
                     : field.kind().label();
             context.getSource().sendSuccess(() -> Component.literal(
                     "  " + field.name() + "  " + kind
-                            + (field.required() ? "  必填" : "  可选")
+                            + (field.required() ? com.uniyaml.core.Docs.fmt("  必填 ", "  required ") : com.uniyaml.core.Docs.fmt("  可选", "  optional"))
                             + "  " + field.doc()), false);
         }
         return 1;
