@@ -602,7 +602,7 @@ public final class LspFeatures {
         String sample = com.uniyaml.core.recipe.RecipeTemplateGenerator
                 .sampleId(template.type());
         if (sample != null) {
-            text.append("| 实例 | `").append(sample).append("` |\n");
+        text.append(L10n.tr("| 实例 | `", "| Example | `")).append(sample).append("` |\n");
         }
         text.append("\n```yaml\nrecipes:\n  uniyaml:new_recipe:\n    type: ")
                 .append(template.type()).append('\n');
@@ -633,8 +633,8 @@ public final class LspFeatures {
             return text;
         }
         String args = encodeArgs(sample);
-        return text + "\n\n[查看实例](command:uniyaml.showRecipeJson?" + args
-                + ") · [替换为当前示例](command:uniyaml.replaceWithExample?" + args + ")";
+        return text + "\n\n" + L10n.tr("[查看实例](command:uniyaml.showRecipeJson?", "[View example](command:uniyaml.showRecipeJson?") + args
+                + ") · " + L10n.tr("[替换为当前示例](command:uniyaml.replaceWithExample?", "[Replace with example](command:uniyaml.replaceWithExample?") + args + ")";
     }
 
     private static String encodeArgs(String recipeId) {
@@ -799,24 +799,24 @@ public final class LspFeatures {
     private static List<Object> lootTemplates(int idIndent, String token) {
         String pad = " ".repeat(Math.max(0, idIndent));
         List<Object> items = new ArrayList<>();
-        addLootTemplate(items, token, "block", "方块掉落", pad,
+        addLootTemplate(items, token, "block", L10n.tr("方块掉落", "Block drops"), pad,
                 pad + "uniyaml:${1:new_table}:\n"
                         + pad + "  drops:\n"
                         + pad + "    - item: ${2:minecraft:stone}\n"
                         + pad + "      count: ${3:1}");
-        addLootTemplate(items, token, "entity", "实体掉落", pad,
+        addLootTemplate(items, token, "entity", L10n.tr("实体掉落", "Entity drops"), pad,
                 pad + "uniyaml:${1:new_table}:\n"
                         + pad + "  type: minecraft:entity\n"
                         + pad + "  drops:\n"
                         + pad + "    - item: ${2:minecraft:rotten_flesh}");
-        addLootTemplate(items, token, "chest", "箱子表", pad,
+        addLootTemplate(items, token, "chest", L10n.tr("箱子表", "Chest table"), pad,
                 pad + "uniyaml:${1:new_table}:\n"
                         + pad + "  table:\n"
                         + pad + "    pools:\n"
                         + pad + "      - rolls: ${2:1}\n"
                         + pad + "        entries:\n"
                         + pad + "          - {type: minecraft:item, name: ${3:minecraft:stone}}");
-        addLootTemplate(items, token, "modify", "修改已有表", pad,
+        addLootTemplate(items, token, "modify", L10n.tr("修改已有表", "Modify an existing table"), pad,
                 pad + "modify:\n"
                         + pad + "  minecraft:blocks/${1:stone}:\n"
                         + pad + "    remove: [${2:minecraft:cobblestone}]\n"
@@ -833,7 +833,7 @@ public final class LspFeatures {
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("label", label);
         item.put("kind", 15);
-        item.put("detail", "战利品表模板");
+        item.put("detail", L10n.tr("战利品表模板", "Loot table template"));
         item.put("filterText", token.isEmpty() ? key : token);
         item.put("sortText", "0" + items.size());
         item.put("insertTextFormat", 2);

@@ -36,11 +36,11 @@ public final class ImpactAnalyzer {
     public static Map<String, Object> analyzeModification(LspFeatures.Doc doc, String originalText) {
         Map<String, Object> error = new LinkedHashMap<>();
         if (doc == null || originalText == null) {
-            error.put("error", "没有原始文本");
+            error.put("error", L10n.tr("没有原始文本", "no original text"));
             return error;
         }
         if (originalText.equals(doc.text())) {
-            error.put("error", "当前文档没有未保存的修改");
+            error.put("error", L10n.tr("当前文档没有未保存的修改", "the document has no unsaved changes"));
             return error;
         }
         Map<String, RecipeGraph.Entry> oldEntries = mergedEntries(doc.path(), originalText);
@@ -77,12 +77,12 @@ public final class ImpactAnalyzer {
         result.put("lostSources", lost);
         result.put("gainedSources", gained);
         result.put("counts", counts);
-        result.put("analysisScope", "配方层");
+        result.put("analysisScope", L10n.tr("配方层", "Recipe layer"));
         result.put("baselineLoaded", TopologyBaseline.INSTANCE.loaded());
         result.put("baselineRecipes", TopologyBaseline.INSTANCE.entries().size());
         result.put("message", lost.isEmpty()
-                ? "修改没有让任何物品失去唯一配方来源"
-                : "修改后，" + lost.size() + " 个物品失去唯一配方来源");
+                ? L10n.tr("修改没有让任何物品失去唯一配方来源", "The change removes no item's only recipe source")
+                : L10n.tr("修改后，", "After the change, ") + lost.size() + L10n.tr(" 个物品失去唯一配方来源", " item(s) lose their only recipe source"));
         return result;
     }
 
