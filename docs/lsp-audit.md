@@ -1,39 +1,42 @@
-# UniYAML LSP 功能审计（与 ProbeJS 对照）
+# UniYAML LSP feature audit (compared with ProbeJS)
 
-> 审计时间：2026-11-21。结论只基于本仓库代码、`initialize` 实际返回的能力、客户端注册的 provider，以及本机 VS Code 实测；ProbeJS 则基于其公开 README/文档和 VS Code 公开 API 能力边界。
+> Audited 2026-11-21. Conclusions rest on this repository's code, the capabilities that
+> `initialize` actually returns, the providers the client registers, and hands-on VS Code
+> testing. ProbeJS is judged from its public README/docs and from what stable VS Code APIs
+> allow.
 
-## 1. 统计口径
+## 1. Counting method
 
-### 服务端 `initialize` 能力
+### Server `initialize` capabilities
 
-实际返回：
+Actually returned:
 
-| 能力 | 状态 |
+| Capability | Status |
 | --- | --- |
-| `textDocumentSync` | 全量同步 |
-| `completionProvider` | 支持，触发字符 `空格 : $ { / .` |
-| `hoverProvider` | 支持 |
-| `definitionProvider` | 支持 |
-| `documentSymbolProvider` | 支持 |
-| `foldingRangeProvider` | 支持 |
-| `documentHighlightProvider` | 支持 |
-| `referencesProvider` | 支持 |
-| `renameProvider` | 支持，含 `prepareProvider` |
-| `codeActionProvider` | 支持 |
-| `documentLinkProvider` | 支持 |
-| `workspaceSymbolProvider` | 支持 |
-| `semanticTokensProvider` | 支持，full |
-| `inlayHintProvider` | 支持 |
-| `documentFormattingProvider` | 支持 |
-| `codeLensProvider` | 支持 |
-| `selectionRangeProvider` | 支持 |
-| `diagnosticProvider` | 支持，full report |
+| `textDocumentSync` | full sync |
+| `completionProvider` | yes, trigger characters `space : $ { / .` |
+| `hoverProvider` | yes |
+| `definitionProvider` | yes |
+| `documentSymbolProvider` | yes |
+| `foldingRangeProvider` | yes |
+| `documentHighlightProvider` | yes |
+| `referencesProvider` | yes |
+| `renameProvider` | yes, including `prepareProvider` |
+| `codeActionProvider` | yes |
+| `documentLinkProvider` | yes |
+| `workspaceSymbolProvider` | yes |
+| `semanticTokensProvider` | yes, full |
+| `inlayHintProvider` | yes |
+| `documentFormattingProvider` | yes |
+| `codeLensProvider` | yes |
+| `selectionRangeProvider` | yes |
+| `diagnosticProvider` | yes, full report |
 
-共 18 项。
+18 capabilities in total.
 
-### 客户端注册的 VS Code provider
+### VS Code providers registered by the client
 
-共 16 个：
+16 in total:
 
 - Completion
 - Hover
@@ -42,7 +45,7 @@
 - FoldingRange
 - DocumentHighlight
 - Reference
-- Rename（含 prepare）
+- Rename (including prepare)
 - DocumentLink
 - WorkspaceSymbol
 - InlayHints
@@ -52,112 +55,125 @@
 - SemanticTokens
 - CodeActions
 
-另有：
+Plus:
 
-- 诊断集合：服务端 push + 保存时 pull；
-- 状态栏；
-- QuickPick 物品选择器；
-- 编辑器行内物品/方块图标；
-- `showRecipeJson`、`replaceWithExample`、`triggerSuggest`、`pickItem` 等命令。
+- a diagnostic collection: server push plus pull on save;
+- a status bar item;
+- a QuickPick item picker;
+- inline item/block icons;
+- commands such as `showRecipeJson`, `replaceWithExample`, `triggerSuggest`, `pickItem`.
 
-### 规则与诊断规模
+### Rules and diagnostic surface
 
-- 唯一诊断码：**80 个**（`UY001`–`UY116` 中的已使用集合）。
-- 自动 Quick Fix：**11 类**（UY025/113/090/092/040/003/024/006/026/038/008/004）。
-- 补全数据源：**19 个构造器**，覆盖指令、模板、类型、字段、物品、方块、流体、标签、拼音、universe、资源、战利品表、datapack、include、变量等。
+- unique diagnostic codes: **80** (the used subset of `UY001`–`UY116`);
+- automatic Quick Fixes: **11 kinds** (UY025/113/090/092/040/003/024/006/026/038/008/004);
+- completion data sources: **19 builders**, covering directives, templates, types,
+  fields, items, blocks, fluids, tags, pinyin, universe, assets, loot tables, datapack,
+  includes and variables.
 
-## 2. UniYAML LSP 已实现功能
+## 2. What the LSP already does
 
-### 2.1 编辑辅助
+### 2.1 Editing support
 
-| 功能 | 行为 |
+| Feature | Behaviour |
 | --- | --- |
-| 补全 | 指令、配方模板、类型、字段、物品/方块/流体、标签、datapack 路径、loot 表、include 文件、变量 |
-| 中文/拼音补全 | 中文名、全拼、首字母；中文名优先 |
-| Hover | 指令、字段、类型、契约、变量、include、已声明 id、物品本地化名、标签成员、配方产出/使用 |
-| 跳转定义 | 模板、变量、include、已声明 id；工作区索引兜底 |
-| 引用/重命名 | id 与变量；跳过注释；跨文件；重命名前检查 |
-| 文档符号 | 层级 DocumentSymbol；可切换为展开 include 的扁平 Outline |
-| 折叠 | 节点与连续注释块 |
-| 高亮 | 当前 id 的所有出现 |
-| 语义 token | AST 驱动的 namespace/property/number/keyword |
-| Inlay Hint | `${VAR}` 值；include/extends 目标文件名或“缺失” |
-| 格式化 | 2 空格缩进、块标量缩进、行内注释两空格、flow 不重排 |
-| CodeLens | 配方查看 JSON；物品/方块/进度/战利品/标签复制 id；loot.modify 目标表 |
-| Selection Range | 词 → 行 → 同缩进块 → 全文 |
-| Document Link | `!include` / `extends` 路径可点击，含 `key: !include` |
-| Code Action | 80 个诊断上的 11 类确定性 Quick Fix；UY110 创建 include 文件；UY028 重命名声明 |
-| 诊断 | 语法、指令、字段、类型、id、标签、include、变量、契约、universe、datapack、loot 等 |
-| Pull Diagnostics | `textDocument/diagnostic` full report；客户端保存时主动拉取 |
-| 安全修改 | 配方 CodeLens / `Ctrl+Alt+Shift+M`；对比上次保存，预览失去/新增来源；确认后保存 |
-| 行内图标 | 物品/方块 id 前绘制本地 16×16 贴图 |
-| QuickPick | `Ctrl+Alt+I`，带贴图、中文名、id 过滤 |
+| Completion | directives, recipe templates, types, fields, items/blocks/fluids, tags, datapack paths, loot tables, include files, variables |
+| Localized/pinyin completion | display name, full pinyin, initials; display names rank first |
+| Hover | directives, fields, types, contracts, variables, includes, declared ids, localized item names, tag members, recipe produce/use |
+| Go to definition | templates, variables, includes, declared ids, with a workspace index fallback |
+| References/rename | ids and variables; comments skipped; cross-file; pre-rename validation |
+| Document symbols | hierarchical DocumentSymbol, switchable to a flat outline that expands includes |
+| Folding | nodes and consecutive comment blocks |
+| Highlight | every occurrence of the current id |
+| Semantic tokens | AST-driven namespace/property/number/keyword |
+| Inlay hints | `${VAR}` values; include/extends target file name or "missing" |
+| Formatting | 2-space indent, block scalar indent, two spaces before inline comments, flow not reordered |
+| CodeLens | show recipe JSON; copy id for items/blocks/advancements/loot/tags; loot.modify target table |
+| Selection range | word -> line -> same-indent block -> document |
+| Document link | `!include` / `extends` paths are clickable, including `key: !include` |
+| Code action | 11 deterministic Quick Fixes across 80 diagnostics; UY110 creates the include file; UY028 renames a declaration |
+| Diagnostics | syntax, directives, fields, types, ids, tags, includes, variables, contracts, universe, datapack, loot, ... |
+| Pull diagnostics | `textDocument/diagnostic` full report; the client pulls on save |
+| Safe edit | recipe CodeLens / `Ctrl+Alt+Shift+M`; diffs against the last save, previews lost/gained sources, saves on confirm |
+| Inline icons | local 16x16 textures in front of item/block ids |
+| QuickPick | `Ctrl+Alt+I` with icons, localized names and id filtering |
 
-### 2.2 UniYAML 特有
+### 2.2 UniYAML-specific
 
-- `!include` 递归、`extends` 深合并、`vars` 作用域、`${VAR}` / `{{ VAR | default() }}` 插值；
-- 契约库（`contracts/auto-*.json`）驱动模组配方字段补全与校验；
-- `registry.json` / `recipes.json` / `names.*.json` / `universe.json` / `client.json` 离线快照；
-- universe 引用、资产引用、datapack 路径、战利品表修改；
-- 模板生成的配方 JSON 预览与“替换为当前示例”；
-- 资源不存在时提示，不静默通过。
+- `!include` recursion, `extends` deep merge, `vars` scoping, `${VAR}` /
+  `{{ VAR | default() }}` interpolation;
+- a contract library (`contracts/auto-*.json`) driving modded recipe field completion and
+  validation;
+- offline snapshots: `registry.json` / `recipes.json` / `names.*.json` / `universe.json` /
+  `client.json`;
+- universe references, asset references, datapack paths, loot table edits;
+- generated recipe JSON preview plus "replace with this example";
+- a missing asset is reported instead of silently passing.
 
-## 3. 与 ProbeJS 对照
+## 3. Compared with ProbeJS
 
-### 3.1 ProbeJS 是什么
+### 3.1 What ProbeJS is
 
-ProbeJS 的公开 README 描述是：
+Its public README says:
 
 > A data dumper and typing generator for the KubeJS functions, constants and classes.
 
-它生成 TypeScript 类型声明，实际补全/跳转/类型检查主要由 **VS Code 的 TypeScript 语言服务**完成；扩展还维护与运行中 Minecraft 实例的连接。它不是 YAML LSP。
+It generates TypeScript declarations; completion, navigation and type checking are done
+by **VS Code's TypeScript language service**, and the extension keeps a connection to a
+running Minecraft instance. It is not a YAML LSP.
 
-### 3.2 功能矩阵
+### 3.2 Feature matrix
 
-| 维度 | UniYAML | ProbeJS | 判断 |
+| Dimension | UniYAML | ProbeJS | Verdict |
 | --- | --- | --- | --- |
-| 目标语言 | YAML DSL | KubeJS JavaScript/TypeScript | 不同赛道 |
-| 物品/方块 id 补全 | 有，中文/拼音 | 有，TS literal 补全 | 平手（各有侧重） |
-| 标签/流体补全 | 有 | 有 | 平手 |
-| 配方类型/字段补全 | 有，契约驱动 | 通过生成的 TS 类型 | 平手 |
-| Java 类/方法/事件补全 | **没有** | 有，ProbeJS 核心能力 | **未达标** |
-| JS/TS 类型检查 | **没有** | 有，TS 语言服务 | **未达标** |
-| YAML 语法/语义诊断 | 有，80 个 UY 码 | 不适用 | **超出** |
-| YAML Quick Fix | 有，11 类 | 不适用 | **超出** |
-| YAML 格式化 | 有 | 不适用 | **超出** |
-| include/extends/变量 | 有 | 否（TS 模块/类型系统不同） | **超出** |
-| 配方 JSON 预览 | 有 | 有限/需额外工具 | **领先** |
-| 文档符号/折叠 | 有 | TS 提供 JS 符号 | 平手 |
-| 引用/重命名 | 有，id/变量 | TS 提供 | 平手 |
-| 语义 token | 有，YAML AST | TS 提供 JS | 平手 |
-| 行内图标 | 有，本地贴图 | 未从公开源码确认 | 无法判定 |
-| 补全列表行内图标 | **不支持**（VS Code 公开 API 限制） | 若存在则非标准 `CompletionItem` | 同等受限 |
-| 离线工作 | 有，快照驱动 | 依赖 dump/连接 | **领先** |
-| 实时连接游戏 | 无，快照 | 有 | **未达标** |
-| 多语言/多根工作区 | 基础支持 | 依赖 TS 工作区 | 未验证 |
+| Target language | YAML DSL | KubeJS JavaScript/TypeScript | different tracks |
+| Item/block id completion | yes, localized/pinyin | yes, TypeScript literals | tie (different strengths) |
+| Tag/fluid completion | yes | yes | tie |
+| Recipe type/field completion | yes, contract-driven | through generated TS types | tie |
+| Java class/method/event completion | **none** | yes, ProbeJS core | **not met** |
+| JS/TS type checking | **none** | yes, TS language service | **not met** |
+| YAML syntax/semantic diagnostics | yes, 80 UY codes | not applicable | **beyond** |
+| YAML Quick Fix | yes, 11 kinds | not applicable | **beyond** |
+| YAML formatting | yes | not applicable | **beyond** |
+| include/extends/variables | yes | no (TS modules differ) | **beyond** |
+| Recipe JSON preview | yes | limited/needs extra tooling | **leading** |
+| Document symbols/folding | yes | TS provides JS symbols | tie |
+| References/rename | yes, ids/variables | TS provides it | tie |
+| Semantic tokens | yes, YAML AST | TS provides JS | tie |
+| Inline icons | yes, local textures | not confirmed from public source | undetermined |
+| Icons inside the completion list | **not possible** (VS Code stable API) | non-standard if present | equally limited |
+| Offline work | yes, snapshot-driven | needs dump/connection | **leading** |
+| Live game connection | no, snapshots | yes | **not met** |
+| Multi-language/multi-root workspaces | basic support | depends on TS workspaces | unverified |
 
-### 3.3 结论
+### 3.3 Conclusion
 
-**如果“达标”指“做一个成熟的 Minecraft YAML DSL IDE”：基本达标。**
+**If "good enough" means "a mature Minecraft YAML DSL IDE": yes, basically.**
 
-- 编辑、导航、诊断、修复、格式化、include、模板、图标、离线快照都已闭环；
-- 在 YAML 校验和 Quick Fix 上明显强于 ProbeJS（ProbeJS 根本不做 YAML）。
+- editing, navigation, diagnostics, fixes, formatting, includes, templates, icons and
+  offline snapshots all form closed loops;
+- it is clearly stronger than ProbeJS on YAML validation and Quick Fixes (ProbeJS does
+  no YAML at all).
 
-**如果“达标”指“功能覆盖 ProbeJS 的 KubeJS JS 开发体验”：未达标。**
+**If "good enough" means "covers ProbeJS's KubeJS JS development experience": no.**
 
-- 没有 Java 类/方法/事件补全；
-- 没有 JS/TS 类型检查、签名帮助、调用层级、类型层级；
-- 没有实时游戏连接；
-- 这些不是当前 YAML LSP 补几行能补上的，需要单独的 TS/JS 语言服务或类型声明生成器。
+- no Java class/method/event completion;
+- no JS/TS type checking, signature help, call hierarchy or type hierarchy;
+- no live game connection;
+- none of that can be added by extending a YAML LSP; it needs a separate TS/JS language
+  service or a type-declaration generator.
 
-## 4. 仍是缺口的通用 LSP 能力
+## 4. Remaining generic LSP gaps
 
-按优先级：
+By priority:
 
-1. **P0：include 片段误报（已修复）**  
-   `lsp_ingredients.yaml` 作为 `!include` 的列表片段，单独打开曾报 `UY007 根节点必须是映射`。现在 push 与 pull 诊断都会识别“被 include 的片段”，并跳过 UY007；实测 `textDocument/diagnostic` 返回空数组。
+1. **P0: false positives for included fragments (already fixed).**
+   `lsp_ingredients.yaml` is a list fragment pulled in by `!include`; opening it directly
+   used to report `UY007 root node must be a mapping`. Both push and pull diagnostics now
+   recognise an included fragment and skip UY007; `textDocument/diagnostic` returns an
+   empty array in that case.
 
-2. **P1：通用 LSP 完整性**
+2. **P1: generic LSP completeness**
    - `textDocument/rangeFormatting`
    - `textDocument/onTypeFormatting`
    - `completionItem/resolve`
@@ -166,39 +182,44 @@ ProbeJS 的公开 README 描述是：
    - `inlayHint/resolve`
    - `workspace/diagnostic`
    - `workspace/willRenameFiles`
-   - `textDocument/signatureHelp`（YAML 下价值有限）
-   - `textDocument/typeDefinition` / `implementation`（YAML 下不适用）
+   - `textDocument/signatureHelp` (limited value for YAML)
+   - `textDocument/typeDefinition` / `implementation` (not applicable to YAML)
 
-3. **P2：ProbeJS 对标**
-   - 生成 KubeJS/Java API 的 TypeScript 声明；
-   - 或给 UniYAML 增加 JS 脚本模式，接 TS 语言服务；
-   - 实时连接游戏，替代“导出后重启编辑器”的快照刷新。
+3. **P2: matching ProbeJS**
+   - generate TypeScript declarations for the KubeJS/Java API;
+   - or add a JS script mode to UniYAML backed by the TS language service;
+   - connect to the game live instead of "export, then restart the editor".
 
-4. **P3：工程化**
-   - 客户端 UI 自动化测试；
-   - 多根工作区、远程/容器路径；
-   - 大工程性能基准（当前 50 mod 快照下 LSP p95 ≈ 83ms，详见历史记录）。
+4. **P3: engineering**
+   - client UI automation tests;
+   - multi-root workspaces, remote/container paths;
+   - large-project performance baseline (currently p95 about 83 ms with a 50-mod
+     snapshot; see the history).
 
-## 5. 证据
+## 5. Evidence
 
-- 服务端能力：`LspMain.serverCapabilities()` 实际 `initialize` 返回。
-- 客户端 provider：`vscode/extension.js` 中 16 个 `vscode.languages.register*`。
-- 诊断码：源码中 80 个唯一 `UY` 码。
-- Quick Fix：`QuickFixer.java` 的 11 个 `case`。
-- 实测：
-  - `five-minute.ps1` 全绿；
-  - NeoForge/Fabric 构建通过；
-  - VS Code 截图：CodeLens/Inlay、展开 Outline、QuickPick 图标、字段行内图标。
-- 截图：
+- server capabilities: what `LspMain.serverCapabilities()` returns from `initialize`;
+- client providers: the 16 `vscode.languages.register*` calls in `vscode/extension.js`;
+- diagnostic codes: 80 unique `UY` codes in the sources;
+- Quick Fixes: the 11 `case` branches in `QuickFixer.java`;
+- hands-on checks:
+  - `five-minute.ps1` all green;
+  - NeoForge/Fabric builds pass;
+  - VS Code screenshots: CodeLens/Inlay, expanded outline, QuickPick icons, inline field
+    icons.
+- screenshots:
   - `docs/screenshots/lsp-code-lens-inlay.png`
   - `docs/screenshots/lsp-expanded-outline.png`
   - `docs/screenshots/lsp-quickpick-icons.png`
   - `docs/screenshots/lsp-inline-item-icons.png`
 
-## 6. ProbeJS 参考资料
+## 6. ProbeJS references
 
 - [ProbeJS README](https://github.com/Prunoideae/ProbeJS/blob/1.21/README.md)
-- [ProbeJS 扩展使用说明](https://github.com/Prunoideae/ProbeJS/blob/1.21/docs/extension-usage/page.md)
-- [ProbeJS 官方文档](https://kubejs.com/wiki/addons/probejs)
+- [ProbeJS extension usage](https://github.com/Prunoideae/ProbeJS/blob/1.21/docs/extension-usage/page.md)
+- [ProbeJS documentation](https://kubejs.com/wiki/addons/probejs)
 
-> 未从 ProbeJS 公开源码确认其补全列表图标的具体实现；本审计只依据其公开描述和 VS Code 稳定 API 的字段边界。稳定版 `CompletionItem` 没有 `iconPath`，因此“补全列表行内贴图”不能作为普通扩展能力。
+> The exact implementation of ProbeJS's completion-list icons is not confirmed from its
+> public source; this audit relies on its public description and on the stable VS Code API
+> boundaries. Stable `CompletionItem` has no `iconPath`, so inline icons in the completion
+> list cannot be a normal extension capability.

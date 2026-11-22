@@ -28,6 +28,7 @@ Start here if you are new to UniYAML.
 ## Editor
 
 - [lsp.md](lsp.md) — what the language server can do
+- [lsp-audit.md](lsp-audit.md) — feature audit against ProbeJS and remaining gaps
 - [quickfix.md](quickfix.md) — quick fixes
 - [safe-modify.md](safe-modify.md) — safe edit and impact analysis
 - [architecture-flow.md](architecture-flow.md) — runtime flow of the mod

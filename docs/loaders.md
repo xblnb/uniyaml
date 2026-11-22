@@ -1,59 +1,66 @@
-# 多加载器支持（NeoForge / Fabric / Forge）
+# Multi-loader support (NeoForge / Fabric / Forge)
 
-## 为什么现在做
+## Why now
 
-KubeJS 在 1.21+ 只发布 NeoForge 版本。Fabric 1.21.1 和 Forge 1.21.1 的玩家目前**没有官方 KubeJS 可用**——这是我们在同一时间窗里最确定的差异点。
+KubeJS ships only a NeoForge build for 1.21+. Players on Fabric 1.21.1 and Forge 1.21.1
+have **no official KubeJS** today, which is the clearest gap we can fill in the same
+window.
 
-但"支持三家"不等于"写三份代码"。目标是把加载器相关的部分压到最小，共享逻辑只写一次。
+"Supporting three loaders" does not mean writing three copies of the mod. The goal is to
+keep loader-specific code as small as possible and write shared logic once.
 
-## 分层
+## Layering
 
 ```
-core/                 纯 Java：编译、校验、数据包生成、契约、表达式。零 Minecraft 依赖
-common/               Minecraft 通用：ScriptManager、命令、PackResources、重载监听器
-platform/             SPI：Platform 接口 + CommonHooks（三家都调用同一套钩子）
-neoforge/  fabric/  forge/    各自入口 + 注册 + 事件接线
+core/                  pure Java: compilation, validation, datapack generation, contracts, expressions. No Minecraft dependency
+script/ pack/ runtime/ shared Minecraft-facing code: ScriptManager, commands, PackResources, reload listener
+platform/              SPI: the Platform interface plus CommonHooks (all loaders call the same hooks)
+neoforge/  fabric/  forge/    entry point + registration + event wiring per loader
 ```
 
-判断标准：**如果一个类只用到 `net.minecraft.*` 和 Brigadier，它就属于 common**。现在只剩五件事是加载器相关的，全部收口在 `Platform` 接口里。
+Rule of thumb: **if a class only uses `net.minecraft.*` and Brigadier, it belongs to the
+shared code**. Only five things are loader-specific, and they are all behind the
+`Platform` interface.
 
-## 三家差异对照
+## Loader differences
 
-| 关注点 | NeoForge | Fabric | Forge |
+| Concern | NeoForge | Fabric | Forge |
 | --- | --- | --- | --- |
-| 入口 | `@Mod` 构造器 | `ModInitializer#onInitialize` | `@Mod` 构造器 |
-| 配置目录 | `FMLPaths.CONFIGDIR` | `FabricLoader.getInstance().getConfigDir()` | `FMLPaths.CONFIGDIR` |
-| 物品/方块注册 | `DeferredRegister.Items/Blocks` | `Registry.register(BuiltInRegistries.ITEM, id, ...)` | `DeferredRegister`（Forge 版） |
-| 资源包注入 | `AddPackFindersEvent` | `ResourceManagerHelper.registerBuiltinResourcePack` | `AddPackFindersEvent` |
-| 资源重载 | `AddReloadListenerEvent` | `ResourceManagerHelper.registerReloadListener` | `AddReloadListenerEvent` |
-| 命令注册 | `RegisterCommandsEvent` | `CommandRegistrationCallback` | `RegisterCommandsEvent` |
-| 服务端启动 | `ServerStartedEvent` | `ServerLifecycleEvents.SERVER_STARTED` | `ServerStartedEvent` |
-| 当前服务端 | `ServerLifecycleHooks` | `MinecraftServer` 由事件传入 | `ServerLifecycleHooks` |
-| 映射 | 官方 Mojang | Yarn 或 official | 官方 Mojang（Forge 1.21.1 用 official） |
+| Entry point | `@Mod` constructor | `ModInitializer#onInitialize` | `@Mod` constructor |
+| Config directory | `FMLPaths.CONFIGDIR` | `FabricLoader.getInstance().getConfigDir()` | `FMLPaths.CONFIGDIR` |
+| Item/block registration | `DeferredRegister.Items/Blocks` | `Registry.register(BuiltInRegistries.ITEM, id, ...)` | `DeferredRegister` (Forge flavour) |
+| Pack injection | `AddPackFindersEvent` | `ResourceManagerHelper.registerBuiltinResourcePack` | `AddPackFindersEvent` |
+| Resource reload | `AddReloadListenerEvent` | `ResourceManagerHelper.registerReloadListener` | `AddReloadListenerEvent` |
+| Command registration | `RegisterCommandsEvent` | `CommandRegistrationCallback` | `RegisterCommandsEvent` |
+| Server start | `ServerStartedEvent` | `ServerLifecycleEvents.SERVER_STARTED` | `ServerStartedEvent` |
+| Current server | `ServerLifecycleHooks` | passed in by the event | `ServerLifecycleHooks` |
+| Mappings | official Mojang | Yarn or official | official Mojang |
 
-关键观察：**命令、PackResources、重载监听器、Brigadier 全部是 Minecraft 通用类**，所以 `CommonHooks` 和 `ScriptPackResources` 一份代码三家复用。
+Key observation: **commands, PackResources, reload listeners and Brigadier are all common
+Minecraft classes**, so `CommonHooks` and `ScriptPackResources` are shared by all loaders.
 
-## Fabric 可行性验证结果（2026-11-14，真机）
+## Fabric feasibility check (2026-11-14, real machine)
 
-这台机器上 `maven.neoforged.net` 不可达，但 **Fabric 的三个入口全通**：
+On that machine `maven.neoforged.net` was unreachable, but **all three Fabric endpoints
+worked**:
 
-| 站点 | 结果 |
+| Site | Result |
 | --- | --- |
-| `maven.fabricmc.net`（Loom / loader / API / mappings） | ✅ 200 |
-| `meta.fabricmc.net`（版本清单） | ✅ 200 |
-| Mojang 官方映射与版本文件（Loom 需要） | ✅ 可下载 |
+| `maven.fabricmc.net` (Loom / loader / API / mappings) | 200 |
+| `meta.fabricmc.net` (version manifests) | 200 |
+| Mojang official mappings and version files (Loom needs them) | downloadable |
 
-**已跑通的组合**（`fabric/` 子构建，复用主工程 wrapper）：
+Working combination (`fabric/` sub-build, reusing the root wrapper):
 
-| 项 | 取值 | 说明 |
+| Item | Value | Note |
 | --- | --- | --- |
-| Gradle | 8.9（root wrapper） | Loom ≥1.9 要求 8.11+，所以锁 **Loom 1.7.4** |
-| Loom | `fabric-loom 1.7.4` | 从 `maven.fabricmc.net` 解析成功 |
-| Loader | `0.20.1` | 1.21.1 的最新稳定 |
+| Gradle | 8.9 (root wrapper) | Loom >= 1.9 needs 8.11+, so Loom is pinned to **1.7.4** |
+| Loom | `fabric-loom 1.7.4` | resolves from `maven.fabricmc.net` |
+| Loader | `0.20.1` | newest stable for 1.21.1 |
 | Fabric API | `0.116.18+1.21.1` | |
-| 映射 | **`loom.officialMojangMappings()`** | 关键决定：共享代码是 mojmap 写的，用 Yarn 等于维护两套名字 |
+| Mappings | **`loom.officialMojangMappings()`** | the deliberate choice: shared code uses mojmap, Yarn would mean two sets of names |
 
-构建与运行都是真的：
+Build and run are real:
 
 ```
 > Task :remapJar
@@ -62,69 +69,73 @@ BUILD SUCCESSFUL
 ```
 
 ```
-[main/INFO] (uniyaml) UniYAML: Fabric 入口启动（共享核心层探针）
-[main/INFO] (uniyaml) UniYAML: 共享编译器产出 2 条指令、0 条诊断（跨加载器同一份代码）
+[main/INFO] (uniyaml) UniYAML: Fabric entry starting (shared core probe)
+[main/INFO] (uniyaml) UniYAML: shared compiler produced 2 directives, 0 diagnostics (same code across loaders)
 [Server thread/INFO] (Minecraft) Done (3.475s)! For help, type "help"
 ```
 
-**结论**：`com.uniyaml.core`（编译器、校验、配方 schema、契约、事件编译、变量）在两个加载器上是**同一份源码、同一套 mojmap 名字**，不需要 fork。
+**Conclusion**: `com.uniyaml.core` (compiler, validation, recipe schemas, contracts, event
+compilation, variables) is **the same source with the same mojmap names** on both loaders;
+no fork needed.
 
-## Fabric 适配状态（v1 已实现，双版本）
+## Fabric status (v1 implemented, two game versions)
 
-| 能力 | 状态 | 说明 |
+| Capability | Status | Note |
 | --- | --- | --- |
-| 构建（1.21.1） | ✅ | Loom 1.7.4 + Gradle 8.9 + mojmap，loader 0.20.1 / API 0.116.18 |
-| 构建（1.20.1） | ✅ | `UNIYAML_MC=1.20.1`，loader 0.16.10 / API 0.92.2 |
-| 最终 jar | ✅ | `uniyaml-fabric-1.21.1-0.1.0.jar` / `uniyaml-fabric-1.20.1-0.1.0.jar` |
-| 物品/方块注册 | ✅ | `Registry.register` 立即注册，含 food/tool/硬度等属性 |
-| 脚本编译 + 数据包 | ✅ | 复用 `com.uniyaml.script` |
-| 资源包注入 | ✅ | `MultiPackResourceManagerMixin` 把虚拟包放在最前 |
-| 配方生成 | ✅ | 1.21.1 真机 `Loaded 1293 recipes`；1.20.1 真机启动 + 1175 条快照 |
-| 热重载 | ✅ | `ResourceManagerHelper` + 追踪重载 |
-| 命令 | ✅ | Brigadier 通用，`CommandRegistrationCallback` |
-| 事件（进服/离开/死亡/挖掘/右键） | ✅ | Fabric API 回调；1.20.1 没有 `AFTER_DAMAGE`，`entity.hurt` 改用 `ALLOW_DAMAGE` |
-| 变量落盘 | ✅ | 复用 `VariableStore` |
-| 配方探测 | ⚠️ | Fabric 无 `Recipe.CONDITIONAL_CODEC`，命令返回"不支持" |
-| 客户端资源（模型/语言） | ✅ | `CLIENT_RESOURCES` + 预生成；真机无缺失模型告警 |
-| 事件取消 | ⚠️ | Fabric 回调大多不可取消，`cancel` 无效 |
-| 1.20.1 物品组件 | ⚠️ | 1.20.1 没有数据组件：`lore` / `glint` / `unbreakable` / `attributes` 需自定义 Item 类，暂未实现 |
+| Build (1.21.1) | yes | Loom 1.7.4 + Gradle 8.9 + mojmap, loader 0.20.1 / API 0.116.18 |
+| Build (1.20.1) | yes | `UNIYAML_MC=1.20.1`, loader 0.16.10 / API 0.92.2 |
+| Final jars | yes | `uniyaml-fabric-1.21.1-0.1.0.jar` / `uniyaml-fabric-1.20.1-0.1.0.jar` |
+| Item/block registration | yes | `Registry.register` immediately, including food/tool/hardness |
+| Script compilation + datapack | yes | reuses `com.uniyaml.script` |
+| Pack injection | yes | `MultiPackResourceManagerMixin` puts the virtual pack first |
+| Recipe generation | yes | 1.21.1 real game `Loaded 1293 recipes`; 1.20.1 startup plus a 1175-entry snapshot |
+| Hot reload | yes | `ResourceManagerHelper` plus tracked reloads |
+| Commands | yes | Brigadier is common; `CommandRegistrationCallback` |
+| Events (join/leave/death/break/use) | yes | Fabric API callbacks; 1.20.1 has no `AFTER_DAMAGE`, so `entity.hurt` uses `ALLOW_DAMAGE` |
+| Variable persistence | yes | reuses `VariableStore` |
+| Recipe probing | partial | Fabric has no `Recipe.CONDITIONAL_CODEC`; the command reports "unsupported" |
+| Client assets (models/language) | yes | `CLIENT_RESOURCES` plus pre-generation; no missing-model warnings in game |
+| Event cancellation | partial | most Fabric callbacks are not cancellable, so `cancel` has no effect |
+| 1.20.1 item components | partial | 1.20.1 has no data components: `lore` / `glint` / `unbreakable` / `attributes` need a custom Item class and are not implemented yet |
 
-### 版本差异怎么放
+### Where version differences live
 
-结构性的 API 差异（不是改个常量就行的）放在 `src/compat/v1211` 与 `src/compat/v1201`，
-两个目录里是**同名类**，构建时按目标版本选一个：
+Structural API differences (the ones a constant cannot solve) live in `src/compat/v1211`
+and `src/compat/v1201` as **same-named classes**; the build picks one per target version:
 
-| 类 | 差异 |
+| Class | Difference |
 | --- | --- |
-| `pack/ScriptPackResources` | 1.20.1 无 `PackLocationInfo`（实现 `packId()`）、`PackMetadataSection` 只有两个参数 |
-| `platform/RecipeDump` | 1.20.1 无 `RecipeHolder`、`RecipeSerializer` 无 `codec()`（不写 jsonText 样本） |
-| `script/RecipeRemover` | 同上，`RecipeManager.getRecipes()` 直接返回 `Recipe<?>` |
-| `platform/ItemFactory` | 1.20.1 无 `DataComponents`，只支持抗火 |
-| `platform/BlockFactory` | 压力板/按钮构造器参数不同；`FallingBlock` 无 `codec()` 可覆写 |
-| `platform/ToolItems` | 1.20.1 的工具构造器要显式伤害/攻速 |
+| `pack/ScriptPackResources` | 1.20.1 has no `PackLocationInfo` (implements `packId()`) and `PackMetadataSection` takes two arguments |
+| `platform/RecipeDump` | 1.20.1 has no `RecipeHolder`, and `RecipeSerializer` has no `codec()` (no jsonText samples) |
+| `script/RecipeRemover` | same; `RecipeManager.getRecipes()` returns `Recipe<?>` directly |
+| `platform/ItemFactory` | 1.20.1 has no `DataComponents`; fire resistance only |
+| `platform/BlockFactory` | pressure plate/button constructors differ; `FallingBlock` has no overridable `codec()` |
+| `platform/ToolItems` | 1.20.1 tool constructors take explicit damage/speed |
 | `compat/Ids` | `new ResourceLocation` vs `ResourceLocation.parse` |
 | `compat/Registries` | `getHolder(id)` vs `getHolder(ResourceKey)` |
-| `compat/Effects` | `MobEffectInstance` 收 `Holder` vs 本体 |
+| `compat/Effects` | `MobEffectInstance` takes a `Holder` vs the effect itself |
 
-加载器 API 差异（Fabric API 版本）同理，放在 `fabric/src/compat/<版本>`。
+Fabric API differences live in `fabric/src/compat/<version>` the same way.
 
-真机日志（`gradlew -p fabric runServer`，1.21.1）：
+Real-game log (`gradlew -p fabric runServer`, 1.21.1):
 
 ```
-UniYAML: Fabric 入口初始化
-UniYAML: 注册物品 uniyaml:ruby_apple（食物 4/0.3）
-UniYAML: 启动期注册 3 个物品、1 个方块
+UniYAML: Fabric entry initialised
+UniYAML: registered item uniyaml:ruby_apple (food 4/0.3)
+UniYAML: registered 3 items and 1 block at startup
 Loaded 1290 recipes
-UniYAML: 触发启动后资源重载（13 个数据包文件）
+UniYAML: triggering post-startup resource reload (13 datapack files)
 Loaded 1293 recipes
 ```
 
-## 跨加载器一致性回归
+## Cross-loader consistency regression
 
-"同一份脚本在两个加载器上产出同一份数据包"是可以用字节证明的，不只靠肉眼。
+"One script set produces the same datapack on both loaders" can be proven byte by byte,
+not by eyeballing.
 
-每次脚本重载会写 `config/uniyaml/manifest.json`：按路径排序的每个资源的 SHA-256 + 整体哈希 +
-配方过滤签名。跑完两个加载器后比对这两个文件即可：
+Every script reload writes `config/uniyaml/manifest.json`: a SHA-256 per resource sorted
+by path, an overall hash and the recipe-filter signature. After running both loaders,
+compare the two files:
 
 ```
 $ .\tools\regression.ps1
@@ -135,24 +146,25 @@ cross-loader identity : SKIPPED (the two runs used different script sets)
   fabric   scripts DC631DC1...
 ```
 
-- 第一部分是**离线确定性**：同一批脚本连续两次 `--manifest` 必须同哈希
-  （这条曾经红过：`BlockStateTemplates` 的 fence/wall multipart 用 `Map.of`
-  建对象，而 `Map.of` 的迭代顺序带 JVM 随机盐，连续两次 `--emit` 字节不同；
-  已改成保序的 `JsonObjects.object`）；
-- 第二部分需要先各跑一次 dev 服务端（生成运行时清单）；
-- 两边脚本集不同时脚本会**明确报 SKIPPED**，而不是拿两组不同输入去比哈希——
-  那只会得到"看起来不一致"的假结论。
+- the first part is **offline determinism**: two consecutive `--manifest` runs over the
+  same scripts must hash identically. This once failed: `BlockStateTemplates` built
+  fence/wall multipart objects with `Map.of`, whose iteration order carries a per-JVM salt,
+  so two `--emit` runs differed. It now uses the ordered `JsonObjects.object`;
+- the second part needs one dev-server run per loader (to produce the runtime manifests);
+- when the two script sets differ the script reports **SKIPPED** instead of hashing
+  different inputs, which would only produce a fake "inconsistent" verdict.
 
-2026-11-14 实测（同一套脚本）：两边的清单**逐字节相同**（1602 字节，SHA-256 一致），差异为零。
+Measured on 2026-11-14 (same script set): both manifests were **byte-identical** (1602
+bytes, identical SHA-256), zero differences.
 
-## 适配器草图（Fabric）
+## Adapter sketch (Fabric)
 
 ```java
 public final class UniYamlFabric implements ModInitializer {
     @Override
     public void onInitialize() {
         Platforms.set(new FabricPlatform());
-        ((FabricPlatform) Platforms.get()).init();   // 启动期内容注册
+        ((FabricPlatform) Platforms.get()).init();   // startup content registration
     }
 }
 ```
@@ -160,7 +172,7 @@ public final class UniYamlFabric implements ModInitializer {
 ```java
 final class FabricPlatform implements Platform {
     @Override public Path configDir() { return FabricLoader.getInstance().getConfigDir(); }
-    @Override public MinecraftServer currentServer() { return currentServer; }  // 由 SERVER_STARTED 记录
+    @Override public MinecraftServer currentServer() { return currentServer; }  // recorded on SERVER_STARTED
 
     @Override
     public void registerContent(List<ItemDef> items, List<BlockDef> blocks) {
@@ -175,11 +187,13 @@ final class FabricPlatform implements Platform {
 }
 ```
 
-注意 Fabric 的注册是**立即注册**，必须塞进 `onInitialize`，不能延后到服务端启动——这一点和 NeoForge 的 `DeferredRegister` 语义不同，但我们的"启动期编译"时机正好吻合。
+Note that Fabric registration is **immediate** and must happen inside `onInitialize`; it
+cannot be deferred to server start. That differs from NeoForge's `DeferredRegister`, but
+our "compile at startup" timing matches it exactly.
 
-## 适配器草图（Forge）
+## Adapter sketch (Forge)
 
-Forge 1.21.1 与 NeoForge 的差别主要在包名与依赖：
+Forge 1.21.1 differs from NeoForge mainly in package names and dependencies:
 
 ```java
 @Mod(UniYamlCommon.MOD_ID)
@@ -191,51 +205,60 @@ public final class UniYamlForge {
 }
 ```
 
-因为 NeoForge 本来就是 Forge 的分叉，`DeferredRegister`、`AddPackFindersEvent`、`FMLPaths` 的形状高度相似，适配层基本是复制 + 改包名。真正需要单独处理的是：
+Because NeoForge is a fork of Forge, `DeferredRegister`, `AddPackFindersEvent` and
+`FMLPaths` are shaped very similarly, so the adapter is mostly copy plus package renames.
+What really needs care:
 
-- ForgeGradle 的依赖坐标与映射（official mappings）
-- `mods.toml` 的 loader 版本范围（`[52,)`）
-- mixin 配置文件名（`<modid>.mixins.json` 不变）
+- ForgeGradle dependency coordinates and mappings (official mappings);
+- the loader version range in `mods.toml`;
+- the mixin config file name (`<modid>.mixins.json` is unchanged).
 
-## 构建布局
+## Build layout
 
-```groovy
-// settings.gradle
-include 'common', 'neoforge', 'fabric', 'forge'
+The shared code is the root project; loaders are subprojects built with the same wrapper:
+
+```bash
+./gradlew build              # NeoForge jar
+./gradlew -p fabric build    # Fabric jar (UNIYAML_MC selects 1.20.1 or 1.21.1)
 ```
 
-- `common` 用最"干净"的依赖编译：Minecraft + Brigadier（不含任何加载器），这样能保证它真的通用；
-- 每个加载器子项目 `implementation project(':common')`，只写自己的入口与注册；
-- 资源（`neoforge.mods.toml` / `fabric.mod.json` / `mods.toml`）按加载器分别放在子项目里；
-- 测试：`common` 的纯 Java 部分跑 JUnit（CLI 自检已经覆盖大部分）。
+- the shared code is compiled against Minecraft plus Brigadier only, which keeps it
+  genuinely loader-neutral;
+- each loader subproject depends on the root output and only adds its entry point and
+  registration;
+- resources (`neoforge.mods.toml` / `fabric.mod.json` / `mods.toml`) live in the matching
+  project;
+- tests: the pure-Java part is covered by the CLI self-checks (`--conformance`,
+  `--diag-check`, and friends).
 
-版本矩阵：
+Version matrix:
 
-| 加载器 | 版本 |
+| Loader | Version |
 | --- | --- |
-| Minecraft | 1.21.1 |
+| Minecraft | 1.21.1 (1.20.1 via `UNIYAML_MC`) |
 | NeoForge | 21.1.x |
-| Forge | 52.0.x |
-| Fabric Loader | ≥0.16 |
+| Forge | 52.0.x (not part of the release yet) |
+| Fabric Loader | >= 0.16 |
 | Fabric API | 0.108.x+1.21.1 |
 
-## 里程碑
+## Milestones
 
-| 阶段 | 内容 | 验收 |
+| Stage | Content | Acceptance |
 | --- | --- | --- |
-| M1 | NeoForge 跑通（当前） | 启动、注册、配方生效、热载 |
-| M2 | 抽出 common + platform SPI | 本文件对应的重构，NeoForge 行为不变 |
-| M3 | Fabric 适配 | Fabric 服务端能加载脚本、生成数据包 |
-| M4 | Forge 适配 | 同 M3 |
-| M5 | 三端共享测试 | 同一份脚本在三个加载器产出**逐字节相同**的数据包 |
+| M1 | NeoForge working (done) | start, register, recipes take effect, hot reload |
+| M2 | extract the platform SPI (done) | refactor; NeoForge behaviour unchanged |
+| M3 | Fabric adapter (done) | a Fabric server loads scripts and generates the datapack |
+| M4 | Forge adapter | same as M3 |
+| M5 | shared cross-loader tests (partly done) | one script set yields **byte-identical** datapacks on all loaders |
 
-M5 是这件事真正的护城河：**同一份 YAML 在三端行为一致**，这正是 KubeJS 现在给不了的。
+M5 is the real moat here: **the same YAML behaves identically on every loader**, which is
+exactly what KubeJS cannot offer today.
 
-## 风险
+## Risks
 
-| 风险 | 应对 |
+| Risk | Mitigation |
 | --- | --- |
-| Fabric 立即注册 vs 延迟注册的语义差 | 启动期编译已提前，注册时机天然满足 |
-| Forge 1.21.1 的 ForgeGradle 配置复杂 | 先照官方 MDK 模板走，不引入 Architectury（它不支持 Forge 1.21） |
-| 三家映射/包名差异导致 common 代码泄漏 | common 只允许依赖 `net.minecraft.*` 与 Brigadier，CI 里用依赖白名单检查 |
-| 构建时间 ×3 | 只对 common 跑完整测试，加载器子项目只做编译 |
+| Fabric immediate registration vs deferred registration | startup compilation already happens early, so the timing fits |
+| Forge 1.21.1 needs more ForgeGradle setup | follow the official MDK template; no Architectury (it does not support Forge 1.21) |
+| mapping/package differences leaking into shared code | shared code may only depend on `net.minecraft.*` and Brigadier, enforced by a dependency whitelist in CI |
+| three times the build time | full tests run on the shared code only; loader subprojects just compile |
