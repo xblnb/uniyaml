@@ -13,9 +13,6 @@ Start here if you are new to UniYAML.
 
 - [special-recipes.md](special-recipes.md) — recipe shorthands and special cases
 - [loot-worldgen.md](loot-worldgen.md) — loot tables and ore worldgen
-- [templates.md](templates.md) — script templates
-- [generate.md](generate.md) — repeating directives over a data source
-- [assert.md](assert.md) — declarative checks
 - [composition.md](composition.md) — includes, extends and variable composition
 
 ## Validation and trust
