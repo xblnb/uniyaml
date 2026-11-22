@@ -1,15 +1,16 @@
-# 原生数据包：路径简写、校验、补全与高亮
+# Raw datapacks: path shorthand, validation, completion and highlighting
 
-`datapack:` 指令把任意数据包 JSON 写进 YAML。YAML 是 JSON 的超集，所以原版 JSON 能原样粘贴；
-同时支持锚点、`<<` 合并键、注释。
+The `datapack:` directive writes arbitrary datapack JSON from YAML. YAML is a
+superset of JSON, so vanilla JSON can be pasted as-is; anchors, `<<` merge keys
+and comments also work.
 
-## 1. 路径简写
+## 1. Path shorthand
 
 ```yaml
 datapack:
-  namespace: mymod                 # 可选，默认 uniyaml
+  namespace: mymod                 # optional, defaults to uniyaml
   advancement/root:                # data/mymod/advancement/root.json
-    display: {title: 红宝石, icon: {id: mymod:ruby}}
+    display: {title: Ruby, icon: {id: mymod:ruby}}
     criteria:
       has_ruby:
         trigger: minecraft:inventory_changed
@@ -24,46 +25,54 @@ datapack:
     values: [mymod:ruby, minecraft:diamond]
 ```
 
-也可以写完整路径 `data/mymod/...json`，或带命名空间前缀 `othermod:advancement/x`。
-可识别目录见 `DatapackSchema.DIRECTORIES`（advancement、loot_table、recipe、tags/*、
-predicate、item_modifier、function、worldgen/*、dimension、damage_type、enchantment 等）。
+You can also write the full path `data/mymod/...json`, or prefix another
+namespace: `othermod:advancement/x`. Known directories live in
+`DatapackSchema.DIRECTORIES` (advancement, loot_table, recipe, tags/*, predicate,
+item_modifier, function, worldgen/*, dimension, damage_type, enchantment, ...).
 
-## 2. 校验（本地）
+## 2. Validation (local)
 
-| 码 | 级别 | 内容 |
+| Code | Severity | What |
 | --- | --- | --- |
-| `UY025` | error | 路径不合法（含可用目录提示） |
-| `UY026` | error | 值类型不支持（例如 YAML 日期） |
-| `UY027` | error | 合并键写错 |
-| `UY090` | error / warning | 目录对应的 JSON 形状不对 |
-| `UY092` | warning | 标签里的物品/方块/流体不在注册表快照里 |
+| `UY025` | error | invalid path (the hint lists usable directories) |
+| `UY026` | error | unsupported value type (e.g. a YAML date) |
+| `UY027` | error | malformed merge key |
+| `UY090` | error / warning | JSON shape does not match the directory |
+| `UY092` | warning | an item/block/fluid in a tag is missing from the snapshot |
 
-当前做了这些形状检查：
+Shape checks currently performed:
 
-- `advancement`：必须有非空 `criteria`，每个 criterion 要有字符串 `trigger`；
-- `loot_table`：必须有非空 `pools`，每个 pool 要有 `entries`，entry 要有 `type`；
-- `tags/*`：必须有数组 `values`；`tags/item|block|fluid` 会对照 `registry.json`；
-- `item_modifier`：必须有 `function`；
-- `recipe`：必须有 `type`；
-- `predicate`：必须是对象。
+- `advancement`: non-empty `criteria`, each criterion with a string `trigger`;
+- `loot_table`: non-empty `pools`, each pool with `entries`, each entry with `type`;
+- `tags/*`: an array `values`; `tags/item|block|fluid` are checked against
+  `registry.json`;
+- `item_modifier`: must have `function`;
+- `recipe`: must have `type`;
+- `predicate`: must be an object.
 
-未知目录不做猜测：简写只认已知目录，完整 `data/...` 路径原样透传（给模组自定义注册表留口）。
+Unknown directories are never guessed: the shorthand only accepts known
+directories, while a full `data/...` path is passed through untouched (a door for
+mod-defined registries).
 
-## 3. 补全
+## 3. Completion
 
-- `datapack:` 下一层：所有目录简写（`advancement/`、`loot_table/` …）+ `namespace:`；
-- 目录内：常用字段（`criteria`、`display`、`pools`、`values`、`replace`…）；
-- `name:` / `item:` / `id:` / `icon:` 以及 `tags/*` 的 `values` 列表：物品 / 方块 / 流体 id
-  （中文名、拼音、`#tag` 都可用）。
+- Under `datapack:`: every directory shorthand (`advancement/`, `loot_table/`, ...)
+  plus `namespace:`;
+- inside a directory: common fields (`criteria`, `display`, `pools`, `values`,
+  `replace`, ...);
+- `name:` / `item:` / `id:` / `icon:` and the `values` list of `tags/*`: item,
+  block and fluid ids (display name, pinyin and `#tag` all work).
 
-## 4. 语法高亮
+## 4. Syntax highlighting
 
-LSP 提供语义高亮（`textDocument/semanticTokens/full`），在当前配色上区分：
+The LSP provides semantic highlighting (`textDocument/semanticTokens/full`) on top
+of the active theme:
 
-- 命名空间 id（`minecraft:glass`、`create:chocolate`）→ `namespace`
-- 标签（`#minecraft:planks`）→ `namespace`
-- 键 → `property`
-- 数字 → `number`
-- `type:` 的类型 id → `keyword`
+- namespaced ids (`minecraft:glass`, `create:chocolate`) -> `namespace`
+- tags (`#minecraft:planks`) -> `namespace`
+- keys -> `property`
+- numbers -> `number`
+- the type id after `type:` -> `keyword`
 
-YAML 本身的结构高亮仍由 VS Code 的 YAML 语法提供，语义高亮只做"值"这一层的补充。
+Structural highlighting still comes from VS Code's YAML grammar; semantic tokens
+only add the value layer.
