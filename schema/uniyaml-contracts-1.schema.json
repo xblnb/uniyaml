@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://uniyaml.dev/schema/contracts@1",
   "title": "UniYAML contract file",
-  "description": "公开契约格式 v1，见 docs/contracts-spec.md",
+  "description": "Public contract format v1; see docs/contracts-spec.md",
   "type": "object",
   "required": ["schema", "minecraft", "loader", "contracts"],
   "additionalProperties": false,
@@ -16,7 +16,7 @@
     },
     "revision": {
       "type": "string",
-      "description": "自由文本，仅用于人读，不参与判定"
+      "description": "Free-form text for humans; not used by validation"
     },
     "minecraft": {
       "type": "string",
