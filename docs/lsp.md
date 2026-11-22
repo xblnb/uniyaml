@@ -1,145 +1,161 @@
-# 语言服务器能力
+# Language server capabilities
 
-UniYAML 的 LSP 是一个独立的 Java 进程（mod jar 里带 `com.uniyaml.lsp.LspMain`），
-VS Code 扩展只做 JSON-RPC 桥接。
+The UniYAML LSP is a separate Java process (`com.uniyaml.lsp.LspMain`, shipped inside
+the mod jar); the VS Code extension only bridges JSON-RPC.
 
-## 能力清单
+## Capability list
 
-| 能力 | 说明 |
+| Capability | Notes |
 | --- | --- |
-| 诊断 | UY 系列，带精确行列和 Quick Fix |
-| 补全 | 路径分派：指令 / 类型 / 字段 / 物品 / 标签 / 流体 / 事件 / 动作 / 标签种类与成员 / 战利品表 / 客户端资源 |
+| Diagnostics | the UY family, with exact line/column and Quick Fixes |
+| Completion | dispatched by path: directives / types / fields / items / tags / fluids / events / actions / tag kinds and members / loot tables / client assets |
 
-### 补全的上下文模型（与成熟 LSP 一致）
+### Completion context model (same as mature LSPs)
 
-补全不是"拿当前行做正则"，而是 **位置 → AST 节点 → 祖先键路径 → 槽位**：
+Completion is not "regexp the current line" but **position -> AST node -> ancestor key
+path -> slot**:
 
 ```
 CompletionContext.resolve(doc, line, ch)
-  → Ctx(path=["on","*","do","give","item"], slot=VALUE, key="item",
-        directive="on", flow=false, parsed=false)
+  -> Ctx(path=["on","*","do","give","item"], slot=VALUE, key="item",
+         directive="on", flow=false, parsed=false)
 ```
 
-- 文档能解析时用 `YamlReader` 的 AST（`keySpan` / 值 span / 序列项）逐层下钻；
-- 写到一半的非法 YAML（`type: minecraft:`、`{item: `）AST 会整体失败，
-  于是按**缩进重建祖先路径**，仍然带指令与槽位——这是成熟 LSP 的"tolerant parse"等价物；
-- 键识别支持键里带冒号（`c:ingots:`、`uniyaml:a:`）和 flow 一行两键（`give: {item: `）；
-- 分派按**路径形状**而不是固定下标，所以 block / flow、多一层少一层都能对上。
+- when the document parses, the `YamlReader` AST (`keySpan` / value spans / sequence
+  items) is walked level by level;
+- half-written invalid YAML (`type: minecraft:`, `{item: `) makes the AST fail as a
+  whole, so the ancestor path is **rebuilt from indentation** while keeping the
+  directive and slot; this is the equivalent of a mature LSP's tolerant parse;
+- keys may contain colons (`c:ingots:`, `uniyaml:a:`) and flow lines may hold two keys
+  (`give: {item: `);
+- dispatch is by **path shape**, not fixed indices, so block vs flow and one level more
+  or less both work.
 
-| 上下文 | 给什么 |
+| Context | What is offered |
 | --- | --- |
-| 顶层键 | 指令（已写的会过滤掉） |
-| `recipes:` 下一层 | 配方 id / 可填空模板 |
-| `recipes/<id>/type` 值 | 配方类型（内置 23 + 契约） |
-| `recipes/<id>` 键 | 该类型的字段 |
-| `datapack:` | 原样透传 JSON：只给路径键与引用（物品/附魔/战利品表），**不给配方语义** |
-| `on:` | 绑定键 → 事件名 → 动作名 → 动作字段 → 字段值（`give.item` 物品、`set_block.block` 方块） |
-| `on: … when:` | 按当前事件的属性（`player.` / `event.` / `level.`）补全表达式 |
-| `tags:` | 种类 → 已有标签 id → `add`/`replace` → 成员（`#` 切标签） |
-| `loot:` | 目标表 → 条目字段 → drops 内的掉落字段 / 物品 / 标签 |
-| `recipes_patch:` / `recipe_remove:` | match 筛选器（type/id/output/input/mod）→ from/to 物品 |
-| `items:` / `blocks:` | 15 个物品字段 / 12 个方块字段 + 枚举（rarity/tool/tier、sound/block_type/model_type） |
-| `advancement:` | 12 个字段、icon→物品、frame→task/goal/challenge、parent→已导出进度 |
-| `worldgen:` | ore → 8 个矿石字段，block→方块、biomes→生物群系 |
-| `assert:` | 4 个固定谓词 + 参数（物品 / 语言 / bool） |
-| `generate:` | for_each(items/tag) → as → 载荷指令 |
-| `topology:` / `debug:` | 字段来自 `Directive.fields`，枚举值按字段给 |
+| top-level keys | directives (already written ones filtered out) |
+| under `recipes:` | recipe ids / a fillable template |
+| `recipes/<id>/type` value | recipe types (23 built-in plus contracts) |
+| keys under `recipes/<id>` | fields of that type |
+| `datapack:` | raw JSON: only path keys and references (items/enchantments/loot tables), **no recipe semantics** |
+| `on:` | binding key -> event name -> action name -> action fields -> field values (`give.item` items, `set_block.block` blocks) |
+| `on: ... when:` | expressions from the current event's properties (`player.` / `event.` / `level.`) |
+| `tags:` | kind -> existing tag ids -> `add`/`replace` -> members (`#` switches to tags) |
+| `loot:` | target table -> entry fields -> drop fields / items / tags |
+| `recipes_patch:` / `recipe_remove:` | match filters (type/id/output/input/mod) -> from/to items |
+| `items:` / `blocks:` | 15 item fields / 12 block fields plus enums (rarity/tool/tier, sound/block_type/model_type) |
+| `advancement:` | 12 fields, icon->item, frame->task/goal/challenge, parent->exported advancements |
+| `worldgen:` | ore -> 8 ore fields, block->blocks, biomes->biomes |
+| `assert:` | 4 fixed predicates plus arguments (item / language / bool) |
+| `generate:` | for_each(items/tag) -> as -> payload directive |
+| `topology:` / `debug:` | fields come from `Directive.fields`; enums follow the field |
 
-回归保护：[tools/lsp-context-probe.js](../tools/lsp-context-probe.js) 用 27 个位置 + 27 条断言覆盖以上上下文，
-改补全先跑它。旧的行/缩进启发式仍在，但只作为"路径认不出来"时的兜底。
+Regression guard: [tools/lsp-context-probe.js](../tools/lsp-context-probe.js) covers the
+contexts above with 27 positions and 27 assertions; run it before changing completion.
+The old line/indent heuristic still exists, but only as a fallback when the path cannot
+be recognised.
 
-| Hover | 指令、字段、类型说明 |
-| 跳转定义 | 脚本内声明的 id 跳回声明处 |
-| 语义高亮 | 基于 YAML AST：键、字符串 id、数字、type 值 |
-| Code Action | 拼写纠正、补必填字段、去自循环等 |
-| Document Symbol | Outline：指令 → 条目 → 字段 |
-| Folding Range | 按 YAML 节点折叠 |
-| Document Highlight | 同 id / 同键高亮 |
-| References | 在 `config/uniyaml/scripts` 下找同一个 id |
-| Rename | 只允许非 `minecraft:` 命名空间，避免改坏原版引用 |
-| Include/Var 补全 | `${` / `{{` 补变量；`!include` / `extends:` 补文件路径 |
-| Include/Var 悬停 | 变量值、include 解析后的绝对路径 |
-| Include/Var 定义 | 跳到 `vars:` 声明；include 跳到目标文件 |
-| Document Link | include / extends 路径可点击（含 `key: !include` 形式） |
-| Workspace Symbol | 跨脚本搜索配方/物品/进度，前缀匹配优先 |
-| 工作区 id 跳转 | 配方/物品/方块/进度/战利品表/标签 id 跳到声明 |
-| 全工作区诊断 | 启动时扫描 `config/uniyaml/scripts`，未打开文件也报诊断；保存后刷新 |
-| UY113 Quick Fix | 自动在 `vars:` 里补变量定义 |
-| Inlay Hint | `${VAR}` 显示变量值；`!include`/`extends` 显示解析后的文件名或“缺失” |
-| Code Lens | 配方“查看配方 JSON”；物品/方块/进度/战利品/标签“复制 id” |
-| Selection Range | 扩展选择：词 → 行 → 同缩进块 → 全文 |
-| 语义 References | id 声明 + 使用处；跳过注释行 |
-| Prepare Rename | 先校验 id 与范围，再弹重命名框；`#tag` 必须保持 `#` |
-| Include Outline | Outline 里显示 `!include` / `extends` 入口 |
-| 注释折叠 | 连续 `#` 注释块单独折叠 |
-| 格式化 | 缩进归一为 2 空格；块标量随外层；行内注释至少两空格；flow 不重排；长行不强行换行 |
-| Rename 冲突 | 目标 id 已存在时拒绝重命名 |
-| Pull Diagnostics | 服务端 full report；客户端保存时主动拉取并写入诊断集合 |
-| 变量 Rename | `${VAR}` / `{{ VAR }}` 与 `vars:` 声明一起改 |
+| Feature | Notes |
+| --- | --- |
+| Hover | directives, fields, type descriptions |
+| Go to definition | an id declared in scripts jumps back to the declaration |
+| Semantic highlighting | YAML AST based: keys, string ids, numbers, `type` values |
+| Code Action | spelling fixes, required fields, self-cycle removal, ... |
+| Document Symbol | outline: directives -> entries -> fields |
+| Folding Range | folds on YAML nodes |
+| Document Highlight | same id / same key |
+| References | finds the same id under `config/uniyaml/scripts` |
+| Rename | only non-`minecraft:` namespaces, so vanilla references are never broken |
+| Include/Var completion | `${` / `{{` offer variables; `!include` / `extends:` offer file paths |
+| Include/Var hover | variable values, resolved absolute include paths |
+| Include/Var definition | jumps to the `vars:` declaration; includes jump to the target file |
+| Document Link | include / extends paths are clickable (including `key: !include`) |
+| Workspace Symbol | search recipes/items/advancements across scripts, prefix matches first |
+| Workspace id navigation | recipe/item/block/advancement/loot table/tag ids jump to their declaration |
+| Workspace diagnostics | scans `config/uniyaml/scripts` at startup, reports even for unopened files, refreshes on save |
+| UY113 Quick Fix | adds the variable definition to `vars:` |
+| Inlay Hint | `${VAR}` shows the value; `!include`/`extends` shows the resolved file name or "missing" |
+| Code Lens | "show recipe JSON" on recipes; "copy id" on items/blocks/advancements/loot/tags |
+| Selection Range | word -> line -> same-indent block -> whole document |
+| Semantic references | id declaration plus uses; comment lines skipped |
+| Prepare Rename | validates the id and range before showing the rename box; `#tag` must keep its `#` |
+| Include outline | outline shows `!include` / `extends` entries |
+| Comment folding | consecutive `#` comment blocks fold separately |
+| Formatting | indentation normalised to 2 spaces; block scalars follow the outer level; inline comments preceded by two spaces; flow not reordered; long lines not force-wrapped |
+| Rename conflicts | refuses to rename when the target id already exists |
+| Pull Diagnostics | server-side full report; the client pulls on save and writes into the diagnostic collection |
+| Variable rename | renames `${VAR}` / `{{ VAR }}` together with the `vars:` declaration |
 
-## 参考
+## References
 
-导航/重构这部分参考了 [Spyglass](https://github.com/SpyglassMC/Spyglass) 的
-Minecraft 数据包 IntelliSense 思路（实时诊断、补全、语义着色、代码导航、重构），
-以及早期的 [datapack-language-server](https://github.com/SPGoding/datapack-language-server)。
+Navigation and refactoring follow the Minecraft datapack IntelliSense ideas of
+[Spyglass](https://github.com/SpyglassMC/Spyglass) (live diagnostics, completion,
+semantic colouring, navigation, refactoring) and the earlier
+[datapack-language-server](https://github.com/SPGoding/datapack-language-server).
 
-没有照搬它们的数据包目录假设：UniYAML 的脚本是单一 YAML DSL，
-所以符号/折叠/引用都直接基于 `YamlNode` 树和 `config/uniyaml/scripts` 目录。
+Their datapack-directory assumptions are not copied: a UniYAML script is a single YAML
+DSL, so symbols, folding and references work directly on the `YamlNode` tree and the
+`config/uniyaml/scripts` directory.
 
-## Java 定位
+## Locating Java
 
-扩展启动 LSP 前按以下顺序找 Java：
+Before starting the LSP the extension looks for Java in this order:
 
-1. 设置 `uniyaml.javaPath`；
-2. `JAVA_HOME/bin/java`；
-3. 进程 `PATH` / `where java`；
-4. 常见 JDK 安装目录；
-5. 盘符根目录浅扫（如 `E:\jdk-21\...`）。
+1. the `uniyaml.javaPath` setting;
+2. `JAVA_HOME/bin/java`;
+3. the process `PATH` / `where java`;
+4. common JDK install directories;
+5. a shallow drive-root scan (e.g. `E:\jdk-21\...`).
 
-都找不到时弹文件选择框，选中的路径会写回设置。这样从桌面图标启动、
-没有继承 PATH/JAVA_HOME 的 VS Code 也能跑。
+If nothing is found it opens a file picker and writes the chosen path back to the
+setting. This makes VS Code started from a desktop icon (without PATH/JAVA_HOME) work.
 
-## 物品图标 QuickPick
+## Item icon QuickPick
 
-VS Code 的补全列表 `CompletionItem` 没有图片字段；要做 ProbeJS 那种行内贴图，走原生 QuickPick：
+VS Code's `CompletionItem` has no image field; to get ProbeJS-style inline icons the
+extension uses the native QuickPick:
 
-- 客户端启动时把本机物品/方块贴图导出到 `config/uniyaml/icons/<ns>/<item|block>/<path>.png`；
-- 命令 `uniyaml.pickItem`（快捷键 `Ctrl+Alt+I`）打开原生 QuickPick；
-- 每项带 `iconPath`、中文名、id，支持输入过滤；
-- 选中后插入当前光标/替换选区；
-- 贴图只写本地，不随 jar 分发。
+- on client start it exports local item/block textures to
+  `config/uniyaml/icons/<ns>/<item|block>/<path>.png`;
+- the command `uniyaml.pickItem` (`Ctrl+Alt+I`) opens a native QuickPick;
+- each entry has an `iconPath`, the localized name and the id, with typed filtering;
+- the selection is inserted at the cursor or replaces the selection;
+- textures are written locally only and are never shipped with the jar.
 
-这不是 LSP 补全列表，但完全是 VS Code 原生 UI，没有额外客户端。
-## 编辑器行内物品图标
+This is not an LSP completion list, but it is native VS Code UI with no extra client.
 
-`uniyaml.inlineItemIcons`（默认 `true`）会在 YAML 字段里的物品/方块 id 前直接绘制 16×16 本地贴图：
+## Inline item icons in the editor
+
+`uniyaml.inlineItemIcons` (default `true`) draws a 16x16 local texture in front of item and
+block ids in YAML fields:
 
 ```yaml
-- item: 🪨 minecraft:cobblestone
-- id:   🪨 minecraft:gravel
+- item: [icon] minecraft:cobblestone
+- id:   [icon] minecraft:gravel
 ```
 
-- 范围来自 `uniyaml/itemIcons`（AST/正则扫描 + 注册表校验）；
-- 图标来自 `config/uniyaml/icons`；
-- 客户端只把本机贴图写到本地，不随包分发；
-- 关闭设置即可恢复纯文本。
-## 配方信息提示
+- ranges come from `uniyaml/itemIcons` (AST/regex scan plus registry validation);
+- icons come from `config/uniyaml/icons`;
+- the client only writes local textures, nothing ships with the jar;
+- turn the setting off to get plain text back.
 
-配方 key 上有一层轻量提示，不抢诊断：
+## Recipe info hint
 
-- 蓝色 Information 波浪线（`UY200`）；
-- 消息只写类型、显示名、字段数：
+Recipe keys get a light-weight hint that never competes with diagnostics:
+
+- a blue Information squiggle (`UY200`);
+- the message shows only type, display name and field count:
   ```
-  `create:crushing` · Create 粉碎 · 4 字段
+  `create:crushing` - Create crushing - 4 fields
   ```
-- Hover 卡片补充：
-  - 字段列表；
-  - 必填字段；
-  - 第一条基线配方作为示例。
+- the hover card adds:
+  - the field list;
+  - required fields;
+  - the first baseline recipe as an example.
 
-设计原则：
+Design rules:
 
-- 不在信息里重复整张契约；
-- 不把“影响分析”混进这层提示；
-- 蓝色是 Information，不是警告/错误；
-- 用户关闭 `diagnostics` 时不会影响 Hover。
+- the whole contract is never repeated in the message;
+- impact analysis is not mixed into this hint;
+- blue means Information, not warning or error;
+- disabling `diagnostics` does not affect hover.

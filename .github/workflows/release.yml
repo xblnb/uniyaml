@@ -1,0 +1,53 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to package (defaults to gradle.properties mod_version)'
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Build both jars
+        env:
+          UNIYAML_MC: '1.21.1'
+        run: |
+          .\gradlew.bat build --console=plain
+          .\gradlew.bat -p fabric build --console=plain
+
+      - name: Package release directory
+        run: .\tools\release.ps1 -SkipBuild
+
+      - name: Show artifacts
+        run: Get-ChildItem -Recurse release | Select-Object FullName, Length
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: UniYAML ${{ github.ref_name }}
+          draft: false
+          generate_release_notes: true
+          files: |
+            release/**/*.jar
+            release/**/SHA256SUMS
+            release/**/LICENSE
+            release/**/THIRD_PARTY_NOTICES.md
+          fail_on_unmatched_files: true
