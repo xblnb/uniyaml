@@ -1,90 +1,99 @@
-# 版本支持：1.20.1 与 1.21.1
+# Version support: 1.20.1 and 1.21.1
 
-UniYAML 的目标是 **3 个加载器 × 2 个版本**（NeoForge / Fabric / Forge × 1.20.1 / 1.21.1）。
-本文只讲**数据包语法差异**——那部分由 `com.uniyaml.core.McVersion` 统一决定；
-加载器差异见 [loaders.md](loaders.md)。
+UniYAML targets **3 loaders x 2 versions** (NeoForge / Fabric / Forge on 1.20.1
+and 1.21.1). This page covers **datapack syntax differences** only, which are
+decided by `com.uniyaml.core.McVersion`; loader differences live in
+[loaders.md](loaders.md).
 
-## 一句话
+## In one sentence
 
-同一份 YAML，换一个目标版本，产出的数据包**目录名、物品栈字段、包格式号**都会跟着变；
-校验、补全、诊断用的仍是同一套规则。
+The same YAML with a different target version produces different **directory
+names, item-stack field names and pack format numbers**; validation, completion
+and diagnostics keep using one rule set.
 
 ```powershell
 .\tools\lint.ps1 --target 1.20.1 --emit build\datapack-1.20.1 examples\scripts
-.\tools\lint.ps1 --version-check        # 两个版本的差异自检
+.\tools\lint.ps1 --version-check        # self-check of both versions
 ```
 
-## 差异表
+## Differences
 
-| 项 | 1.20.1 | 1.21.1 | 代码位置 |
+| Item | 1.20.1 | 1.21.1 | Code |
 | --- | --- | --- | --- |
-| 数据包格式 | 15 | 48 | `McVersion.dataPackFormat()` |
-| 资源包格式 | 15 | 34 | `McVersion.resourcePackFormat()` |
-| `pack.mcmeta` | 只有 `pack_format` | 另有 `supported_formats: {34..48}` | `PackMeta` |
-| 配方目录 | `recipes/` | `recipe/` | `McVersion.dir("recipe")` |
-| 进度目录 | `advancements/` | `advancement/` | `McVersion.dir("advancement")` |
-| 战利品目录 | `loot_tables/` | `loot_table/` | `McVersion.dir("loot_table")` |
-| 谓词 / 物品修饰器 / 函数 | `predicates/` `item_modifiers/` `functions/` | `predicate/` `item_modifier/` `function/` | 同上 |
-| 标签目录 | `tags/items/` `tags/blocks/` `tags/fluids/` `tags/entity_types/` | `tags/item/` `tags/block/` `tags/fluid/` `tags/entity_type/` | `McVersion.tagKind(...)` |
-| 物品栈 id 字段 | `{"item": "minecraft:stone"}` | `{"id": "minecraft:stone"}` | `McVersion.stackKey()` |
-| 战利品 `random_sequence` | 不写（保守） | 写 | `McVersion.writesRandomSequence()` |
-| 数据驱动附魔 | 没有这个注册表 | `enchantment/` | 用 `datapack:` 写会原样透传，游戏侧忽略 |
+| Datapack format | 15 | 48 | `McVersion.dataPackFormat()` |
+| Resource pack format | 15 | 34 | `McVersion.resourcePackFormat()` |
+| `pack.mcmeta` | `pack_format` only | also `supported_formats: {34..48}` | `PackMeta` |
+| Recipe directory | `recipes/` | `recipe/` | `McVersion.dir("recipe")` |
+| Advancement directory | `advancements/` | `advancement/` | `McVersion.dir("advancement")` |
+| Loot directory | `loot_tables/` | `loot_table/` | `McVersion.dir("loot_table")` |
+| Predicate / item modifier / function | `predicates/` `item_modifiers/` `functions/` | `predicate/` `item_modifier/` `function/` | same |
+| Tag directories | `tags/items/` `tags/blocks/` `tags/fluids/` `tags/entity_types/` | `tags/item/` `tags/block/` `tags/fluid/` `tags/entity_type/` | `McVersion.tagKind(...)` |
+| Item-stack id field | `{"item": "minecraft:stone"}` | `{"id": "minecraft:stone"}` | `McVersion.stackKey()` |
+| Loot `random_sequence` | not written (conservative) | written | `McVersion.writesRandomSequence()` |
+| Data-driven enchantments | no such registry | `enchantment/` | `datapack:` passes it through; the game ignores it on 1.20.1 |
 
-`worldgen/`、`dimension/`、`damage_type/`、`structure/` 这些在两版里路径一致，不做改写。
+`worldgen/`, `dimension/`, `damage_type/` and `structure/` use the same paths on
+both versions and are not rewritten.
 
-## 为什么"物品栈字段"要专门处理
+## Why item stacks need special handling
 
-1.20.5 把 `ItemStack` 的 codec 从 `{"item": ..., "count": ...}` 换成了
-`{"id": ..., "count": ..., "components": {...}}`。受影响的产物不只是配方：
+1.20.5 changed the `ItemStack` codec from `{"item": ..., "count": ...}` to
+`{"id": ..., "count": ..., "components": {...}}`. This affects more than recipes:
 
-- 配方 `result` / `results[]`；
-- 进度 `display.icon`；
-- 模组配方简写（`assembly:`、`results:` 等，`RecipeSugar` 里统一走 `stackResult()`）。
+- recipe `result` / `results[]`;
+- advancement `display.icon`;
+- modded recipe shorthands (`assembly:`, `results:`, ...), which all go through
+  `RecipeSugar`'s `stackResult()`.
 
-输入侧的 `{"item": ...}` / `{"tag": ...}` 在两版里**没有变**，所以原料写法不用改。
+On the input side `{"item": ...}` / `{"tag": ...}` did **not** change, so
+ingredients are written the same way on both versions.
 
-## `datapack:` 直写时的路径改写
+## Path rewriting for `datapack:`
 
-用户可能照 1.20.1 的资料写 `loot_tables/`，也可能照 1.21 写 `loot_table/`。
-两种写法都接受，产物按**目标版本**落盘：
+Authors may write `loot_tables/` from 1.20.1 docs or `loot_table/` from 1.21 docs.
+Both are accepted; the output uses the **target version**:
 
-| 输入（简写或完整路径） | 产物（1.21.1） | 产物（1.20.1） |
+| Input (shorthand or full path) | Output (1.21.1) | Output (1.20.1) |
 | --- | --- | --- |
 | `loot_table/blocks/x` | `data/<ns>/loot_table/blocks/x.json` | `data/<ns>/loot_tables/blocks/x.json` |
 | `loot_tables/blocks/x` | `data/<ns>/loot_table/blocks/x.json` | `data/<ns>/loot_tables/blocks/x.json` |
-| `tags/item/x` 或 `tags/items/x` | `…/tags/item/x.json` | `…/tags/items/x.json` |
+| `tags/item/x` or `tags/items/x` | `.../tags/item/x.json` | `.../tags/items/x.json` |
 
-实现是 `DatapackSchema.adaptPath()`：`data/<ns>/<dir>/…` 的目录段按目标版本改写；
-`assets/` 一律不动（资源包目录两版相同）。
+Implemented by `DatapackSchema.adaptPath()`: directory segments of
+`data/<ns>/<dir>/...` follow the target version; `assets/` is never touched
+(resource pack paths are identical on both versions).
 
-## 游戏内怎么定版本
+## How the version is detected in game
 
-平台入口调用 `CommonHooks.detectTargetVersion()`，从
-`SharedConstants.getCurrentVersion().getName()` 读出真实版本；认不出来就保持默认 1.21.1。
-所以**同一个 jar 不会跨版本乱用语法**——1.20.1 上跑出来的就是 1.20.1 的目录名。
+Platform entries call `CommonHooks.detectTargetVersion()`, which reads the real
+version from `SharedConstants.getCurrentVersion().getName()`, falling back to
+1.21.1. A single jar therefore never mixes syntaxes: on 1.20.1 it produces 1.20.1
+directory names.
 
-## 自检
+## Self-check
 
-`--version-check` 用同一份最小脚本在两个目标下各编译一次，断言：
+`--version-check` compiles the same minimal script for both targets and asserts:
 
 ```
-[1.20.1] 4 个文件
-  [OK]   配方目录 recipes/         [OK]   产物字段用 item
-  [OK]   进度目录 advancements/     [OK]   数据包格式 15
-  [OK]   战利品目录 loot_tables/    [OK]   不写 supported_formats
-  [OK]   标签目录 tags/items/
-[1.21.1] 4 个文件
-  …（单数目录 / id / 48 / supported_formats）
-[OK]   1.20.1 下 1.21 简写被改成复数
-[OK]   1.21.1 下 1.20 简写被改成单数
+[1.20.1] 4 files
+  [OK]   recipe directory recipes/        [OK]   result uses the item field
+  [OK]   advancement directory advancements/  [OK]   datapack format 15
+  [OK]   loot directory loot_tables/      [OK]   no supported_formats
+  [OK]   tag directory tags/items/
+[1.21.1] 4 files
+  ... (singular directories / id / 48 / supported_formats)
+[OK]   1.21 shorthand is rewritten to plural on 1.20.1
+[OK]   1.20 shorthand is rewritten to singular on 1.21.1
 ```
 
-端到端等价验证：`--emit` 两个版本后文件**集合完全相同**（71 个），
-只有目录名与物品栈字段不同——这保证"不支持某个版本"不会静默变成"少写几个文件"。
+End-to-end equivalence: after `--emit` for both versions the file **sets are
+identical** (71 files), only directory names and stack fields differ. This makes
+sure "a version is not supported" can never silently become "a few files are
+missing".
 
-## 运行环境
+## Runtime
 
-| 版本 | 编译 | 运行 |
+| Version | Compile | Run |
 | --- | --- | --- |
 | 1.21.1 | Java 21 | Java 21 |
-| 1.20.1 | Java 21（源码用了 pattern switch / record） | Java 21（Minecraft 1.20.1 在 Java 21 上可运行） |
+| 1.20.1 | Java 21 (pattern switch / records in the source) | Java 21 (Minecraft 1.20.1 runs on Java 21) |
