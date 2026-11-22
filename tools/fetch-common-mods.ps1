@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$dir = "E:\Uniyaml\runs\server\mods"
+$root = Split-Path -Parent $PSScriptRoot`n$dir = Join-Path $root "runs\server\mods"
 New-Item -ItemType Directory $dir -Force | Out-Null
 $headers = @{ 'User-Agent' = 'UniYAML-modpack-test/0.1 (local test)' }
 $loaders = [uri]::EscapeDataString('["neoforge"]')

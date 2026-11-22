@@ -35,7 +35,7 @@ recipes:
 ```
 
 Measured before the fix: `.\tools\lint.ps1 --emit x-lint\escape\out2 <file>` wrote the
-file to **`E:\Uniyaml\escaped_outside.json`** (the project root, not `out2`).
+file to **`escaped_outside.json` in the project root** (rather than inside `out2`).
 
 After the fix:
 
