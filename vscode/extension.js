@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const discover = require('./discover');
 const javaLocator = require('./java');
+const precompileSupport = require('./precompile');
 
 function log(...args) {
     const line = args.map((value) => String(value)).join(' ');
@@ -1291,6 +1292,13 @@ function activate(context) {
         vscode.commands.registerCommand('uniyaml.copyId', copyId),
         vscode.commands.registerCommand('uniyaml.safeModify', safeModify),
         vscode.commands.registerCommand('uniyaml.pickItem', pickItem));
+
+    const precompileRunner = precompileSupport.createRunner({
+        vscode, javaLocator, config, resolveRoot, activeDocumentPath, tr
+    });
+    context.subscriptions.push({ dispose: () => precompileRunner.dispose() });
+    context.subscriptions.push(vscode.commands.registerCommand('uniyaml.precompile',
+        () => precompileRunner.run()));
 
     // Start only when the workspace really has UniYAML files.
     const initial = vscode.workspace.textDocuments.find(isUniYamlDocument);

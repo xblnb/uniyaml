@@ -1,4 +1,5 @@
 {
+  "uniyaml.command.precompile": "UniYAML: Precompile (headless, errors in Problems)",
   "uniyaml.command.pickItem": "UniYAML: Pick Item (with icons)",
   "uniyaml.command.replaceWithExample": "UniYAML: Replace with Example",
   "uniyaml.command.safeModify": "UniYAML: Safe Edit (check unsaved changes)",

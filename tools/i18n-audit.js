@@ -52,21 +52,19 @@ function auditContracts() {
         .filter((line) => line.trim().length > 0 && CJK.test(line));
 }
 function auditExtension() {
-    const text = fs.readFileSync(path.join(root, 'vscode', 'extension.js'), 'utf8');
+    // Every JS file in vscode/ may contain user-visible text; each literal must be a tr() pair.
     const bad = [];
-    const lines = text.split('\n');
-    for (let i = 0; i < lines.length; i++) {
-        const line = lines[i];
-        if (/^\s*(\/\/|\*|\/\*)/.test(line)) {
-            continue;
-        }
+    const files = fs.readdirSync(path.join(root, 'vscode')).filter((name) => name.endsWith('.js'));
+    for (const name of files) {
+        const file = path.join(root, 'vscode', name);
+        const content = fs.readFileSync(file, 'utf8');
         const re = /'([^'\n]*[\u4e00-\u9fff][^'\n]*)'/g;
         let match;
-        while ((match = re.exec(line)) !== null) {
-            const before = line.slice(0, match.index);
+        while ((match = re.exec(content)) !== null) {
+            const before = content.slice(Math.max(0, match.index - 40), match.index);
             if (!/tr\(\s*$/.test(before)) {
-                bad.push(`extension.js:${i + 1}: ${line.trim().slice(0, 90)}`);
-                break;
+                const line = content.slice(0, match.index).split('\n').length;
+                bad.push(name + ':' + line + ': ' + match[0].slice(0, 80));
             }
         }
     }

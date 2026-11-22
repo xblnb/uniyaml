@@ -31,6 +31,9 @@
                 "title": "%uniyaml.command.pickItem%"
             },
             {
+                "command": "uniyaml.precompile",
+                "title": "%uniyaml.command.precompile%"
+            },            {
                 "command": "uniyaml.safeModify",
                 "title": "%uniyaml.command.safeModify%"
             }
@@ -94,6 +97,11 @@
             {
                 "command": "editor.action.triggerSuggest",
                 "key": "ctrl+alt+space",
+                "when": "editorTextFocus"
+            },
+            {
+                "command": "uniyaml.precompile",
+                "key": "ctrl+alt+p",
                 "when": "editorTextFocus"
             },
             {

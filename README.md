@@ -864,9 +864,11 @@ $ .\tools\lint.ps1 --normalize examples\contracts-invalid\unquoted-version.yaml
 3. 打开 `example.yaml`，把 `count` 从 `1` 改成 `4`。
 4. 游戏里执行 `/uniyaml reload`，再用 `/uniyaml status` 确认——它会直接提示你还缺哪一步
    （没快照 / 没契约）。
-5. 可选：`/uniyaml probe all` 让**模组自己的配方类型**也参与校验；`/uniyaml docs recipes`
+5. 需要更严格的检查时：命令面板执行 **UniYAML: Precompile**（`Ctrl+Alt+P`）——它会用你实例里的
+   NeoForge 启动一次**无窗口**的游戏，把游戏真正拒绝的内容直接标到 Problems 面板（指向 YAML 行）。
+6. 可选：`/uniyaml probe all` 让**模组自己的配方类型**也参与校验；`/uniyaml docs recipes`
    查字段；`/uniyaml errors` 看上次重载的诊断。
-6. 编辑器：VS Code 打开实例目录并安装扩展——它会从 `config/uniyaml` 向上找到
+7. 编辑器：VS Code 打开实例目录并安装扩展——它会从 `config/uniyaml` 向上找到
    `mods/uniyaml-*.jar`，零配置；界面语言跟随游戏语言。
 
 ## 开发与发布命令（仓库内）

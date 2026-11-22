@@ -16,6 +16,26 @@ error[UY121]: 游戏报告了我们的内容 `uniyaml:modify/minecraft_blocks_ir
 
 其它模组的日志不进结论——要看完整日志就自己开 `logs/latest.log`，我们不干预。
 
+## 编辑器里点一下（推荐给玩家）
+
+不需要命令行：VS Code 命令面板执行 **UniYAML: Precompile**（`Ctrl+Alt+P`）。
+
+它会用**你自己实例里的** NeoForge 配置启动一个无窗口服务端（不渲染、不读资源包），
+然后把游戏真正拒绝的内容写进 **Problems 面板**，位置指向对应的 YAML 行：
+
+- 运行中用通知显示进度，可随时取消（Ctrl+C 等价）；
+- 原始游戏日志在输出面板 **UniYAML Precompile**；
+- 世界放在 `<实例>/.uniyaml-precompile`，跑完删除；`eula.txt` 只在缺失时临时创建；
+- 退出码 0 且无差异 → "预编译通过"；否则提示问题数并可直接跳到 Problems。
+
+它和下面两种方式跑的是同一个流程、同一份 `last-run.json`：
+
+| 入口 | 谁用 | 前提 |
+| --- | --- | --- |
+| VS Code 命令 `UniYAML: Precompile` | 玩家 / 整合包作者 | 已安装扩展 + 实例里装过 NeoForge |
+| `tools/precompile.ps1 -Instance <实例>` | 有仓库的开发者 | 仓库 + PowerShell |
+| `gradlew runServer -Pprecompile` | 贡献者 / CI | 仓库 + Gradle 构建 |
+
 ## 怎么跑
 
 ```powershell

@@ -1,4 +1,5 @@
 {
+  "uniyaml.command.precompile": "UniYAML: 预编译（无窗口，错误进 Problems）",
   "uniyaml.command.pickItem": "UniYAML: 选择物品（带图标）",
   "uniyaml.command.replaceWithExample": "UniYAML: 替换为当前示例",
   "uniyaml.command.safeModify": "UniYAML: 安全修改（检查未保存改动）",
