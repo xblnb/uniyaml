@@ -18,11 +18,7 @@ import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 
-/**
- * 配方快照：把最终生效的配方导出成 {@code config/uniyaml/recipes.json}。
- *
- * <p>在 tick 里、配方移除之后写一次，保证快照反映的是"游戏实际看到的配方表"。</p>
- */
+/** Exports the original recipe map once, for removal-impact analysis. */
 public final class RecipeDump {
 
     private static boolean written;
@@ -102,7 +98,7 @@ public final class RecipeDump {
                     }
                 }
             } catch (Exception ignored) {
-                // 动态配方可能没有静态输入
+                // Dynamic recipes may have no static inputs.
             }
 
             List<String> outputs = new ArrayList<>();
@@ -112,12 +108,12 @@ public final class RecipeDump {
                     outputs.add(BuiltInRegistries.ITEM.getKey(result.getItem()).toString());
                 }
             } catch (Exception ignored) {
-                // 同上
+                // Same as above.
             }
 
             String namespace = holder.id().getNamespace();
             String typeKey = String.valueOf(BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType()));
-            // 全量 1.5 万条 codec 编码会拖慢首次进入世界；只编码 uniyaml 配方和每类首个样本。
+            // Encoding all 15k recipes slows the first world join; encode uniyaml recipes plus one sample per type.
             if (namespace.equals("uniyaml") || typesWithJson.add(typeKey)) {
                 try {
                     var ops = net.minecraft.resources.RegistryOps.create(
@@ -132,7 +128,7 @@ public final class RecipeDump {
                         encoded++;
                     }
                 } catch (Exception ignored) {
-                    // 个别配方无法编码就只保留输入/输出
+                    // If a recipe cannot be encoded, keep inputs/outputs only.
                 }
             }
 

@@ -102,6 +102,17 @@ public final class UniYamlCommand {
                         + com.uniyaml.core.Docs.fmt("，已注册执行器: ", ", executors: ") + String.join(", ", manager.executableIds())), false);
         context.getSource().sendSuccess(() -> Component.literal(
                 com.uniyaml.core.Docs.fmt("已定义指令: ", "Directives: ") + String.join(", ", manager.directives().ids())), false);
+        // Next-step hints: the two things a first-time user usually has not done yet.
+        if (!com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.loaded()) {
+            context.getSource().sendSuccess(() -> Component.literal(com.uniyaml.core.Docs.fmt(
+                    "提示: 还没有注册表快照；启动一次服务器（或 --scan）后补全与引用校验才完整",
+                    "Hint: no registry snapshot yet; start the server once (or run --scan) for full completion")), false);
+        }
+        if (com.uniyaml.core.contract.ContractLibrary.INSTANCE.typeCount() == 0) {
+            context.getSource().sendSuccess(() -> Component.literal(com.uniyaml.core.Docs.fmt(
+                    "提示: 还没有契约；执行一次 /uniyaml probe all 让模组配方类型也参与校验",
+                    "Hint: no contracts yet; run /uniyaml probe all once so modded recipe types are validated")), false);
+        }
         return 1;
     }
 

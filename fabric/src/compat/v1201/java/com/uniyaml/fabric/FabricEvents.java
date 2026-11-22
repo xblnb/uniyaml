@@ -20,7 +20,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** Fabric 侧事件接线：把 Fabric API 回调翻译成 {@code on:} 事件。 */
+/** Fabric event wiring. */
 final class FabricEvents {
 
     private FabricEvents() {
@@ -45,8 +45,8 @@ final class FabricEvents {
             }
         });
 
-        // 1.20.1 的 Fabric API 没有 AFTER_DAMAGE，用 ALLOW_DAMAGE 代替：
-        // 同样是"扣血前"，返回 true 表示不拦截
+        // 1.20.1 Fabric API has no AFTER_DAMAGE; ALLOW_DAMAGE is used instead:
+        // Also before damage; returning true lets it through.
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
             Map<String, Object> values = new LinkedHashMap<>();
             values.put("entity.type", BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());

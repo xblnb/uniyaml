@@ -16,19 +16,13 @@ import net.minecraft.server.packs.metadata.MetadataSectionSerializer;
 import net.minecraft.server.packs.metadata.pack.PackMetadataSection;
 import net.minecraft.server.packs.resources.IoSupplier;
 
-/**
- * 1.20.1 版本的 {@link PackResources} 适配。
- *
- * <p>与 1.21.1 的差别只有两处：没有 {@code PackLocationInfo}（改为实现
- * {@code packId()}），{@code PackMetadataSection} 只收（描述, 格式号）两个参数。</p>
- */
+/** PackResources adapter exposing generated content to the game. */
 public final class ScriptPackResources implements PackResources {
 
     private static final String NAME = "uniyaml_scripts";
 
     private final PackType type;
 
-    /** 惰性索引：脚本在服务端启动后才生成内容，构造时快照会导致首批资源读不到。 */
     private volatile PackIndex index;
     private volatile int indexVersion = -1;
 
@@ -36,7 +30,6 @@ public final class ScriptPackResources implements PackResources {
         this.type = type;
     }
 
-    /** 版本无关的构造入口：各加载器的注入点只调它。 */
     public static ScriptPackResources create(PackType type) {
         return new ScriptPackResources(type);
     }
@@ -84,7 +77,7 @@ public final class ScriptPackResources implements PackResources {
     @SuppressWarnings("unchecked")
     public <T> T getMetadataSection(MetadataSectionSerializer<T> serializer) {
         if (serializer == PackMetadataSection.TYPE) {
-            // 1.20.1 的 PackMetadataSection 只有（描述, 格式号）两个参数
+            // 1.20.1 PackMetadataSection takes only (description, format).
             return (T) new PackMetadataSection(
                     Component.literal("UniYAML scripts"),
                     com.uniyaml.core.McVersion.current().dataPackFormat());
@@ -99,7 +92,7 @@ public final class ScriptPackResources implements PackResources {
 
     @Override
     public void close() {
-        // 内容全在内存里，无需释放
+        // Everything lives in memory; nothing to close.
     }
 
     private String metaJson() {

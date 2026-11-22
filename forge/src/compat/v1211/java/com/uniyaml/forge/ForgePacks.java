@@ -14,12 +14,7 @@ import net.minecraft.server.packs.repository.PackSource;
 import net.minecraftforge.event.AddPackFindersEvent;
 import org.slf4j.Logger;
 
-/**
- * 1.21.1 的虚拟包注入（Forge）。
- *
- * <p>API 与 NeoForge 21.1 同形：{@code PackLocationInfo} + 两方法的
- * {@code Pack.ResourcesSupplier} + {@code PackSelectionConfig}。</p>
- */
+/** Forge pack registration. */
 public final class ForgePacks {
 
     private static final Logger LOGGER = LogUtils.getLogger();

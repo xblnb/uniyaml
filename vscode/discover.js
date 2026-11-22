@@ -1,7 +1,7 @@
-// 纯 Node 的定位逻辑：不依赖 vscode 模块，方便用 node 直接跑测试。
+// Plain-Node discovery: no vscode dependency, so tests can run it directly.
 //
-// 目标：玩家只装了 mod、把 VS Code 打开在游戏目录（或任意位置），也不需要手填
-// classpath —— 从当前 YAML 的路径向上找 config/uniyaml，再找同级的 mods/*.jar。
+// Goal: a player who only installed the mod and opened VS Code anywhere should not
+// need a classpath: walk up to config/uniyaml, then look in the sibling mods/*.jar.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -25,7 +25,7 @@ function jarsIn(dir) {
     }
 }
 
-/** <instance>/config/uniyaml/scripts/x.yaml -> <instance>（找不到返回空串）。 */
+/** <instance>/config/uniyaml/scripts/x.yaml -> <instance>, empty when not found. */
 function instanceRootFrom(filePath) {
     if (!filePath) {
         return '';
@@ -36,7 +36,7 @@ function instanceRootFrom(filePath) {
     return index < 0 ? '' : normalized.slice(0, index);
 }
 
-/** 按优先级列出可能放着 mod jar 的目录。 */
+/** Candidate directories that may hold the mod jar, in priority order. */
 function candidateDirs(options) {
     const out = [];
     const root = instanceRootFrom(options.documentPath);
@@ -53,7 +53,7 @@ function candidateDirs(options) {
     return [...new Set(out)];
 }
 
-/** 返回找到的 jar 路径；找不到返回空串。 */
+/** @return the jar path, or an empty string when none was found */
 function findServerJar(options) {
     for (const dir of candidateDirs(options || {})) {
         const jars = jarsIn(dir);

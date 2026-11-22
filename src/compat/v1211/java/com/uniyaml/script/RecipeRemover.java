@@ -19,11 +19,11 @@ import net.minecraft.world.item.crafting.RecipeManager;
 import org.slf4j.Logger;
 
 /**
- * 配方移除：在 {@code RecipeManager} 加载完之后过滤掉匹配的配方。
+ * Tick-driven removal: reapply only when the recipe count or the filter signature changes.
  *
- * <p>原版没有"删除配方"的数据包机制，所以这一步必须在原版监听器之后做。
- * 我们的重载监听器正好排在原版之后，而且 {@code replaceRecipes} 是公开 API，
- * 因此不需要 Mixin。</p>
+ * <p>Not tied to the reload listener: our listener runs before vanilla {@code RecipeManager}
+ * and reloads span ticks, so any fixed insertion point may act on the previous generation.
+ * Counting recipes plus a filter signature makes it order-independent.</p>
  */
 public final class RecipeRemover {
 
@@ -36,11 +36,7 @@ public final class RecipeRemover {
     }
 
     /**
-     * 服务器 tick 驱动：配方数量或过滤条件变化时才重新应用。
-     *
-     * <p>为什么不挂在重载监听器上：我们的监听器排在原版 {@code RecipeManager} 之前，
-     * 重载又是跨 tick 的异步过程，任何"固定插入点"都可能删到上一轮的数据。
-     * 用「配方数 + 条件签名」做代际检测，天然与顺序无关。</p>
+     * Tick-driven: reapply only when the recipe count or filter signature changed.
      */
     public static void onServerTick(MinecraftServer server) {
         List<RecipeFilter> filters = RecipeFilters.INSTANCE.get();
@@ -118,7 +114,7 @@ public final class RecipeRemover {
                 outputs.add(itemId(result));
             }
         } catch (Exception ignored) {
-            // 少数动态配方没有静态产物，按"没有产物"处理即可
+            // A few dynamic recipes have no static outputs; treat them as output-less.
         }
 
         List<String> inputs = new ArrayList<>();
@@ -132,7 +128,7 @@ public final class RecipeRemover {
                 }
             }
         } catch (Exception ignored) {
-            // 同上：拿不到输入就不参与 input 匹配
+            // Same: without inputs the recipe cannot match on input.
         }
 
         String type = String.valueOf(BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType()));

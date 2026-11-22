@@ -856,43 +856,48 @@ $ .\tools\lint.ps1 --normalize examples\contracts-invalid\unquoted-version.yaml
 复数、物品栈字段改成 `item`、包格式号改成 15。同一份 YAML 两个版本都能出包，
 差异表与自检见 [docs/versions.md](docs/versions.md)。
 
-## 常用命令
+## 五分钟上手（玩家 / 整合包作者）
+
+1. 把 `uniyaml-*.jar` 放进实例的 `mods/`（NeoForge 1.21.1）。
+2. 启动一次游戏或服务器：自动生成 `config/uniyaml/scripts/example.yaml`，同时在
+   `config/uniyaml/` 写出注册表/配方快照。
+3. 打开 `example.yaml`，把 `count` 从 `1` 改成 `4`。
+4. 游戏里执行 `/uniyaml reload`，再用 `/uniyaml status` 确认——它会直接提示你还缺哪一步
+   （没快照 / 没契约）。
+5. 可选：`/uniyaml probe all` 让**模组自己的配方类型**也参与校验；`/uniyaml docs recipes`
+   查字段；`/uniyaml errors` 看上次重载的诊断。
+6. 编辑器：VS Code 打开实例目录并安装扩展——它会从 `config/uniyaml` 向上找到
+   `mods/uniyaml-*.jar`，零配置；界面语言跟随游戏语言。
+
+## 开发与发布命令（仓库内）
 
 ```powershell
-.\gradlew.bat build        # 编译打包（需先解决网络）
-.\gradlew.bat runClient
-.\gradlew.bat runServer
-.\gradlew.bat runData
+.\gradlew.bat build        # 编译打包
+.\gradlew.bat runClient    # 开发客户端
+.\gradlew.bat runServer    # 开发服务端
+.\gradlew.bat runData      # 数据生成
 
-.\tools\lint.ps1           # 离线校验脚本（不依赖以上任何一步）
+.\tools\lint.ps1           # 离线校验脚本（不需要启动游戏）
 .\tools\lint.ps1 --scaffold config\uniyaml\scripts   # 写出首次运行示例
-.\tools\lint.ps1 --recipe-templates config\uniyaml\templates   # 按契约生成各模组配方模板
-.\tools\lint.ps1 --diag-check   # 诊断正确性自检（BOM/声明 id/定位/新旧环/UY042）
-.\tools\lint.ps1 --refs         # 引用完整性单元自检
-.\tools\lint.ps1 --cache   # 增量编译自检
-.\tools\lint.ps1 --schema  # 打印 JSON Schema
-.\tools\lint.ps1 --safety-check                            # 路径安全自检（id / 写盘越界）
-.\tools\lint.ps1 --version-check                          # 1.20.1 / 1.21.1 数据包语法差异自检
-.\tools\lint.ps1 --target 1.20.1 --emit build\pack-1.20.1 examples\scripts   # 按旧版语法出包
+.\tools\lint.ps1 --schema                            # 打印 JSON Schema
 .\tools\lint.ps1 --emit build\datapack examples\scripts   # 导出数据包
-.\tools\lint.ps1 --pack build\pack examples\scripts       # 导出完整资源包（含 pack.mcmeta）
-.\tools\lint.ps1 --pack-check examples\scripts            # 包索引自检
-.\tools\lint.ps1 --content examples\scripts               # 打印启动期会注册的物品/方块
-.\tools\lint.ps1 --events examples\scripts                # 事件绑定 dry-run（样例值求值）
-.\tools\lint.ps1 --probe                                  # 契约探测自检（模拟 oracle）
-.\tools\lint.ps1 --contracts                              # 契约治理自检
-.\tools\lint.ps1 --contracts-report --contracts-dir <dir>  # 契约覆盖度报告（发布前/CI 检查点）
-.\tools\lint.ps1 --filters                                # 配方移除规则自检
-.\tools\lint.ps1 --vars                                   # 持久变量 + 运行时模板边界自检
-.\tools\lint.ps1 --conformance                            # 一致性用例（第三方可复现）
-.\tools\lint.ps1 --normalize x.yaml --out x.json          # YAML/JSON → 规范 JSON
-.\tools\latency.ps1                                      # LSP 延迟预算（p95 < 100ms）
-.\tools\lsp-ref-check.ps1                                # 编辑器引用检查（声明不误报/位置在值上）
-node tools\lsp-refresh-check.js                          # 契约改写后编辑器是否自动刷新（真进程会话）
-.\tools\typecheck.ps1      # 对真实 MC/NeoForge 类做编译检查（不用 Gradle）
-.\gradlew.bat runServer -Pprecompile                          # 预编译（无客户端，自动退出：0 通过 / 2 有内容被游戏丢弃）
-.\tools\precompile.ps1 -Instance <实例> -DryRun                 # 预编译 launcher（只装配实例，不重实现加载）
+.\tools\lint.ps1 --pack build\pack examples\scripts       # 导出完整资源包
+.\tools\lint.ps1 --target 1.20.1 --emit build\pack-1.20.1 examples\scripts  # 旧版语法
+.\tools\lint.ps1 --contracts-report --contracts-dir <dir>  # 契约覆盖度（发布前检查）
+.\tools\lint.ps1 --conformance                              # 一致性用例
+.\tools\typecheck.ps1      # 对着真实 MC/NeoForge 类做编译检查（不跑 Gradle）
+
+node tools\lsp-context-probe.js        # 补全上下文回归（中英两种模式）
+node tools\i18n-audit.js               # 英文模式中文残留审计
+.\tools\lsp-check.ps1 / lsp-features-check.ps1 / lsp-ref-check.ps1 / lsp-jar-check.ps1
+
+.\gradlew.bat runServer -Pprecompile   # 预编译：真 JVM 加载一遍，结论映射回脚本行
+.\tools\precompile.ps1 -Instance <实例> [-DryRun]   # 玩家实例的轻量 launcher（需仓库）
+.\tools\regression.ps1                 # 离线确定性 / 清单一致性
 ```
+
+预编译会启动一个临时无头服务端，因此它属于**发布前/CI** 的检查；玩家侧只需要
+`/uniyaml reload` + `/uniyaml errors`，两者报的是同一套 UY 码。
 
 ## 目录结构
 

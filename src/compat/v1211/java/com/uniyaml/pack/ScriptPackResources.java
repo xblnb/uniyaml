@@ -20,22 +20,15 @@ import net.minecraft.server.packs.metadata.pack.PackMetadataSection;
 import net.minecraft.server.packs.resources.IoSupplier;
 import net.minecraft.util.InclusiveRange;
 
-/**
- * 把 {@link ScriptData} 暴露成 Minecraft 的 {@link PackResources}。
- *
- * <p>这里只做一层薄壳：路径解析、命名空间划分、列表语义都在
- * {@link PackIndex} 里，可以脱离游戏测试。</p>
- */
+/** PackResources adapter exposing generated content to the game. */
 public final class ScriptPackResources implements PackResources {
 
     private final PackLocationInfo location;
     private final PackType type;
 
-    /** 惰性索引：脚本在服务端启动后才生成内容，构造时快照会导致首批资源读不到。 */
     private volatile PackIndex index;
     private volatile int indexVersion = -1;
 
-    /** 版本无关的构造入口：各加载器的注入点只调它，构造参数的差异留在本文件里。 */
     public static ScriptPackResources create(PackType type) {
         return new ScriptPackResources(new PackLocationInfo(
                 "uniyaml_scripts", Component.literal("UniYAML scripts"),
@@ -90,8 +83,8 @@ public final class ScriptPackResources implements PackResources {
     @SuppressWarnings("unchecked")
     public <T> T getMetadataSection(MetadataSectionSerializer<T> serializer) {
         if (serializer == PackMetadataSection.TYPE) {
-            // 格式号与 supported_formats 都是版本相关的：1.21.1 数据 48 / 资源 34，
-            // 1.20.1 两者都是 15，且没有 supported_formats。
+            // Format numbers are version-specific: 1.21.1 data 48 / resources 34,
+            // both 15 on 1.20.1, where supported_formats does not exist.
             var version = com.uniyaml.core.McVersion.current();
             return (T) new PackMetadataSection(
                     Component.literal("UniYAML scripts"),
@@ -111,7 +104,7 @@ public final class ScriptPackResources implements PackResources {
 
     @Override
     public void close() {
-        // 内容全在内存里，无需释放
+        // Everything lives in memory; nothing to close.
     }
 
     private String metaJson() {

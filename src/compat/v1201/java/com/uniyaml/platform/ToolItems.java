@@ -8,12 +8,7 @@ import net.minecraft.world.item.ShovelItem;
 import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.item.Tier;
 
-/**
- * 工具类物品的实例化：1.20.1 的构造器要显式给伤害/攻速加成
- * （1.21 把这些数折进了 {@code Tier} 与构造器签名）。
- *
- * <p>数值取 1.20.1 原版铁档同款常量；材质差异由 {@link Tier} 自身承担。</p>
- */
+/** Tool item constructors for both target versions. */
 public final class ToolItems {
 
     private ToolItems() {

@@ -7,11 +7,10 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 
 /**
- * Forge 入口。
+ * Forge entry point.
  *
- * <p>与 NeoForge 侧的差别只在包名与注册方式（{@code DeferredRegister} 是 Forge 版，
- * 没有 {@code DeferredRegister.Items/Blocks} 辅助类）；脚本编译、数据包、命令、
- * 重载、事件全部复用共享代码。</p>
+ * <p>Only package names and registration differ from NeoForge's entry: compilation,
+ * packs, commands, reloads and events all reuse the shared code.</p>
  */
 @Mod(UniYamlCommon.MOD_ID)
 public final class UniYamlForge {

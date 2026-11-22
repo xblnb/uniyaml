@@ -27,7 +27,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 
-/** Fabric 平台实现：立即注册（没有 DeferredRegister）。 */
+/** Fabric platform bindings. */
 public final class FabricPlatform implements Platform {
 
     private volatile MinecraftServer server;
@@ -120,7 +120,7 @@ public final class FabricPlatform implements Platform {
             default -> Tiers.IRON;
         };
 
-        // 构造器签名两版不同（1.20.1 还要显式伤害/攻速），交给版本适配层
+        // Constructor signatures differ (1.20.1 needs explicit damage/speed); delegated to compat.
         Item tool = com.uniyaml.platform.ToolItems.create(def.tool(), tier, properties);
         return tool == null ? new Item(properties) : tool;
     }

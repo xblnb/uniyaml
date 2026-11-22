@@ -27,17 +27,11 @@ import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 import net.minecraftforge.server.ServerLifecycleHooks;
 
-/**
- * Forge 适配层：配置目录、当前服务端、物品/方块注册。
- *
- * <p>Forge 的 {@code DeferredRegister} 没有 NeoForge 的 {@code Items/Blocks} 辅助类，
- * 方块物品要自己注册一个 {@link BlockItem}；其余逻辑与 NeoForge 侧同源。</p>
- */
+/** Forge platform bindings. */
 public final class ForgePlatform implements Platform {
 
     private static DeferredRegister<Item> items;
 
-    /** 模组构造期调用：读取启动期内容并注册。 */
     public void init(IEventBus modBus) {
         CommonHooks.detectTargetVersion();
 
@@ -55,7 +49,7 @@ public final class ForgePlatform implements Platform {
         registerContent(List.copyOf(content.items().values()), List.copyOf(content.blocks().values()));
         items.register(modBus);
         blocks.register(modBus);
-        // 资源包注入挂在 MOD 总线
+        // Pack injection is registered on the MOD bus.
         modBus.addListener(ForgePacks::onAddPackFinders);
     }
 

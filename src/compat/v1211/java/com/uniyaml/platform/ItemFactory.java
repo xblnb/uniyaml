@@ -13,12 +13,7 @@ import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.item.component.Unbreakable;
 
-/**
- * 把 YAML 里的物品组件字段落到 {@link Item.Properties} 上。
- *
- * <p>只处理"数据能表达"的组件（属性修饰、不可破坏、附魔光效、抗火）；
- * 行为类（右键能力、穿上触发）不在这里。</p>
- */
+/** Creates items with version-specific constructors. */
 public final class ItemFactory {
 
     private ItemFactory() {
@@ -83,7 +78,6 @@ public final class ItemFactory {
             default -> EquipmentSlotGroup.ANY;
         };
     }
-    /** 食物属性：1.21 的 Builder 方法是 saturationModifier / alwaysEdible。 */
     public static void food(Item.Properties properties, com.uniyaml.core.content.FoodDef food) {
         if (food == null) {
             return;

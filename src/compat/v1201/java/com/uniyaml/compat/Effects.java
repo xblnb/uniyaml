@@ -4,7 +4,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 
-/** 状态效果实例：1.21 收 Holder，1.20.1 收 MobEffect 本体。 */
+/** Mob effect lookup across 1.20.1 / 1.21.1 mappings. */
 public final class Effects {
 
     private Effects() {

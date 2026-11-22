@@ -9,7 +9,7 @@ import net.minecraft.server.packs.resources.PreparableReloadListener;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.profiling.ProfilerFiller;
 
-/** 把加载器无关的重载监听器包装成 Fabric 认得的形式。 */
+/** Hooks script loading into the Fabric resource reload. */
 public final class FabricReloadListener implements IdentifiableResourceReloadListener {
 
     private final PreparableReloadListener delegate;

@@ -15,15 +15,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 
-/**
- * 配方快照：把最终生效的配方导出成 {@code config/uniyaml/recipes.json}。
- *
- * <p>1.20.1 版本：{@code RecipeManager} 直接返回 {@link Recipe}（没有
- * {@code RecipeHolder} 包装），而且 {@code RecipeSerializer} 只有
- * {@code fromJson}——JSON 序列化要到 1.20.2 才移到 codec。所以这里
- * <b>不写</b> {@code jsonText} 样本，只保留 id / type / inputs / outputs，
- * 编辑器的引用与拓扑分析照常工作，"查看实例"退化为不可用。</p>
- */
+/** Exports the original recipe map once, for removal-impact analysis. */
 public final class RecipeDump {
 
     private static boolean written;
@@ -94,7 +86,7 @@ public final class RecipeDump {
                     }
                 }
             } catch (Exception ignored) {
-                // 动态配方可能没有静态输入
+                // Dynamic recipes may have no static inputs.
             }
 
             List<String> outputs = new ArrayList<>();
@@ -104,7 +96,7 @@ public final class RecipeDump {
                     outputs.add(BuiltInRegistries.ITEM.getKey(result.getItem()).toString());
                 }
             } catch (Exception ignored) {
-                // 同上
+                // Same as above.
             }
 
             entry.put("inputs", inputs);

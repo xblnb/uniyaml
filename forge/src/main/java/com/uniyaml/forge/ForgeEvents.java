@@ -9,7 +9,6 @@ import net.minecraftforge.fml.common.Mod;
 
 import com.uniyaml.UniYamlCommon;
 
-/** Forge 游戏总线接线：把加载器事件转发给 {@link CommonHooks}。 */
 @Mod.EventBusSubscriber(modid = UniYamlCommon.MOD_ID)
 public final class ForgeEvents {
 
@@ -21,7 +20,6 @@ public final class ForgeEvents {
         CommonHooks.registerCommands(event.getDispatcher());
     }
 
-    /** 让原版 {@code /reload} 也重载脚本。 */
     @SubscribeEvent
     public static void onAddReloadListener(AddReloadListenerEvent event) {
         event.addListener(CommonHooks.reloadListener());
@@ -32,12 +30,6 @@ public final class ForgeEvents {
         CommonHooks.onServerStarted(event.getServer());
     }
 
-    /**
-     * 每 tick：配方快照（删除前）+ 配方移除的代际检测 + 持久变量落盘。
-     *
-     * <p>与 NeoForge 的 {@code ServerTickEvent.Post}、Fabric 的
-     * {@code END_SERVER_TICK} 是同一段逻辑。</p>
-     */
     @SubscribeEvent
     public static void onServerTick(net.minecraftforge.event.TickEvent.ServerTickEvent event) {
         if (event.phase != net.minecraftforge.event.TickEvent.Phase.END) {

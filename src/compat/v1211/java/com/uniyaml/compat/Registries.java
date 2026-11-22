@@ -6,7 +6,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceLocation;
 
-/** 按 id 查 holder：1.21 直接 {@code getHolder(id)}，1.20.1 要走 ResourceKey。 */
+/** Registry lookups that differ between target versions. */
 public final class Registries {
 
     private Registries() {

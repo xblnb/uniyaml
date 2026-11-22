@@ -20,7 +20,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** Fabric 侧事件接线：把 Fabric API 回调翻译成 {@code on:} 事件。 */
+/** Fabric event wiring. */
 final class FabricEvents {
 
     private FabricEvents() {

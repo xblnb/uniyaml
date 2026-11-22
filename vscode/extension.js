@@ -1,4 +1,4 @@
-// UniYAML VS Code 扩展：零依赖，直接和 Java 语言服务器做 JSON-RPC。
+// UniYAML VS Code extension: no dependencies, plain JSON-RPC to the Java language server.
 const vscode = require('vscode');
 const cp = require('child_process');
 const fs = require('fs');
@@ -14,7 +14,7 @@ function log(...args) {
             output.appendLine(line);
         }
     } catch (error) {
-        // 日志失败不影响功能
+        // Logging failures are non-fatal.
     }
 }
 
@@ -48,7 +48,7 @@ function workspaceRoot() {
     return folder ? folder.uri.fsPath : '';
 }
 
-/** 允许设置里写 ${workspaceFolder}，避免提交机器相关的绝对路径。 */
+/** Settings may use ${workspaceFolder} so no machine-specific absolute path is committed. */
 function resolveSetting(value) {
     if (!value) {
         return value;
@@ -74,7 +74,7 @@ function request(method, params) {
             return;
         }
         const id = nextId++;
-        // 语言服务器卡住/退出时不要让补全框一直转
+        // Do not spin the completion box forever when the server hangs or exits.
         const timer = setTimeout(() => {
             pending.delete(id);
             resolve(null);
@@ -158,8 +158,8 @@ function activeDocumentPath() {
 }
 
 /**
- * 语言服务器的 classpath：显式设置 > serverJar > 自动在 mods 目录里找。
- * 最后一条是给玩家的零配置路径——mod jar 里已经内嵌了 SnakeYAML 和 LSP 类。
+ * Language server classpath: explicit setting > serverJar > auto-detected in mods/.
+ * The last one is the zero-config path for players: the mod jar embeds SnakeYAML and the LSP.
  */
 function resolveServerClasspath(documentPath) {
     const explicit = resolveSetting(config().get('lspClasspath'));
@@ -176,7 +176,7 @@ function resolveServerClasspath(documentPath) {
     });
 }
 
-/** 工程根：显式设置 > 从文件路径推 <instance> > 工作区目录。 */
+/** Project root: explicit setting > inferred <instance> from the file path > workspace folder. */
 /**
  * Interface language for the LSP: explicit setting > game language (options.txt)
  * > which names snapshot exists > VS Code display language. The item display
@@ -409,7 +409,6 @@ function toLspRange(range) {
     };
 }
 
-// ---------------------------------------------------------------- 补全 / 悬停 / 跳转
 
 function completionKind(kind) {
     switch (kind) {
@@ -470,7 +469,7 @@ function toCompletionItem(item) {
     return completion;
 }
 
-/** 替换范围：从光标往回吃掉 id/标签/中文词，`#` 也算在内。 */
+/** Replace range: eat the id/tag/word backwards from the cursor, including `#`. */
 function tokenRange(document, position) {
     const line = document.lineAt(position.line).text;
     let start = position.character;
@@ -497,7 +496,7 @@ const completionProvider = {
         if (!result) {
             log('completion timeout/empty at ' + position.line + ':' + position.character);
         }
-        // LSP 允许返回 CompletionItem[] 或 CompletionList {items, isIncomplete}
+        // The LSP may return CompletionItem[] or CompletionList {items, isIncomplete}.
         const rawItems = Array.isArray(result)
             ? result
             : (result && Array.isArray(result.items) ? result.items : []);
@@ -514,8 +513,8 @@ const completionProvider = {
                 ? new vscode.Range(position.line, 0, position.line, lineLength)
                 : range;
         });
-        // 必须告诉 VS Code "列表不完整"，否则它只在本地过滤第一次返回的列表，
-        // 后续输入（ashj、玻璃…）不会再向语言服务器要新结果
+        // VS Code must be told the list is incomplete, otherwise it only filters the first
+        // response locally and later keystrokes never ask the server again.
         const incomplete = result && typeof result.isIncomplete === 'boolean'
             ? result.isIncomplete
             : items.length > 0;
@@ -562,7 +561,6 @@ const definitionProvider = {
     }
 };
 
-// ---------------------------------------------------------------- 导航 / 重构
 
 function toDocumentSymbol(symbol) {
     const range = toRange(symbol.range);
@@ -793,7 +791,7 @@ function isUniYamlDocument(document) {
     const normalized = document.fileName.replace(/\\/g, '/').toLowerCase();
     if (!normalized.endsWith('.yaml') && !normalized.endsWith('.yml')
         && !normalized.endsWith('.uyaml')) {
-        // registry.json / recipes.json 也在 uniyaml/ 下，但不是脚本
+        // registry.json / recipes.json also live under uniyaml/ but are not scripts.
         return false;
     }
     if (normalized.endsWith('.uyaml')) {
@@ -802,18 +800,18 @@ function isUniYamlDocument(document) {
     if (normalized.includes('/uniyaml/')) {
         return true;
     }
-    // 不在 uniyaml/ 目录里，但内容看起来就是 UniYAML 脚本时也启用
+    // Enable for files outside uniyaml/ whose content looks like a UniYAML script.
     try {
         if (document.getText().includes('recipes:')) {
             return true;
         }
     } catch (error) {
-        // 文档还没准备好
+        // The document is not ready yet.
     }
     return config().get('allYaml') === true;
 }
 
-/** 回车进入一个缩进空行时自动弹补全（不用记快捷键）。 */
+/** Auto-trigger completion on an indented empty line after Enter. */
 function maybeAutoSuggest(event) {
     if (!isUniYamlDocument(event.document)) {
         return;
@@ -857,7 +855,7 @@ function openDocument(document) {
     });
 }
 
-/** 把 UY042/UY043 变成"一键接受影响"的快速修复。 */
+/** Turn UY042/UY043 into a one-click "accept impact" quick fix. */
 const codeActionProvider = {
     async provideCodeActions(document, range, context) {
         if (!server || !isUniYamlDocument(document) || !context.diagnostics.length) {
@@ -903,7 +901,7 @@ function indentOfLine(text) {
     return match ? match[0].length : 0;
 }
 
-/** 该行是否是 `recipes:` 的直接子项（避免把 results: 当成配方 id）。 */
+/** Whether the line is a direct child of `recipes:` (so results: is not a recipe id). */
 function isDirectChildOfRecipes(lines, index) {
     const indent = indentOfLine(lines[index]);
     for (let i = index - 1; i >= 0; i--) {
@@ -918,7 +916,7 @@ function isDirectChildOfRecipes(lines, index) {
     return false;
 }
 
-/** 打开真实示例的原始 JSON（虚拟文档，不改磁盘）。 */
+/** Open the example JSON in a virtual document (nothing written to disk). */
 async function showRecipeJson(recipeId) {
     const result = await request('uniyaml/recipeJson', { id: recipeId });
     if (!result || !result.json) {
@@ -929,13 +927,13 @@ async function showRecipeJson(recipeId) {
     try {
         content = JSON.stringify(JSON.parse(content), null, 2);
     } catch (error) {
-        // 保持原文
+        // Keep the original text.
     }
     const document = await vscode.workspace.openTextDocument({ language: 'json', content });
     await vscode.window.showTextDocument(document, { preview: true });
 }
 
-/** 把真实示例的 JSON 转成 YAML，替换当前配方（或插入一条新配方）。 */
+/** Convert the example JSON to YAML, replacing the current recipe or inserting one. */
 async function replaceWithExample(recipeId) {
     const editor = vscode.window.activeTextEditor;
     if (!editor) {
@@ -1294,7 +1292,7 @@ function activate(context) {
         vscode.commands.registerCommand('uniyaml.safeModify', safeModify),
         vscode.commands.registerCommand('uniyaml.pickItem', pickItem));
 
-    // 只在本工作区确实有 UniYAML 文件时才启动（打开无关 YAML 时不打扰）
+    // Start only when the workspace really has UniYAML files.
     const initial = vscode.workspace.textDocuments.find(isUniYamlDocument);
     log('activate; initial=' + (initial ? initial.fileName : 'none')
         + '; language=' + (initial ? initial.languageId : '-'));
@@ -1426,8 +1424,8 @@ function activate(context) {
         savedTexts.delete(document.uri.toString());
     }, null, context.subscriptions);
 
-    // 服务端执行 /uniyaml probe all 会覆盖写 config/uniyaml/contracts/*.json。
-    // 目录 mtime 不会变，所以这里监听具体文件，把变化转给语言服务器重读快照。
+    // /uniyaml probe all rewrites config/uniyaml/contracts/*.json on the server.
+    // The directory mtime does not change, so watch files and tell the server to re-read.
     const snapshotWatcher = vscode.workspace.createFileSystemWatcher(
         '**/config/uniyaml/{contracts/*.json,registry.json,recipes.json,universe.json,names.*.json}');
     const notifySnapshotsChanged = () => {
@@ -1453,7 +1451,7 @@ function activate(context) {
         }
     }, null, context.subscriptions);
 
-    // 激活时已经打开的文档也要同步一次，否则第一次没有诊断
+    // Documents already open at activation must be synced, or the first diagnostics are missing.
     vscode.workspace.textDocuments.forEach((document) => {
         if (isUniYamlDocument(document)) {
             savedTexts.set(document.uri.toString(), document.getText());

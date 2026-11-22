@@ -1,5 +1,5 @@
-// Java 定位：VS Code 的进程环境不一定带 PATH/JAVA_HOME（尤其是从桌面图标启动）。
-// 这里按 设置 -> JAVA_HOME -> PATH -> 常见安装目录 -> 盘符浅扫 的顺序找。
+// Java lookup: the VS Code process may lack PATH/JAVA_HOME (desktop launches).
+// Order: setting -> JAVA_HOME -> PATH -> common install dirs -> shallow drive scan.
 const fs = require('fs');
 const path = require('path');
 const cp = require('child_process');
@@ -55,7 +55,7 @@ function fromWhere(platform) {
             }
         }
     } catch {
-        // 没有 where/which 或没找到，继续扫描目录
+        // No where/which or nothing found: fall through to directory scanning.
     }
     return null;
 }
@@ -100,7 +100,7 @@ function scanRoot(root, platform) {
     return null;
 }
 
-// 非标准安装（例如 E:\jdk-21）只能浅扫盘符根目录，避免递归拖慢启动。
+// Non-standard installs (e.g. E:\jdk-21) are found by a shallow drive scan, not recursion.
 function scanDrives(platform) {
     if (!isWindows(platform)) {
         return null;
@@ -125,7 +125,7 @@ function scanDrives(platform) {
             if (direct) {
                 return direct;
             }
-            // E:\jdk-21\jdk-21.0.12.1+1\bin\java.exe 这种多一层版本目录
+            // Handles the extra version directory, e.g. E:\jdk-21\jdk-21.0.12.1+1\bin\java.exe.
             try {
                 for (const child of fs.readdirSync(base, { withFileTypes: true })) {
                     if (child.isDirectory()) {
@@ -136,7 +136,7 @@ function scanDrives(platform) {
                     }
                 }
             } catch {
-                // 无权限/已删除，继续
+                // No permission or removed: keep looking.
             }
         }
     }
