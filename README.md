@@ -1377,6 +1377,10 @@ $env:UNIYAML_LSP_LANG='en'; node tools/lsp-context-probe.js        # 补全/hove
 消息（如 `Fields.fail`、`Diagnostic.error` 的参数）在 `Diagnostic` 构造器里统一翻译，
 静态扫描会单独记为 backlog，不计入门禁。
 
+**范围边界**：门禁覆盖用户可见的运行时文案（诊断、CLI 结果、JSON Schema、契约报告、
+扩展、LSP 补全/hover）。`LintMain` 里 30 多个 `--*-check` 自检断言标签属于开发者回归输出，
+仍保持中文，不参与门禁。
+
 ## 发布前的性能与安全
 
 1.21.1 NeoForge 是当前发布目标；性能与代码安全审计（含已修问题与可复跑命令）见

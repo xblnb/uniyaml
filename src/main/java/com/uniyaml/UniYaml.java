@@ -8,13 +8,7 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import org.slf4j.Logger;
 
-/**
- * UniYAML 主入口（NeoForge）。
- *
- * <p>只做两件事：登记平台实现、触发启动期内容注册。其余逻辑都在
- * {@link com.uniyaml.platform.CommonHooks} 与 core 里，Fabric / Forge 的入口类
- * 只需要换成各自的加载器 API。</p>
- */
+/** NeoForge entry: binds the platform and registers startup content. */
 @Mod(UniYaml.MOD_ID)
 public class UniYaml {
 

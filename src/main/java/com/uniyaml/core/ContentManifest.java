@@ -6,12 +6,7 @@ import java.util.HexFormat;
 import java.util.Map;
 import java.util.TreeMap;
 
-/**
- * 生成内容的清单：每个资源路径的 SHA-256 + 整体哈希。
- *
- * <p>用途是<b>跨加载器一致性回归</b>：同一批脚本在 NeoForge 与 Fabric 上跑完，
- * 两边的清单应当逐字节相同。它也能用来判断"这次重载到底改没改东西"。</p>
- */
+/** Manifest of generated content: path, hash and phase for every file. */
 public final class ContentManifest {
 
     private ContentManifest() {

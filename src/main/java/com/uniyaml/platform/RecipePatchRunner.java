@@ -16,11 +16,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.packs.resources.Resource;
 
-/**
- * 运行时配方补丁：直接读资源管理器里的原始配方 JSON，按规则改写后写回我们的数据包。
- *
- * <p>不用"导出-再读"的快照，因为 resource manager 本来就是最准确的来源。</p>
- */
+/** Applies recipe patches at server start. */
 public final class RecipePatchRunner {
 
     private static final Set<String> INPUT_KEYS = Set.of("ingredients", "ingredient", "input",
@@ -58,7 +54,6 @@ public final class RecipePatchRunner {
 
         for (var entry : resources.entrySet()) {
             ResourceLocation location = entry.getKey();
-            // listResources("recipe") 返回的 path 带 "recipe/" 前缀
             String path = location.getPath();
             String bare = path.startsWith("recipe/") ? path.substring("recipe/".length()) : path;
             String id = location.getNamespace() + ":"

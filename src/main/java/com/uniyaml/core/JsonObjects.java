@@ -3,7 +3,7 @@ package com.uniyaml.core;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** 保序构造 JSON 对象：{@code Map.of} 的迭代顺序不保证，会让产物哈希不稳定。 */
+/** Helpers that build insertion-ordered maps. */
 public final class JsonObjects {
 
     private JsonObjects() {

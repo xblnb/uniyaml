@@ -17,12 +17,7 @@ import com.uniyaml.core.YamlNode;
 import com.uniyaml.core.YamlScalar;
 import com.uniyaml.core.YamlSeq;
 
-/**
- * 标签编辑（数据面）：{@code tags:} 生成 {@code data/<ns>/tags/<kind>/<path>.json}。
- *
- * <p>数据包只能"整表替换"或"追加"，无法删除单个条目——所以只支持
- * {@code add} 与 {@code replace: true}；写 {@code remove:} 会明确报错，而不是假装支持。</p>
- */
+/** Compiles `tags:` into tag files. */
 public final class TagCollector {
 
     public record TagDef(String kind, String id, boolean replace, List<String> values,
@@ -32,7 +27,6 @@ public final class TagCollector {
     private static final Set<String> KINDS = Set.of("item", "block", "fluid", "entity_type",
             "game_event", "damage_type");
 
-    /** 支持的标签种类（补全与校验共用）。 */
     public static java.util.Set<String> kinds() {
         return KINDS;
     }
@@ -149,7 +143,6 @@ public final class TagCollector {
                 tagEntry.keySpan())) : java.util.Optional.empty();
     }
 
-    /** 聚合多个文件的标签定义并生成 JSON。 */
     public static Map<String, String> emit(List<TagDef> defs, List<Diagnostic> diagnostics) {
         Map<String, Entry> merged = new LinkedHashMap<>();
         for (TagDef def : defs) {
@@ -211,7 +204,6 @@ public final class TagCollector {
         return files;
     }
 
-    /** 原标签内容（来自服务端导出的注册表快照）。 */
     private static List<String> baseContents(String kind, String id) {
         var snapshot = com.uniyaml.core.registry.RegistrySnapshot.INSTANCE;
         return switch (kind) {

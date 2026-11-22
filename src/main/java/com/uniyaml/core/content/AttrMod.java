@@ -3,7 +3,7 @@ package com.uniyaml.core.content;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 物品定义里的属性修饰（1.21 的 attribute_modifiers 组件）。 */
+/** Attribute modifier shorthand. */
 public record AttrMod(String attribute, double amount, String operation, String slot) {
 
     public static final List<String> OPERATIONS = List.of(

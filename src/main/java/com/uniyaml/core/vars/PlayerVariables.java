@@ -4,11 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
 
-/**
- * 玩家级持久变量：按 UUID 分开存，用于个人进度、签到次数、冷却。
- *
- * <p>和全局 {@link Variables} 一样只存数值；键是玩家 UUID 字符串（带连字符）。</p>
- */
+/** Per-player persistent variables (UUID keyed). */
 public final class PlayerVariables {
 
     public static final PlayerVariables INSTANCE = new PlayerVariables();
@@ -32,7 +28,6 @@ public final class PlayerVariables {
         set(uuid, name, get(uuid, name) + delta);
     }
 
-    /** 供表达式求值用：{@code pvar.<name>}。 */
     public Map<String, Object> asEvaluationValues(String uuid) {
         Map<String, Object> result = new LinkedHashMap<>();
         Map<String, Double> player = values.get(uuid);
@@ -46,7 +41,6 @@ public final class PlayerVariables {
         return values.size();
     }
 
-    /** 用另一份数据整体替换（载入存档时用）。 */
     public void restore(PlayerVariables other) {
         values.clear();
         other.values.forEach((uuid, player) -> values.put(uuid, new LinkedHashMap<>(player)));

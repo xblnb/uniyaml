@@ -1,3 +1,0 @@
-Content-Length: 180
-
-{"jsonrpc":"2.0","id":1,"result":{"capabilities":{"completionProvider":{"triggerCharacters":[" ",":"]},"textDocumentSync":1},"serverInfo":{"version":"0.1.0","name":"uniyaml-lsp"}}}

@@ -7,12 +7,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-/** 已注册指令的集合。内置指令在这里定义，扩展指令通过 {@link #register} 加入。 */
+/** All top-level directives. */
 public final class DirectiveRegistry {
 
     private final Map<String, Directive> directives = new LinkedHashMap<>();
 
-    /** 内置指令表。目前只有验证链路用的两条，配方/物品等随后按同样方式加入。 */
     public static DirectiveRegistry builtin() {
         DirectiveRegistry registry = new DirectiveRegistry();
 
@@ -220,7 +219,6 @@ public final class DirectiveRegistry {
         return List.copyOf(directives.values());
     }
 
-    /** 保序的指令 id，用于建议与文档输出（顺序必须稳定，否则报错信息会抖）。 */
     public Set<String> ids() {
         return java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(directives.keySet()));
     }

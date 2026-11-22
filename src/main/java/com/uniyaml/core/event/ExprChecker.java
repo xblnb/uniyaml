@@ -7,18 +7,12 @@ import com.uniyaml.core.Diagnostic;
 import com.uniyaml.core.SourceSpan;
 import com.uniyaml.core.Suggestions;
 
-/**
- * 表达式的编译期类型检查。
- *
- * <p>目标不是完备的类型系统，而是把三类错误在写的时候指出来：
- * 属性名写错、类型对不上、条件不是布尔值。</p>
- */
+/** Type-checks condition expressions. */
 public final class ExprChecker {
 
     private ExprChecker() {
     }
 
-    /** 推断类型；遇到错误时返回 null 并写入 diagnostics。 */
     public static ExprType infer(Expr expr, Map<String, PropertySpec> properties,
                                  List<Diagnostic> diagnostics, SourceSpan span) {
         return switch (expr) {
@@ -36,7 +30,6 @@ public final class ExprChecker {
             return spec.type();
         }
 
-        // 持久变量：vars.<name>，未声明也允许（缺省为 0），类型固定 NUMBER
         if (path.dotted().startsWith("vars.") && path.dotted().length() > "vars.".length()) {
             String name = path.dotted().substring("vars.".length());
             if (!name.matches("[a-z0-9_]+")) {
@@ -48,7 +41,6 @@ public final class ExprChecker {
             return ExprType.NUMBER;
         }
 
-        // 玩家级变量：pvar.<name>，语义同上
         if (path.dotted().startsWith("pvar.") && path.dotted().length() > "pvar.".length()) {
             String name = path.dotted().substring("pvar.".length());
             if (!name.matches("[a-z0-9_]+")) {
@@ -129,7 +121,6 @@ public final class ExprChecker {
             return ExprType.BOOLEAN;
         }
 
-        // 四则运算
         if (left != ExprType.NUMBER || right != ExprType.NUMBER) {
             diagnostics.add(Diagnostic.error("UY033", span,
                     "`" + op + "` 需要两个数字，实际是" + left.label() + " 和 " + right.label()));

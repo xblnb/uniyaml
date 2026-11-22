@@ -7,15 +7,9 @@ import com.uniyaml.core.Diagnostic;
 import com.uniyaml.core.SourceSpan;
 import com.uniyaml.core.Suggestions;
 
-/**
- * 条件表达式解析器：手写词法 + 优先级爬升。
- *
- * <p>刻意做得很小——只有比较、布尔、四则、括号、属性引用。它不是编程语言，
- * 目标是「读一眼就知道在说什么」，并且在编译期就能把所有写错的地方指出来。</p>
- */
+/** Parses condition expressions. */
 public final class ExprParser {
 
-    /** 解析失败时抛出，位置是表达式内的字符下标。 */
     public static final class ExprException extends RuntimeException {
 
         private final int position;
@@ -47,7 +41,6 @@ public final class ExprParser {
         return expr;
     }
 
-    // ---------------------------------------------------------------- 递归下降
 
     private Expr parseOr() {
         Expr left = parseAnd();
@@ -201,7 +194,6 @@ public final class ExprParser {
         return new Expr.Path(List.copyOf(segments));
     }
 
-    // ---------------------------------------------------------------- 词法辅助
 
     private static boolean isIdentifierStart(char c) {
         return Character.isLetter(c) || c == '_';
@@ -220,7 +212,7 @@ public final class ExprParser {
     private boolean match(String token) {
         skipWhitespace();
         if (source.startsWith(token, index)) {
-            // `!` 不能消耗 `!=` 的前缀，`<` 不能消耗 `<=` 的前缀
+            // `!` must not eat `!=`, `<` must not eat `<=`.
             if (token.equals("!") || token.equals("<") || token.equals(">")) {
                 char next = index + 1 < source.length() ? source.charAt(index + 1) : '\0';
                 if (next == '=') {
@@ -247,16 +239,13 @@ public final class ExprParser {
         return null;
     }
 
-    // ---------------------------------------------------------------- 诊断辅助
 
-    /** 把解析异常变成带位置的诊断（位置是表达式内偏移，报错仍指向整个 YAML 标量）。 */
     public static Diagnostic diagnostic(ExprException error, String expression, SourceSpan span) {
         return Diagnostic.error("UY031", span,
                 "条件表达式有语法错误: " + error.getMessage())
                 .withHint("表达式: " + expression + "\n位置约在: " + " ".repeat(Math.max(0, error.position())) + "^");
     }
 
-    /** 给"未知属性"这类错误生成建议。 */
     public static String suggest(String path, java.util.Collection<String> candidates) {
         return Suggestions.closest(path, candidates).map(name -> "你是不是想写 `" + name + "`？").orElse("");
     }

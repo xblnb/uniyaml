@@ -5,20 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 原版配方类型基线（1.21.1）。
- *
- * <p>字段名不是猜的，取自本机反编译源码：</p>
- * <ul>
- *   <li>配方目录 {@code data/<namespace>/recipe/}（{@code Registries.RECIPE} + {@code elementsDirPath}）；</li>
- *   <li>{@code ShapedRecipe}：pattern / key / result / group / category / show_notification；</li>
- *   <li>{@code ShapedRecipePattern}：pattern（1~3 行、每行 1~3 字符）+ key（字符到原料）；</li>
- *   <li>{@code ItemStack} 严格 codec：{@code id} + 可选 {@code count} + 可选 {@code components}；</li>
- *   <li>{@code SmithingTransformRecipe}：模板字段是 {@code addition}（单数）；</li>
- *   <li>{@code CraftingBookCategory}：building / redstone / equipment / misc；
- *       {@code CookingBookCategory}：food / blocks / misc。</li>
- * </ul>
- */
+/** Built-in recipe schemas. */
 public final class RecipeSchemas {
 
     private static final Map<String, RecipeType> TYPES = new LinkedHashMap<>();
@@ -94,7 +81,6 @@ public final class RecipeSchemas {
         TYPES.put(type.id(), type);
     }
 
-    /** 未收录的类型返回 {@code known=false} 的占位，字段原样透传。 */
     public static RecipeType get(String id) {
         RecipeType known = TYPES.get(id);
         return known != null ? known : RecipeType.unknown(id);

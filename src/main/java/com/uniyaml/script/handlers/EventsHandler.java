@@ -8,12 +8,7 @@ import com.uniyaml.script.ScriptContext;
 import com.uniyaml.script.ScriptHandler;
 import org.slf4j.Logger;
 
-/**
- * {@code on:} 指令：把编译好的事件绑定登记起来。
- *
- * <p>执行器（把绑定挂到真实事件上）是下一步；现在先把结构、条件和动作都校验好并落库，
- * {@code /uniyaml events} 能看到它们。</p>
- */
+/** `on:` directive. */
 public final class EventsHandler implements ScriptHandler {
 
     private static final Logger LOGGER = LogUtils.getLogger();

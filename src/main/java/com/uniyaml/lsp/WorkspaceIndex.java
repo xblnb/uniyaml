@@ -17,10 +17,7 @@ import com.uniyaml.core.YamlNode;
 import com.uniyaml.core.YamlReader;
 import com.uniyaml.core.YamlSeq;
 
-/**
- * 工作区符号索引：脚本里声明的配方/物品/方块/进度/战利品表/标签 id。
- * 被 definition、workspace symbol、rename 校验共用。
- */
+/** Index of declarations across the workspace. */
 public final class WorkspaceIndex {
 
     public static final WorkspaceIndex INSTANCE = new WorkspaceIndex();
@@ -44,7 +41,6 @@ public final class WorkspaceIndex {
                         .limit(500)
                         .forEach(files::add);
             } catch (Exception ignored) {
-                // 扫描失败就保留旧索引
                 return;
             }
             for (Path file : files) {

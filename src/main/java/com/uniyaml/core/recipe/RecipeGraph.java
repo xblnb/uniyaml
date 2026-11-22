@@ -9,18 +9,10 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
-/**
- * 配方拓扑：物品之间的"产出 ← 消耗"图。
- *
- * <p>这是纯数据分析，KubeJS 不提供：能回答"哪些物品没有配方来源""有没有循环依赖"
- * "删掉这条配方会让哪些物品失去唯一来源"。</p>
- *
- * <p>注意用词：结论是<b>配方层</b>的——物品可能还有战利品、交易、世界生成等其他来源，
- * 所以叫"没有配方来源"而不是"不可获得"。</p>
- */
+/** Recipe dependency graph. */
 public final class RecipeGraph {
 
-    /** @param tagged 该配方是否含标签类输入（一个输入格展开成多个物品） */
+/** Recipe dependency graph. */
     public record Entry(String id, String type, List<String> inputs, List<String> outputs, boolean tagged) {
 
         public Entry(String id, String type, List<String> inputs, List<String> outputs) {
@@ -28,11 +20,8 @@ public final class RecipeGraph {
         }
     }
 
-    /** 物品 -> 产出它的配方 id 列表 */
     private final Map<String, List<String>> producers = new TreeMap<>();
-    /** 物品 -> 消耗它的配方 id 列表 */
     private final Map<String, List<String>> consumers = new TreeMap<>();
-    /** 输入物品 -> 输出物品（用于找环） */
     private final Map<String, Set<String>> edges = new TreeMap<>();
     private final List<Entry> entries = new ArrayList<>();
 
@@ -49,8 +38,7 @@ public final class RecipeGraph {
             for (String input : entry.inputs()) {
                 graph.consumers.computeIfAbsent(input, key -> new ArrayList<>()).add(entry.id());
                 if (entry.tagged()) {
-                    // 标签输入不建边：一个标签通常包含自己产物的同类物品，
-                    // 否则会出现大量"染色玻璃板互为原料"的伪环
+                    // Otherwise stained-glass panes look like cycles (each is an input of the other).
                     continue;
                 }
                 for (String output : entry.outputs()) {
@@ -77,7 +65,6 @@ public final class RecipeGraph {
         return consumers.keySet();
     }
 
-    /** 有配方产出、但没有任何配方消耗的物品（可能是终点产物，也可能是断链）。 */
     public List<String> orphanOutputs(int limit) {
         Set<String> orphans = new TreeSet<>();
         for (String item : producers.keySet()) {
@@ -98,7 +85,6 @@ public final class RecipeGraph {
         return count;
     }
 
-    /** 只有一条配方能产出的物品（删除影响面的基础）。 */
     public List<String> singleSourceItems() {
         List<String> result = new ArrayList<>();
         producers.forEach((item, recipes) -> {
@@ -109,7 +95,6 @@ public final class RecipeGraph {
         return result;
     }
 
-    /** 物品图里的环（强连通分量大小 > 1，或自环）。 */
     public List<List<String>> cycles() {
         Map<String, Integer> index = new LinkedHashMap<>();
         Map<String, Integer> low = new LinkedHashMap<>();
@@ -161,7 +146,6 @@ public final class RecipeGraph {
         }
     }
 
-    /** 删除某条配方后，失去唯一来源的物品。 */
     public List<String> itemsLosingLastSource(String removedRecipeId) {
         List<String> result = new ArrayList<>();
         producers.forEach((item, recipes) -> {
@@ -172,7 +156,6 @@ public final class RecipeGraph {
         return result;
     }
 
-    /** 按配方过滤条件预演删除影响：命中的配方被移除后，哪些物品失去唯一来源。 */
     public Map<String, List<String>> removalImpact(java.util.Collection<RecipeFilter> filters) {
         Map<String, List<String>> impact = new LinkedHashMap<>();
         for (Entry entry : entries) {

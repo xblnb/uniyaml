@@ -7,16 +7,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * 变量插值：{@code ${NAME}}、{@code ${NAME:-default}}、{@code {{ NAME }}}、
- * {@code {{ NAME | default("...") }}}。
- *
- * <p>作用域是一个有序 {@code Map}：继承变量 < 文件内 {@code vars:} < 内置变量。
- * 变量值可以是数字/布尔/null；整串正好是一个占位符时保留类型，否则转字符串。</p>
- *
- * <p>{@code generate:} 子树在第一遍里跳过，因为那里的 {@code ${metal}} 是生成器
- * 局部变量，要等 GeneratorExpander 展开后再处理。</p>
- */
+/** Expands `${...}` variables, skipping runtime templates. */
 public final class VariableExpander {
 
     private static final Pattern PLACEHOLDER = Pattern.compile(
@@ -32,18 +23,17 @@ public final class VariableExpander {
         return expand(node, variables, diagnostics, false, false);
     }
 
-    /** 第一遍：不要碰 generate 子树里的占位符。 */
     public static YamlNode expandSkippingGenerate(YamlNode node, Map<String, Object> variables,
                                                   List<Diagnostic> diagnostics) {
         return expand(node, variables, diagnostics, true, false);
     }
 
     /**
-     * 文档级插值：跳过 {@code generate:}（生成器局部变量）与 {@code on:}（运行时事件模板）。
+     * Document-level interpolation: skips {@code generate:} (local loop variables) and {@code on:} (runtime templates).
      *
-     * <p>{@code on:} 子树里的 {@code ${player.name}} / {@code ${vars.x}} 属于事件层的
-     * {@link com.uniyaml.core.event.Templates}，在游戏里按真实上下文渲染；在这里当成
-     * 文件变量会把它们判成"未定义"，导致整份脚本不生效。</p>
+     * <p>Inside {@code on:}, {@code ${player.name}} / {@code ${vars.x}} belong to the event layer
+     * ({@link com.uniyaml.core.event.Templates}) and render in game; treating them as file
+     * variables here would mark them undefined and disable the whole script.</p>
      */
     public static YamlNode expandSkippingRuntimeTemplates(YamlNode node, Map<String, Object> variables,
                                                           List<Diagnostic> diagnostics) {
@@ -83,7 +73,6 @@ public final class VariableExpander {
         return node;
     }
 
-    /** 供 include/extends 路径这类"字符串必须展开成字符串"的场景用。 */
     public static String interpolateText(String text, Map<String, Object> variables,
                                          SourceSpan span, List<Diagnostic> diagnostics) {
         Object value = interpolate(text, variables, span, diagnostics);
@@ -101,7 +90,6 @@ public final class VariableExpander {
             String name = matcher.group(1) != null ? matcher.group(1) : matcher.group(3);
             String fallback = matcher.group(1) != null ? matcher.group(2) : matcher.group(4);
             if (isRuntimeTemplate(name)) {
-                // 运行时变量（事件上下文提供），编译期不插值也不判未定义
                 return text;
             }
             Object value = resolve(name, variables);
@@ -123,7 +111,6 @@ public final class VariableExpander {
             String name = matcher.group(1) != null ? matcher.group(1) : matcher.group(3);
             String fallback = matcher.group(1) != null ? matcher.group(2) : matcher.group(4);
             if (isRuntimeTemplate(name)) {
-                // 整串里混排时保留原样，交给事件层渲染
                 out.append(matcher.group());
                 last = matcher.end();
                 continue;
@@ -146,16 +133,16 @@ public final class VariableExpander {
     }
 
     private static String unresolved(String name) {
-        // 用哨兵替换，避免第二遍插值（generate 展开后）重复报同一个变量
+        // Replace with a sentinel so the second pass (after generate) does not report it again.
         return "\\u0001unresolved:" + name + "\\u0001";
     }
 
     /**
-     * 运行时模板：{@code vars.<name>} / {@code pvar.<name>} 由事件层按存档数据渲染，
-     * 编译期既不能插值，也不能判成"未定义变量"。
+     * Runtime templates: {@code vars.<name>} / {@code pvar.<name>} are rendered from saved data,
+     * so they are neither interpolated nor reported as undefined at compile time.
      *
-     * <p>这与 {@code ExprChecker} 的规则一致：条件里的 {@code vars.x} 允许未声明，
-     * 缺省按 0；文本里的同名路径同理。</p>
+     * <p>Same rule as {@code ExprChecker}: undeclared {@code vars.x} is allowed and defaults to 0.
+     * </p>
      */
     private static boolean isRuntimeTemplate(String name) {
         return name.startsWith("vars.") && name.length() > "vars.".length()

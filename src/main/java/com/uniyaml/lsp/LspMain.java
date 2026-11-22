@@ -30,12 +30,7 @@ import com.uniyaml.core.topology.TopologyAnalyzer;
 import com.uniyaml.core.topology.TopologyBaseline;
 import com.uniyaml.core.topology.TopologyConfig;
 
-/**
- * 最小 LSP 服务：让 VS Code 直接看到 UniYAML 的诊断、补全和拓扑影响。
- *
- * <p>用法：{@code java -cp <classes:snakeyaml> com.uniyaml.lsp.LspMain --root <工程目录>}。
- * 协议是标准 JSON-RPC over stdio（Content-Length 帧）。</p>
- */
+/** JSON-RPC entry point of the language server. */
 public final class LspMain {
 
     private static Path recipesFile;
@@ -44,7 +39,6 @@ public final class LspMain {
     private static final java.util.Set<String> PUBLISHED_FILES = new java.util.LinkedHashSet<>();
     private static final DirectiveRegistry REGISTRY = DirectiveRegistry.builtin();
 
-    /** 脚本目录里已声明的 id（启动时扫一次，保存时刷新）。 */
     private static volatile com.uniyaml.core.registry.DeclaredIds.Snapshot workspaceIds =
             new com.uniyaml.core.registry.DeclaredIds.Snapshot();
     private static long registryMtime = -1;
@@ -96,7 +90,7 @@ public final class LspMain {
             try {
                 handle(body, out);
             } catch (Exception e) {
-                // 单个消息失败不能让服务端退出
+                // A single bad message must not kill the server.
                 System.err.println("uniyaml-lsp: " + e);
             }
         }
@@ -155,8 +149,7 @@ public final class LspMain {
                 publish(out, params);
                 publishWorkspace(out);
             }
-            // 服务端 /uniyaml probe all 会改写 contracts/；编辑器侧监听文件变化后
-            // 重读快照并重新诊断，不用等下一次保存或重启编辑器。
+            // Re-read snapshots and re-diagnose without saving or restarting the editor.
             case "workspace/didChangeWatchedFiles" -> {
                 refreshWorkspaceIds();
                 loadSnapshotIfChanged();
@@ -270,7 +263,6 @@ public final class LspMain {
         }
     }
 
-    // ---------------------------------------------------------------- 诊断
 
     private static boolean isIncludedFragment(Path target) {
         if (ROOT == null || target == null) {
@@ -319,7 +311,7 @@ public final class LspMain {
         loadSnapshotIfChanged();
         prepareDeclaredIds(document);
         com.uniyaml.core.recipe.RecipeSpans.INSTANCE.clear();
-        // 单文档内也可能定义 _templates，先收集再编译，否则 template: 会被当成未知字段
+        // A document may define _templates; collect them first or template: looks unknown.
         var templateStore = new com.uniyaml.core.template.TemplateStore();
         var templateDiagnostics = new ArrayList<Diagnostic>();
         try {
@@ -329,7 +321,6 @@ public final class LspMain {
                 templateStore.collect(parsed.root(), templateDiagnostics);
             }
         } catch (Exception ignored) {
-            // 解析失败交给编译器报
         }
         var compiled = new ScriptCompiler(REGISTRY)
                 .withTemplates(templateStore)
@@ -341,12 +332,10 @@ public final class LspMain {
 
         List<Instruction> instructions = compiled.instructions();
 
-        // 与游戏内同一套"生成期"检查：重复定义等（UY028）也在编辑器里出现
         List<Diagnostic> emitDiagnostics = new ArrayList<>();
         com.uniyaml.core.DatapackEmitter.emit(instructions, emitDiagnostics);
         diagnostics.addAll(emitDiagnostics);
         if (isIncludedFragment(document.path)) {
-            // include 片段允许根节点是列表，不按独立脚本报 UY007
             diagnostics.removeIf(d -> "UY007".equals(d.code()));
         }
 
@@ -365,7 +354,6 @@ public final class LspMain {
                     filtersOf(instructions), anchor, topologyOf(instructions)));
         }
 
-        // include/extends 的错误可能落在别的文件：按 span.file 分组发，别把行号套到根文件上
         Map<String, List<Diagnostic>> grouped = new LinkedHashMap<>();
         for (Diagnostic diagnostic : diagnostics) {
             Path file = diagnostic.span() == null ? document.path : diagnostic.span().file();
@@ -406,7 +394,6 @@ public final class LspMain {
         PUBLISHED_FILES.addAll(grouped.keySet());
     }
 
-    /** initialized 时先扫一遍 scripts，让未打开的文件也有诊断。 */
     private static void publishWorkspace(OutputStream out) throws IOException {
         Path scripts = ROOT == null ? null : ROOT.resolve("config/uniyaml/scripts");
         if (scripts == null || !java.nio.file.Files.isDirectory(scripts)) {
@@ -483,7 +470,6 @@ public final class LspMain {
         return items;
     }
 
-    // ---------------------------------------------------------------- 上下文刷新
 
     private static void refreshWorkspaceIds() {
         Path scripts = ROOT == null ? null : ROOT.resolve("config/uniyaml/scripts");
@@ -491,7 +477,6 @@ public final class LspMain {
         com.uniyaml.lsp.WorkspaceIndex.INSTANCE.refresh(scripts);
     }
 
-    /** 脚本目录的声明 + 当前文档（可能未保存）的声明，一起喂给引用检查。 */
     private static void prepareDeclaredIds(Document document) {
         var base = workspaceIds;
         java.util.Set<String> items = new java.util.LinkedHashSet<>(base.items());
@@ -502,7 +487,6 @@ public final class LspMain {
         ids.addFromText(document.path, document.text);
     }
 
-    /** registry.json / recipes.json / contracts 变了才重读（大文件，不能每次按键都读）。 */
     private static void loadSnapshotIfChanged() {
         if (ROOT == null) {
             return;
@@ -522,15 +506,12 @@ public final class LspMain {
         }
 
         Path contractsDir = ROOT.resolve("config/uniyaml/contracts");
-        // 目录签名而不是目录 mtime：/uniyaml probe all 是"覆盖已有文件"，
-        // 目录 mtime 不会变，只看它会让编辑器一直用旧契约。
         long contractsTime = dirSignature(contractsDir);
         if (contractsTime >= 0 && contractsTime != contractsMtime) {
             ContractLibrary.INSTANCE.load(contractsDir);
             contractsMtime = contractsTime;
         }
 
-        // 物品显示名（服务端英文 / 客户端本地化）
         com.uniyaml.core.registry.ItemNames.INSTANCE.loadIfChanged(ROOT.resolve("config/uniyaml"));
         com.uniyaml.core.registry.UniverseSnapshot.INSTANCE
                 .load(ROOT.resolve("config/uniyaml/universe.json"));
@@ -546,12 +527,6 @@ public final class LspMain {
         }
     }
 
-    /**
-     * 目录签名：目录 mtime + 文件数 + 最新文件 mtime。
-     *
-     * <p>只看目录 mtime 的话，"覆盖写已有文件"（{@code /uniyaml probe all}）不会被发现，
-     * 编辑器会一直用旧契约。</p>
-     */
     private static long dirSignature(Path dir) {
         if (dir == null) {
             return -1;
@@ -651,12 +626,7 @@ public final class LspMain {
         return TopologyConfig.empty();
     }
 
-    // ---------------------------------------------------------------- 快速修复
 
-    /**
-     * Code Action：把拓扑诊断变成"一键接受影响"。
-     * 客户端把当前诊断发过来，我们只根据 code 和文档内容生成最小编辑。
-     */
     private static void codeActions(OutputStream out, Object id, Map<?, ?> params) throws IOException {
         Map<?, ?> textDocument = params.get("textDocument") instanceof Map<?, ?> map ? map : Map.of();
         String uri = textDocument.get("uri") instanceof String text ? text : "";
@@ -720,7 +690,6 @@ public final class LspMain {
                     actions.add(action);
                 }
             }
-            // 其余诊断走通用修复规则（数据包路径/形状、缺字段、引用、枚举、引号…）
             for (com.uniyaml.core.QuickFixer.Fix fix : com.uniyaml.core.QuickFixer.fixes(
                     document, code, range[0], range[1], range[2], range[3], message)) {
                 actions.add(actionRange(fix.title(), uri, fix, diagnostic));
@@ -814,7 +783,6 @@ public final class LspMain {
         action.put("diagnostics", List.of(diagnostic));
         return action;
     }
-    // ---------------------------------------------------------------- 补全
 
     private static void complete(OutputStream out, Object id, Map<?, ?> params) throws IOException {
         LspFeatures.Doc doc = featureDoc(params);
@@ -874,7 +842,6 @@ public final class LspMain {
         if (document != null) {
             return new LspFeatures.Doc(document.uri, document.path, document.text);
         }
-        // completion/hover/definition 不带文本，从已打开文档里取
         if (params.get("textDocument") instanceof Map<?, ?> textDocument
                 && textDocument.get("uri") instanceof String uri) {
             String text = DOCUMENTS.get(uri);
@@ -896,7 +863,6 @@ public final class LspMain {
         return new int[]{0, 0};
     }
 
-    /** 真实示例的原始 JSON（来自本地 recipes.json；补上条目上的 type）。 */
     private static void recipeJson(OutputStream out, Object id, Map<?, ?> params) throws IOException {
         String recipeId = String.valueOf(params.get("id"));
         var baseline = com.uniyaml.core.topology.TopologyBaseline.INSTANCE;
@@ -917,7 +883,6 @@ public final class LspMain {
         }
     }
 
-    /** 真实示例转成 YAML 的配方体（不含 type 行）。 */
     private static void recipeTemplate(OutputStream out, Object id, Map<?, ?> params) throws IOException {
         String recipeId = String.valueOf(params.get("id"));
         var baseline = com.uniyaml.core.topology.TopologyBaseline.INSTANCE;
@@ -937,7 +902,6 @@ public final class LspMain {
                 "fields", com.uniyaml.core.JsonToYaml.recipeBody(map)));
     }
 
-    /** 语义高亮：命名空间 id / 键 / 数字 / 类型 id。 */
     private static void semanticTokens(OutputStream out, Object id, Map<?, ?> params) throws IOException {
         LspFeatures.Doc doc = featureDoc(params);
         respond(out, id, doc == null ? Map.of("data", List.of())
@@ -998,7 +962,6 @@ public final class LspMain {
         out.flush();
     }
 
-    /** 紧凑 JSON（诊断量大，省字节）。 */
     private static String compactJson(Object value) {
         StringBuilder out = new StringBuilder();
         writeCompact(value, out);

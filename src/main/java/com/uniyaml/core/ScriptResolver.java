@@ -9,16 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 脚本预处理：{@code !include}、{@code extends:}、{@code vars:}。
- *
- * <ul>
- *   <li>{@code !include 相对路径}：递归展开；相对当前文件，支持 .yaml/.yml 省略；</li>
- *   <li>{@code extends: base.yaml}：先加载基线，再把当前文件深层合并上去；</li>
- *   <li>{@code vars:}：当前文件的变量作用域，向 include 继承；</li>
- *   <li>变量插值在 include 展开前完成，避免父文件二次插值 include 的内容。</li>
- * </ul>
- */
+/** Resolves includes, extends and variables before compilation. */
 public final class ScriptResolver {
 
     private static final int MAX_DEPTH = 32;
@@ -90,7 +81,6 @@ public final class ScriptResolver {
                 }
             }
 
-            // 先做本文件插值，再展开 include；被 include 的内容不会二次插值
             root = VariableExpander.expandSkippingRuntimeTemplates(root, scope, context.diagnostics);
             root = substituteIncludes(root, absolute, scope, context);
             root = applyExtends(root, absolute, parent, context);
@@ -206,7 +196,6 @@ public final class ScriptResolver {
         return deepMerge(merged, new YamlMap(List.copyOf(overrides), map.span()));
     }
 
-    /** 同键都是映射就递归；列表/标量由后者覆盖。 */
     private static YamlNode deepMerge(YamlNode base, YamlNode override) {
         if (base instanceof YamlMap baseMap && override instanceof YamlMap overrideMap) {
             Map<String, YamlEntry> byKey = new LinkedHashMap<>();

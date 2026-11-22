@@ -21,13 +21,7 @@ import com.uniyaml.core.YamlNode;
 import com.uniyaml.core.YamlScalar;
 import com.uniyaml.core.YamlSeq;
 
-/**
- * 把 {@code recipes:} 下的 YAML 校验并转换成数据包 JSON。
- *
- * <p>产物是「资源路径 -> JSON 文本」，例如
- * {@code data/uniyaml/recipe/ruby_block.json}。真正的写入交给运行时（虚拟数据包）
- * 或 CLI 的 {@code --emit}，这里保持纯函数，方便测试。</p>
- */
+/** Validates recipe bodies. */
 public final class RecipeValidator {
 
     private static final Pattern ID = com.uniyaml.core.ResourceId.PATTERN;
@@ -48,7 +42,6 @@ public final class RecipeValidator {
                 continue;
             }
 
-            // 拓扑诊断要能指回这条配方所在的 YAML 行
             RecipeSpans.INSTANCE.put(id, entry.keySpan());
 
             if (!(entry.value() instanceof YamlMap body)) {
@@ -57,7 +50,6 @@ public final class RecipeValidator {
                 continue;
             }
 
-            // 高难度配方的数据包缩写：机械动力序列装配
             YamlEntry assemblyEntry = body.entry("assembly").orElse(null);
             if (assemblyEntry != null) {
                 boolean onlyAssembly = body.entries().stream()
@@ -110,7 +102,6 @@ public final class RecipeValidator {
         return emitted;
     }
 
-    // ---------------------------------------------------------------- 字段
 
     private static boolean validateFields(String id, String typeId, RecipeType type, YamlMap body,
                                           Map<String, Object> json, List<Diagnostic> diagnostics) {
@@ -129,13 +120,12 @@ public final class RecipeValidator {
             seen.add(entry.key());
             String context = "配方 `" + id + "` 的字段 `" + entry.key() + "` ";
 
-            // NeoForge 条件包装：不是配方类型的字段，原样透传
+            // NeoForge condition wrapper: not a recipe field, pass through untouched.
             if (entry.key().equals("neoforge:conditions")) {
                 json.put(entry.key(), RecipeSugar.value(entry.key(), entry.value()));
                 continue;
             }
 
-            // 有序合成的"九宫格"写法：grid: | 或 pattern 的二维数组
             if ("minecraft:crafting_shaped".equals(typeId)
                     && (entry.key().equals("grid") || entry.key().equals("pattern"))) {
                 List<String> rows = gridRows(entry.value(), entry.key(), diagnostics);
@@ -149,15 +139,12 @@ public final class RecipeValidator {
                     ok = false;
                     continue;
                 }
-                // pattern 的普通写法交给下面的字段转换报错
             }
 
             if (!type.known()) {
                 Object plain = toPlain(entry.value());
                 var contract = com.uniyaml.core.contract.ContractLibrary.INSTANCE.get(typeId);
                 if (contract.isPresent()) {
-                    // 不可信契约（探针半路放弃 / 无 x-verified / 有 x-notes）只用于补全，
-                    // 不产出"字段不存在""元素键不允许"这类结论——那是假报错。
                     if (lenient || !contract.get().reliable()) {
                         json.put(entry.key(), RecipeSugar.value(entry.key(), entry.value()));
                         continue;
@@ -174,7 +161,6 @@ public final class RecipeValidator {
                         diagnostics.add(Diagnostic.warning("UY039", entry.value().span(),
                                 "字段 `" + entry.key() + "` 形状与契约不符"));
                     } else if (!field.get().elementKeys().isEmpty() && plain instanceof List<?> list) {
-                        // 契约带元素键集合时，检查数组元素的字段名（Create 的 results 用 id 而不是 item）
                         for (Object item : list) {
                             if (!(item instanceof Map<?, ?> element)) {
                                 continue;
@@ -193,7 +179,6 @@ public final class RecipeValidator {
                         }
                     }
                 }
-                // 未知/模组类型：原文做契约校验，写进数据包时套用简写展开
                 json.put(entry.key(), RecipeSugar.value(entry.key(), entry.value()));
                 continue;
             }
@@ -227,7 +212,6 @@ public final class RecipeValidator {
                 }
             }
         } else {
-            // 未内置的类型：如果加载了自动契约，就按契约检查必填
             var contract = com.uniyaml.core.contract.ContractLibrary.INSTANCE.get(typeId);
             if (contract.isPresent() && !lenient) {
                 for (var field : contract.get().fields()) {
@@ -242,7 +226,7 @@ public final class RecipeValidator {
         }
 
         if (ok) {
-            // 引用完整性：物品/标签是否存在（有注册表快照时生效）；位置精确到具体值
+            // Reference integrity against the snapshot, pointing at the exact value.
             ReferenceChecker.check(body, diagnostics);
             ok = crossCheckShaped(id, json,
                     patternEntry == null ? body.span() : patternEntry.value().span(), diagnostics);
@@ -250,10 +234,6 @@ public final class RecipeValidator {
         return ok;
     }
 
-    /**
-     * 解析"九宫格"：{@code grid: |} 的文本块，或 {@code pattern} 的二维数组。
-     * 普通的一维 pattern 列表返回 null，交回原有校验。
-     */
     private static List<String> gridRows(YamlNode node, String field, List<Diagnostic> diagnostics) {
         List<String> rows = new ArrayList<>();
         if (node instanceof YamlScalar scalar && scalar.value() instanceof String text) {
@@ -289,7 +269,6 @@ public final class RecipeValidator {
         return List.copyOf(rows);
     }
 
-    /** pattern 里出现的字符必须在 key 里定义（空格除外）。 */
     private static boolean crossCheckShaped(String id, Map<String, Object> json,
                                             com.uniyaml.core.SourceSpan anchor, List<Diagnostic> diagnostics) {
         if (!"minecraft:crafting_shaped".equals(json.get("type"))) {
@@ -340,7 +319,6 @@ public final class RecipeValidator {
                 .collect(Collectors.joining(", "));
     }
 
-    // ---------------------------------------------------------------- 类型转换
 
     private record Conversion(boolean ok, Object value) {
 
@@ -441,7 +419,7 @@ public final class RecipeValidator {
                         .map(value -> Conversion.of(Map.of("tag", value)))
                         .orElseGet(Conversion::invalid);
             }
-            // 自定义原料是 dispatch 形式：必须带 type，否则视为写错
+            // Custom ingredients are dispatch-shaped: a missing type is an error.
             if (map.entry("type").isPresent()) {
                 return Conversion.of(toPlain(map));
             }
@@ -509,7 +487,6 @@ public final class RecipeValidator {
             for (YamlEntry entry : map.entries()) {
                 switch (entry.key()) {
                     case "id", "item" -> {
-                        // 已处理
                     }
                     case "count" -> {
                         if (entry.value() instanceof YamlScalar scalar
@@ -520,7 +497,6 @@ public final class RecipeValidator {
                                         context + "count 应在 1~99 之间，实际 " + count));
                                 ok = false;
                             } else {
-                                // 显式写了就保留，哪怕等于 1——回环导出时不会丢信息
                                 stack.put("count", count);
                             }
                         } else {
@@ -607,7 +583,6 @@ public final class RecipeValidator {
         return ok ? Conversion.of(List.copyOf(rows)) : Conversion.invalid();
     }
 
-    // ---------------------------------------------------------------- 工具
 
     private static Optional<String> stringValue(YamlEntry entry, String field, String context,
                                                 List<Diagnostic> diagnostics) {

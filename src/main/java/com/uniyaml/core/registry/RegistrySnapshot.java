@@ -10,12 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
-/**
- * 注册表快照：服务器启动时把物品/方块/标签的 id 导出成 JSON，供离线校验引用是否存在。
- *
- * <p>这是"数据面做深"的基础设施：KubeJS 写完就交给游戏，只能在加载时报错；
- * 我们有真实注册表快照后，<b>不开游戏也能发现拼错的物品 id</b>。</p>
- */
+/** Items, blocks and tags exported by the game. */
 public final class RegistrySnapshot {
 
     public static final RegistrySnapshot INSTANCE = new RegistrySnapshot();
@@ -56,12 +51,10 @@ public final class RegistrySnapshot {
         return itemTags.contains(stripHash(id));
     }
 
-    /** 标签内容（生成器 for_each 的数据源）；快照没记录时返回空。 */
     public List<String> tagItems(String id) {
         return itemTagContents.getOrDefault(stripHash(id), List.of());
     }
 
-    /** 包含该物品的标签（用于 Hover 用途提示）。 */
     public List<String> itemTagsContaining(String item) {
         List<String> result = new ArrayList<>();
         for (Map.Entry<String, List<String>> entry : itemTagContents.entrySet()) {

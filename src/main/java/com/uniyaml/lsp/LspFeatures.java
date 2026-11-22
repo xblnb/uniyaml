@@ -34,12 +34,7 @@ import com.uniyaml.core.registry.ItemNames;
 import com.uniyaml.core.registry.RegistrySnapshot;
 import com.uniyaml.core.template.TemplateStore;
 
-/**
- * LSP 的补全 / 悬停 / 跳转。放在单独文件里，主循环只负责分发。
- *
- * <p>三件事都建立在同一套数据上：指令表、契约、配方 schema、模板定义。
- * 没有为新功能引入新的"约定"。</p>
- */
+/** Completion, hover, definitions, symbols and quick fixes. */
 public final class LspFeatures {
 
     private LspFeatures() {
@@ -51,14 +46,7 @@ public final class LspFeatures {
         }
     }
 
-    // ---------------------------------------------------------------- 补全
 
-    /**
-     * flow 风格里的值槽候选：{@code give: {item: |}}、{@code result: {id: |}}。
-     *
-     * <p>AST 对"空值"给不出节点（`{item: }` 的值是 null），但键名是确定的，
-     * 于是按键的语义给候选：item/id → 物品，tag → 标签，fluid → 流体。</p>
-     */
     private static List<Object> flowValueItems(String key, String line, int character) {
         if (key == null || key.isEmpty()) {
             return null;
@@ -75,7 +63,6 @@ public final class LspFeatures {
         };
     }
 
-    /** 取 {@code key:} 之后、光标之前的文本（去掉引号）。 */
     private static String inlineValue(String line, String key, int character) {
         int limit = Math.min(character, line.length());
         int colon = line.lastIndexOf(key + ":", limit);
@@ -97,8 +84,6 @@ public final class LspFeatures {
         String current = line < lines.size() ? lines.get(line) : "";
         String prefix = current.substring(0, Math.min(character, current.length()));
 
-        // 语义上下文：指令 / 祖先键路径 / 键槽或值槽 / 是否 flow 风格。
-        // 先拿到它，再决定给什么候选——而不是拿当前行做正则猜。
         CompletionContext.Ctx ctx = CompletionContext.resolve(doc, line, character);
 
         List<Object> composition = compositionItems(doc, prefix);
@@ -106,8 +91,6 @@ public final class LspFeatures {
             return composition;
         }
 
-        // datapack: 里面是原样透传的 JSON，不参与 YAML 语义补全
-        // （以前这里会掉进下面的 `type:` 正则，给出一堆配方类型）
         if (ctx.in("datapack")) {
             DatapackContext datapack = datapackContext(lines, line);
             if (datapack != null) {
@@ -116,7 +99,6 @@ public final class LspFeatures {
                     return datapackItems;
                 }
             }
-            // 引用类补全（附魔/属性/物品/战利品表）在 datapack 里仍然有用
             List<Object> universe = universeReferenceItems(prefix);
             if (universe != null) {
                 return universe;
@@ -129,7 +111,6 @@ public final class LspFeatures {
             return loot != null ? loot : List.of();
         }
 
-        // flow 风格里的值槽（`give: {item: `）：AST 定位不到空值，但键是确定的
         if (ctx.flow() && ctx.slot() == CompletionContext.Slot.VALUE) {
             List<Object> inline = flowValueItems(ctx.key(), current, character);
             if (inline != null) {
@@ -137,7 +118,7 @@ public final class LspFeatures {
             }
         }
 
-        // `type:` 只在配方体里给配方类型；战利品/数据包里的 type 不是配方类型
+        // `type:` only offers recipe types inside a recipe body.
         if (ctx.slot() == CompletionContext.Slot.VALUE && "type".equals(ctx.key())
                 && ctx.in("recipes")) {
             return typeItems();
@@ -147,57 +128,46 @@ public final class LspFeatures {
             return recipeBodyTemplates(2, nextRecipeId(lines));
         }
 
-        // 事件绑定：绑定键 / 事件名 / 动作名 / 动作字段 / 字段值，全部按路径分派
         List<Object> onItems = onCompletion(ctx, lines, line, prefix);
         if (onItems != null) {
             return onItems;
         }
-        // 标签：种类 / 标签 id / add|replace / 成员值
         List<Object> tagCtxItems = tagsCompletion(ctx, lines, line, prefix);
         if (tagCtxItems != null) {
             return tagCtxItems;
         }
-        // 战利品表：目标表 / 条目字段 / drops 内的掉落字段与物品
         List<Object> lootCtxItems = lootCompletion(ctx, lines, line, prefix);
         if (lootCtxItems != null) {
             return lootCtxItems;
         }
-        // 配方批量改写：match / replace_input / replace_output
         List<Object> patchCtxItems = patchCompletion(ctx, prefix);
         if (patchCtxItems != null) {
             return patchCtxItems;
         }
-        // 物品/方块：字段 + 该字段的枚举值
         List<Object> contentCtxItems = contentCompletion(ctx, prefix, current);
         if (contentCtxItems != null) {
             return contentCtxItems;
         }
-        // 进度：字段 / 图标 / 边框 / 父进度
         List<Object> advancementCtxItems = advancementCompletion(ctx, prefix, current);
         if (advancementCtxItems != null) {
             return advancementCtxItems;
         }
-        // 世界生成（矿石）：ore 字段 / 方块 / 生物群系
         List<Object> worldgenCtxItems = worldgenCompletion(ctx, prefix, current);
         if (worldgenCtxItems != null) {
             return worldgenCtxItems;
         }
-        // 断言：固定谓词 + 参数
         List<Object> assertCtxItems = assertCompletion(ctx, prefix);
         if (assertCtxItems != null) {
             return assertCtxItems;
         }
-        // generate：数据源 + as + 载荷指令
         List<Object> generateCtxItems = generateCompletion(ctx, prefix, current);
         if (generateCtxItems != null) {
             return generateCtxItems;
         }
-        // when：条件表达式按当前事件给属性
         List<Object> whenCtxItems = whenCompletion(ctx, lines, line, prefix);
         if (whenCtxItems != null) {
             return whenCtxItems;
         }
-        // recipe_remove / topology / debug：字段 + 值
         List<Object> removeCtxItems = recipeRemoveCompletion(ctx, prefix, current);
         if (removeCtxItems != null) {
             return removeCtxItems;
@@ -206,12 +176,10 @@ public final class LspFeatures {
         if (directiveFieldItems != null) {
             return directiveFieldItems;
         }
-        // 配方体里的 `template:` 才给模板名
         if (current.contains("template:")) {
             return templateItems(doc, workspaceRoot);
         }
 
-        // 数据包：路径、目录键、value/name 里的物品 id
         DatapackContext datapack = datapackContext(lines, line);
         if (datapack != null) {
             List<Object> datapackItems = datapackItems(datapack, lines, line, prefix);
@@ -220,7 +188,6 @@ public final class LspFeatures {
             }
         }
 
-        // 动态注册表引用：附魔/属性/效果/伤害类型/生物群系/结构/进度/战利品表
         List<Object> universe = universeReferenceItems(prefix);
         if (universe != null) {
             return universe;
@@ -234,13 +201,11 @@ public final class LspFeatures {
             return loot;
         }
 
-        // 在 `- fl:` 这种位置先给"这个元素允许的键"，而不是物品列表
         List<Object> keyItems = elementKeyItems(lines, line, prefix);
         if (keyItems != null) {
             return keyItems;
         }
 
-        // 物品/标签/流体槽：按 id、中文名、拼音都能搜；`#` 切标签模式
         Slot slot = slotAt(lines, line, prefix);
         if (slot != null) {
             return switch (slot.kind()) {
@@ -250,13 +215,11 @@ public final class LspFeatures {
             };
         }
 
-        // 结果/原料列表项里的修饰字段：id/count/chance、item/tag/fluid/amount/type
         List<Object> listKeys = listItemKeys(lines, line, prefix);
         if (listKeys != null) {
             return listKeys;
         }
 
-        // 配方层级：recipes 下一层只给配方 id/模板，配方体只给字段或类型。
         List<Object> recipeContext = recipeContextItems(lines, line, prefix);
         if (recipeContext != null) {
             return recipeContext;
@@ -274,7 +237,6 @@ public final class LspFeatures {
                 fields.add(0, skeleton);
             }
             if (prefix.trim().isEmpty()) {
-                // 空行：像第一次写配方一样，先给"选模板"，再给当前配方的字段
                 int recipesAt = recipesIndex(lines, line);
                 int idIndent = recipesAt >= 0
                         ? indentOf(lines.get(recipesAt)).length() + 2
@@ -289,7 +251,6 @@ public final class LspFeatures {
             }
         }
 
-        // 严格按缩进分层：recipes 下一层才是配方 id/模板；配方体内部不再给配方模板。
         int recipesIndex = recipesIndex(lines, line);
         if (recipesIndex >= 0) {
             int recipesIndent = indentOf(lines.get(recipesIndex)).length();
@@ -302,16 +263,13 @@ public final class LspFeatures {
             }
         }
 
-        // 顶层（空文件/指令处）才给顶层指令；嵌套上下文不猜父级指令。
         if (indentOf(lines.get(line)).length() == 0) {
             return directiveItems(lines);
         }
         return List.of();
     }
 
-    // ---------------------------------------------------------------- 配方模板
 
-    /** 一条可直接填空的配方模板：{@code fields} 不含 id 与 type 两行。 */
     private record RecipeTemplate(String type, String display, List<String> fields) {
     }
 
@@ -407,8 +365,6 @@ public final class LspFeatures {
         return items;
     }
 
-    /** 没有手写模板的类型：契约/内置 schema 覆盖到的都自动生成一份。 */
-    /** 内置类型直接用；模组类型必须是 codec 验证过的示例。 */
     private static boolean templateUsable(String type) {
         if (RecipeSchemas.get(type).known()) {
             return true;
@@ -455,7 +411,6 @@ public final class LspFeatures {
         return text.toString();
     }
 
-    /** 当前配方已经有 type：补一个"把这个类型的字段全部铺出来"的模板。 */
     private static Object skeletonItem(String type, int indent, String filter) {
         if (type == null || type.isBlank()) {
             return null;
@@ -473,13 +428,11 @@ public final class LspFeatures {
                         text.toString(), "0skeleton"), filter);
             }
         }
-        // 按契约自动生成字段骨架（任意模组类型）
         List<String> generated = com.uniyaml.core.recipe.RecipeTemplateGenerator
                 .bodyLines(type, " ".repeat(indent), true);
         if (generated != null && !generated.isEmpty()) {
             return filtered(snippet(L10n.tr("生成字段", "Generate fields"), L10n.tr("配方类型 · ", "Recipe type · ") + type, String.join("\n", generated), "0skeleton"), filter);
         }
-        // 没有契约：退回内置 schema 的必填字段
         List<String> names = new ArrayList<>();
         RecipeSchemas.all().stream().filter(candidate -> candidate.id().equals(type)).findFirst()
                 .ifPresent(candidate -> candidate.fields().stream()
@@ -533,14 +486,12 @@ public final class LspFeatures {
         return item;
     }
 
-    /** 光标前的最后一个词（用于让模板项在打字后仍然出现在补全列表里）。 */
     private static String currentWord(String prefix) {
         String text = prefix == null ? "" : prefix.trim();
         int space = text.lastIndexOf(' ');
         return space < 0 ? text : text.substring(space + 1);
     }
 
-    /** 给补全项补一个 filterText，避免 VS Code 按 label 前缀把模板项过滤掉。 */
     @SuppressWarnings("unchecked")
     private static Object filtered(Object item, String filter) {
         if (item instanceof Map<?, ?> map) {
@@ -549,7 +500,6 @@ public final class LspFeatures {
         return item;
     }
 
-    /** 整行替换：由客户端把行首缩进一起替换掉，避免插入时多一层缩进。 */
     @SuppressWarnings("unchecked")
     private static Object replaceLine(Object item) {
         if (item instanceof Map<?, ?> map) {
@@ -558,7 +508,6 @@ public final class LspFeatures {
         return item;
     }
 
-    /** 给补全项挂 markdown 文档（说明 + 代码预览）。 */
     @SuppressWarnings("unchecked")
     private static Object documented(Object item, String markdown) {
         if (item instanceof Map<?, ?> map) {
@@ -568,7 +517,6 @@ public final class LspFeatures {
         return item;
     }
 
-    /** 手写模板的文档：结构化信息 + 预览。 */
     private static String templateDocumentation(RecipeTemplate template) {
         StringBuilder text = new StringBuilder();
         text.append("**").append(template.type()).append("**\n\n");
@@ -626,7 +574,6 @@ public final class LspFeatures {
                 com.uniyaml.core.recipe.RecipeTemplateGenerator.documentation(type));
     }
 
-    /** 文档末尾追加"查看原始 JSON / 替换为当前示例"的命令链接。 */
     private static String withSampleLinks(String type, String text) {
         String sample = com.uniyaml.core.recipe.RecipeTemplateGenerator.sampleId(type);
         if (sample == null) {
@@ -646,7 +593,6 @@ public final class LspFeatures {
         return text.replaceAll("\\$\\{\\d+:([^}]*)}", "$1");
     }
 
-    /** 光标所在的 recipes: 块（行号），不在块里返回 -1。 */
     private static int recipesIndex(List<String> lines, int line) {
         int currentIndent = contextIndent(lines, line);
         for (int i = Math.min(line, lines.size() - 1); i >= 0; i--) {
@@ -670,7 +616,6 @@ public final class LspFeatures {
         return -1;
     }
 
-    // ---------------------------------------------------------------- 物品 / 标签 / 流体补全
 
     private enum SlotKind { ITEM, TAG, FLUID }
 
@@ -689,13 +634,11 @@ public final class LspFeatures {
             Pattern.compile(".*\\bkey\\s*:\\s*\\{[^}]*:\\s*[\"']?([^\"'\\s{}]*)$");
     private static final Pattern RESULT_ID =
             Pattern.compile(".*\\bresult\\s*:\\s*\\{[^}]*\\bid\\s*:\\s*[\"']?([^\"'\\s{}]*)$");
-    /** 块状 key 映射：{@code key:\n  X: minecraft:sto}。 */
     private static final Pattern SYMBOL_VALUE =
             Pattern.compile("^\\s*[A-Za-z0-9_]+\\s*:\\s*[\"']?([^\"'\\s{}]*)$");
 
     private static final Map<String, String[]> PINYIN_CACHE = new java.util.HashMap<>();
 
-    // ---------------------------------------------------------------- loot 补全
 
     private record LootContext(int indent, String section, int sectionLine) {
     }
@@ -736,7 +679,6 @@ public final class LspFeatures {
         return null;
     }
 
-    /** 与 recipes 对齐：战利品表模板、表字段、掉落字段、modify 目标。 */
     private static List<Object> lootItems(List<String> lines, int line, String prefix) {
         LootContext context = lootContext(lines, line);
         if (context == null) {
@@ -915,13 +857,11 @@ public final class LspFeatures {
         return items;
     }
 
-    // ---------------------------------------------------------------- 动态注册表补全
 
     private static final Pattern UNIVERSE_REF = Pattern.compile(
             "^\\s*(?:-\\s+)?(attribute|enchantment|effect|mob_effect|damage_type|biome|structure"
                     + "|parent|loot_table|table)\\s*:\\s*[\"']?([^\"'\\s{}]*)$");
 
-    /** 启动后导出的 universe.json：附魔、属性、效果、生物群系、结构、进度、战利品表。 */
     private static List<Object> universeReferenceItems(String prefix) {
         if (!com.uniyaml.core.registry.UniverseSnapshot.INSTANCE.loaded()) {
             return null;
@@ -1001,7 +941,6 @@ public final class LspFeatures {
     private static final Pattern ASSET_REF = Pattern.compile(
             "^\\s*(?:-\\s+)?(texture|model|sound)\\s*:\\s*[\"']?([^\"'\\s{}]*)$");
 
-    /** 客户端 client.json：纹理 / 模型 / 声音 id。 */
     private static List<Object> assetReferenceItems(String prefix) {
         if (!com.uniyaml.core.registry.ClientAssetsSnapshot.INSTANCE.loaded()) {
             return null;
@@ -1056,13 +995,7 @@ public final class LspFeatures {
         return items;
     }
 
-    // ---------------------------------------------------------------- 配方修饰字段
 
-    /**
-     * 列表项内部的字段：{@code results} 项的 id/count/chance，
-     * {@code ingredients} 项的 item/tag/fluid/amount/type。
-     * 这一入口只在"项内部"生效，不会和空行的模板选择抢。
-     */
     private static List<Object> listItemKeys(List<String> lines, int line, String prefix) {
         if (!DATAPACK_KEY.matcher(prefix).matches() || prefix.matches(".*:\\s+$")) {
             return null;
@@ -1126,7 +1059,6 @@ public final class LspFeatures {
         return items;
     }
 
-    // ---------------------------------------------------------------- 数据包补全
 
     private static final Pattern DATAPACK_KEY =
             Pattern.compile("^\\s*[A-Za-z0-9_.-]*:?\\s*$");
@@ -1136,7 +1068,6 @@ public final class LspFeatures {
     private record DatapackContext(int indent, String dir, int pathLine) {
     }
 
-    /** 光标是否在 datapack: 块里；返回缩进、目录和当前文件路径行。 */
     private static DatapackContext datapackContext(List<String> lines, int line) {
         int indent = contextIndent(lines, line);
         for (int i = Math.min(line, lines.size() - 1) - 1; i >= 0; i--) {
@@ -1197,7 +1128,6 @@ public final class LspFeatures {
         return datapackKeyItems(context.dir(), token);
     }
 
-    /** datapack: 下一层：目录简写 + namespace 选项。 */
     private static List<Object> datapackPathItems(String token) {
         List<Object> items = new ArrayList<>();
         for (String dir : com.uniyaml.core.DatapackSchema.DIRECTORIES) {
@@ -1225,7 +1155,6 @@ public final class LspFeatures {
         return items;
     }
 
-    /** 按目录给 JSON 字段。 */
     private static List<Object> datapackKeyItems(String dir, String token) {
         List<String> keys = switch (dir) {
             case "advancement" -> List.of("criteria", "display", "parent", "rewards",
@@ -1258,12 +1187,7 @@ public final class LspFeatures {
         return items;
     }
 
-    // ---------------------------------------------------------------- 元素键补全
 
-    /**
-     * 例如在 {@code ingredients:} 下写 {@code - fl:} 时，给 {@code fluid:} 这类键，
-     * 而不是弹一堆物品 id。键的来源是契约里的 {@code x-element-keys}。
-     */
     private static List<Object> elementKeyItems(List<String> lines, int line, String prefix) {
         if (!prefix.matches("^\\s*-\\s+[A-Za-z0-9_]*:?\\s*$")) {
             return null;
@@ -1290,7 +1214,6 @@ public final class LspFeatures {
         if (colon) {
             token = token.substring(0, token.length() - 1);
         }
-        // 键已经写完整：交给值补全（用户再打空格/继续输入）
         if (colon && keys.contains(token)) {
             return null;
         }
@@ -1303,8 +1226,6 @@ public final class LspFeatures {
         }
         if (matched.isEmpty()) {
             if (colon) {
-                // 冒号说明用户明确在写键：把这个类型允许的键全列出来，
-                // 而不是退回物品列表（crushing 没有 fluid 键时尤其重要）
                 matched.addAll(keys);
             } else {
                 return null; // 不像键前缀（例如 - gl），退回物品补全
@@ -1334,7 +1255,6 @@ public final class LspFeatures {
                 .orElse(List.of());
     }
 
-    /** 光标所在的列表字段（ingredients / results）。 */
     private static String enclosingListField(List<String> lines, int line) {
         int indent = contextIndent(lines, line);
         for (int i = Math.min(line, lines.size() - 1) - 1; i >= 0 && i > line - 40; i--) {
@@ -1401,14 +1321,13 @@ public final class LspFeatures {
         if (matcher.matches()) {
             return itemSlot(matcher.group(1), prefix);
         }
-        // 块状写法：key: 下面每个符号一行
         if (insideKeyMap(lines, line)) {
             matcher = SYMBOL_VALUE.matcher(prefix);
             if (matcher.matches() && !prefix.trim().endsWith(":")) {
                 return itemSlot(matcher.group(1), prefix);
             }
         }
-        // `ingredients:` 这种"键本身"不算，避免把键名替换成 id
+        // The key itself does not count, so a key name is never replaced by an id.
         if (!prefix.endsWith(":")) {
             matcher = ITEM_INLINE.matcher(prefix);
             if (matcher.matches()) {
@@ -1430,7 +1349,6 @@ public final class LspFeatures {
         return new Slot(SlotKind.ITEM, token, false, quoted);
     }
 
-    /** 当前行是否在块状 {@code key:} 映射里（每个符号一行）。 */
     private static boolean insideKeyMap(List<String> lines, int line) {
         int indent = contextIndent(lines, line);
         for (int i = Math.min(line, lines.size() - 1) - 1; i >= 0; i--) {
@@ -1446,7 +1364,6 @@ public final class LspFeatures {
         return false;
     }
 
-    /** token 前面紧挨着引号：说明已经处在字符串里，插入时不要再包引号。 */
     private static boolean quotedBefore(String prefix, String token) {
         int start = prefix.length() - token.length();
         if (start <= 0) {
@@ -1470,7 +1387,6 @@ public final class LspFeatures {
         return scoredItems(ids, token);
     }
 
-    /** 方块槽：和物品槽共用同一套 id / 英文名 / 中文名 / 拼音 打分。 */
     private static List<Object> blockItems(String token) {
         RegistrySnapshot snapshot = RegistrySnapshot.INSTANCE;
         if (!snapshot.loaded()) {
@@ -1479,7 +1395,6 @@ public final class LspFeatures {
         return scoredItems(new TreeSet<>(snapshot.blocks()), token);
     }
 
-    /** 打分候选：id、显示名、拼音都能搜，分数越小越靠前。 */
     private static List<Object> scoredItems(java.util.Collection<String> ids, String token) {
         String needle = token == null ? "" : token.toLowerCase(Locale.ROOT);
         List<Candidate> candidates = new ArrayList<>();
@@ -1515,7 +1430,6 @@ public final class LspFeatures {
         return items;
     }
 
-    /** 分数越小越靠前；-1 表示不匹配。中文按名字，英文按 id/英文名/拼音。 */
     private static int score(String needle, String id, String name) {
         if (needle.isEmpty()) {
             return 9;
@@ -1535,8 +1449,7 @@ public final class LspFeatures {
         if (path.equals(needle)) {
             return 0;
         }
-        // 全拼/首字母完全相等（boli / bl）排在"路径前缀"前面，
-        // 否则 black_* 这类 id 会把 玻璃 挤出前 60 条
+        // Otherwise ids like black_* push glass out of the top 60.
         if (ascii && (pinyin[0].equals(needle) || pinyin[1].equals(needle))) {
             return 1;
         }
@@ -1570,7 +1483,6 @@ public final class LspFeatures {
                         com.uniyaml.core.registry.Pinyin.initials(key)});
     }
 
-    /** filterText 必须以用户输入开头，否则 VS Code 会把它过滤掉。 */
     private static String filterText(String token, String id, String name, String[] pinyin) {
         StringBuilder text = new StringBuilder(token == null ? "" : token).append(' ').append(id);
         if (name != null) {
@@ -1627,10 +1539,9 @@ public final class LspFeatures {
             if (!withHash) {
                 insertText = id;
             } else if (quoted) {
-                // 已经写在引号里：只插内容
                 insertText = label;
             } else {
-                // `#` 在 YAML 里是注释起点，必须包成字符串才是合法原料
+                // `#` starts a YAML comment, so the tag must be quoted.
                 insertText = "\"" + label + "\"";
             }
             Map<String, Object> item = new LinkedHashMap<>();
@@ -1725,7 +1636,6 @@ public final class LspFeatures {
         return false;
     }
 
-    /** 当前行是否落在某个顶层块（例如 recipe_remove:）里。 */
     private static boolean inBlock(List<String> lines, int line, String key) {
         int indent = contextIndent(lines, line);
         for (int i = Math.min(line, lines.size() - 1) - 1; i >= 0; i--) {
@@ -1744,8 +1654,6 @@ public final class LspFeatures {
         return false;
     }
 
-    /** 在配方体里空行处给"同级新建配方"：唯一 id + 继承 type + 完整字段骨架。 */
-    /** 配方条件（NeoForge）：在配方体里单独一项，避免和模板选择混在一起。 */
     private static Object conditionsItem(int indent) {
         String pad = " ".repeat(Math.max(0, indent));
         String text = pad + "neoforge:conditions:\n"
@@ -1754,7 +1662,6 @@ public final class LspFeatures {
         return replaceLine(snippet("conditions", "配方条件（NeoForge）", text, "1conditions"));
     }
 
-    /** 空行处：给与第一次写配方相同的模板列表（唯一 id、缩进到 recipes 子级）。 */
     private static List<Object> newRecipeTemplateItems(List<String> lines, int idIndent) {
         String fullId = nextRecipeId(lines);
         List<Object> items = new ArrayList<>();
@@ -1776,7 +1683,6 @@ public final class LspFeatures {
         return items;
     }
 
-    /** 已有同名 id 时给 _2/_3…，避免新配方一插就重复。 */
     private static String nextRecipeId(List<String> lines) {
         java.util.Set<String> used = new java.util.HashSet<>();
         for (String text : lines) {
@@ -1798,7 +1704,6 @@ public final class LspFeatures {
         return base + "_" + System.currentTimeMillis();
     }
 
-    /** 顶层的指令：已经写过的指令不再重复建议（避免 recipes: 反复出现）。 */
     private static List<Object> directiveItems(List<String> lines) {
         java.util.Set<String> existing = new java.util.HashSet<>();
         for (String text : lines) {
@@ -1829,12 +1734,7 @@ public final class LspFeatures {
         return items;
     }
 
-    // ---------------------------------------------------------------- 上下文分派：on: / tags:
 
-    /**
-     * {@code on:} 的补全，按路径形状分派（不依赖固定下标）：
-     * 绑定键 / 事件名 / 动作名 / 动作字段 / 字段值。
-     */
     private static List<Object> onCompletion(CompletionContext.Ctx ctx, List<String> lines,
                                              int line, String prefix) {
         if (!ctx.in("on")) {
@@ -1868,7 +1768,6 @@ public final class LspFeatures {
                 field = segment;
             }
         }
-        // `do:` 下面新起一行 `- ` → 给动作
         if (actionId == null && listItem) {
             return actionItems(prefix);
         }
@@ -1932,7 +1831,6 @@ public final class LspFeatures {
         return items;
     }
 
-    /** 动作字段值：只有语义明确的槽给候选，纯字符串/数字不猜。 */
     private static List<Object> actionValueItems(String actionId, String field, String prefix) {
         String token = valueToken(prefix);
         return switch (actionId + "." + field) {
@@ -1943,7 +1841,6 @@ public final class LspFeatures {
         };
     }
 
-    /** {@code tags:} 的补全，按路径形状分派：种类 / 标签 id / add|replace / 成员。 */
     private static List<Object> tagsCompletion(CompletionContext.Ctx ctx, List<String> lines,
                                                int line, String prefix) {
         if (!ctx.in("tags")) {
@@ -2004,7 +1901,6 @@ public final class LspFeatures {
             default -> null;
         };
     }
-    /** {@code recipes_patch:} 的补全：补丁字段 / 匹配筛选器 / 替换项。 */
     private static List<Object> patchCompletion(CompletionContext.Ctx ctx, String prefix) {
         if (!ctx.in("recipes_patch")) {
             return null;
@@ -2056,7 +1952,6 @@ public final class LspFeatures {
         return items;
     }
 
-    /** {@code items:} / {@code blocks:} 的补全：字段 + 该字段的枚举值。 */
     private static List<Object> contentCompletion(CompletionContext.Ctx ctx, String prefix,
                                                   String current) {
         boolean items = ctx.in("items");
@@ -2122,7 +2017,6 @@ public final class LspFeatures {
         };
     }
 
-    /** {@code advancement:} 的补全：条目字段 / 图标物品 / 边框枚举 / 父进度。 */
     private static List<Object> advancementCompletion(CompletionContext.Ctx ctx, String prefix,
                                                       String current) {
         if (!ctx.in("advancement")) {
@@ -2161,7 +2055,6 @@ public final class LspFeatures {
         };
     }
 
-    /** {@code worldgen:} 的补全（目前是矿石）：ore 字段 / 方块 / 生物群系。 */
     private static List<Object> worldgenCompletion(CompletionContext.Ctx ctx, String prefix,
                                                    String current) {
         if (!ctx.in("worldgen")) {
@@ -2236,7 +2129,6 @@ public final class LspFeatures {
         return items.isEmpty() ? null : items;
     }
 
-    /** {@code assert:} 的补全：固定谓词 + 参数。 */
     private static List<Object> assertCompletion(CompletionContext.Ctx ctx, String prefix) {
         if (!ctx.in("assert")) {
             return null;
@@ -2260,7 +2152,6 @@ public final class LspFeatures {
         };
     }
 
-    /** {@code generate:} 的补全：for_each 数据源 + as + 载荷指令。 */
     private static List<Object> generateCompletion(CompletionContext.Ctx ctx, String prefix,
                                                    String current) {
         if (!ctx.in("generate")) {
@@ -2283,7 +2174,6 @@ public final class LspFeatures {
             return null;
         }
         if (!typingKey && !value && !path.isEmpty()) {
-            // 载荷位置：与顶层指令同一张表
             List<Object> directives = new ArrayList<>();
             for (com.uniyaml.core.Directive directive : com.uniyaml.core.DirectiveRegistry.builtin().all()) {
                 Map<String, Object> item = plainItem(directive.id() + ":", "载荷指令", 9, token);
@@ -2298,13 +2188,11 @@ public final class LspFeatures {
         return items;
     }
 
-    /** {@code when:} 的条件表达式补全：按当前事件给属性（player./event./level.）。 */
     private static List<Object> whenCompletion(CompletionContext.Ctx ctx, List<String> lines,
                                                int line, String prefix) {
         if (!ctx.in("on") || !ctx.path().contains("when")) {
             return null;
         }
-        // `- player.hea` 这种序列标量没有键，槽位会被判成 KEY，但它其实是值
         boolean scalarItem = line < lines.size() && lines.get(line).trim().startsWith("- ");
         if (ctx.slot() == CompletionContext.Slot.KEY && !scalarItem) {
             return null;
@@ -2348,7 +2236,6 @@ public final class LspFeatures {
         return items;
     }
 
-    /** 同一个事件绑定里的 {@code event:} 值（用于 when 的属性表）。 */
     private static String currentEventId(List<String> lines, int line) {
         for (int i = Math.min(line, lines.size() - 1); i >= 0; i--) {
             String trimmed = lines.get(i).trim();
@@ -2368,7 +2255,6 @@ public final class LspFeatures {
         return null;
     }
 
-    /** {@code recipe_remove:} 的补全：筛选器字段 + 值。 */
     private static List<Object> recipeRemoveCompletion(CompletionContext.Ctx ctx, String prefix,
                                                        String current) {
         if (!ctx.in("recipe_remove")) {
@@ -2401,7 +2287,6 @@ public final class LspFeatures {
         return items;
     }
 
-    /** {@code topology:} / {@code debug:} 的字段（schema 来自 Directive.fields）。 */
     private static List<Object> directiveFieldsCompletion(CompletionContext.Ctx ctx, String prefix,
                                                           String current) {
         String directive = ctx.directive();
@@ -2435,7 +2320,6 @@ public final class LspFeatures {
         return items;
     }
 
-    /** {@code loot:} 的补全：目标表 → 条目字段 → drops 内的掉落字段 / 物品 / 标签。 */
     private static List<Object> lootCompletion(CompletionContext.Ctx ctx, List<String> lines,
                                                int line, String prefix) {
         if (!ctx.in("loot")) {
@@ -2449,7 +2333,6 @@ public final class LspFeatures {
             return lootTargetItems(token);
         }
         if (path.size() == 2) {
-            // 目标表下一层：缩进更深的是"条目字段"，同一层是"再写一个目标表"
             return currentIndent <= baseIndent + 2 ? lootTargetItems(token)
                     : lootEntryFieldItems(token);
         }
@@ -2519,7 +2402,6 @@ public final class LspFeatures {
         return items;
     }
 
-    /** 指令所在行的缩进（找不到就返回 0）。 */
     private static int directiveIndent(List<String> lines, int line) {
         for (int i = line; i >= 0; i--) {
             if (indentLength(lines, i) == 0) {
@@ -2573,7 +2455,6 @@ public final class LspFeatures {
         return items;
     }
 
-    /** 一个最普通的补全项：label / detail / insertText / filterText / sortText。 */
     private static Map<String, Object> plainItem(String label, String detail, int kind, String token) {
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("label", label);
@@ -2590,7 +2471,6 @@ public final class LspFeatures {
         return item;
     }
 
-    /** 值槽里的当前输入（去掉 `key: ` 前缀、flow 的收尾符号与引号）。 */
     private static String valueToken(String prefix) {
         String text = prefix.trim();
         int marker = text.lastIndexOf(": ");
@@ -2599,13 +2479,11 @@ public final class LspFeatures {
         } else if (text.endsWith(":")) {
             text = "";
         }
-        // flow 里光标还在括号内：`{item: minecraft:}` → `minecraft:`、`[minecraft:sto]` → `minecraft:sto`
         text = text.replaceAll("[}\\],]+$", "").trim();
         text = text.replaceAll("^[\\[{(]+", "").trim();
         return stripHash(text.replaceAll("^[\"']", "").replaceAll("[\"']$", ""));
     }
 
-    /** 序列项里的当前输入（去掉 `- ` 前缀后再按值槽规则取）。 */
     private static String listToken(String prefix) {
         String text = prefix.trim();
         if (text.startsWith("- ")) {
@@ -2742,9 +2620,6 @@ public final class LspFeatures {
         return items;
     }
 
-    // ---------------------------------------------------------------- 悬停
-
-    // ---------------------------------------------------------------- include / vars
 
     private static final Pattern COMPOSE_PATH = Pattern.compile(
             "^\\s*(?:[A-Za-z0-9_.-]+\\s*:\\s*)?(!include\\s+|(?:-\\s+)?extends\\s*:\\s*)([\"']?)([^\"'\\s]*)$");
@@ -2824,7 +2699,6 @@ public final class LspFeatures {
         return items.isEmpty() ? null : items;
     }
 
-    /** 当前文件的 vars + 内置变量；不解析 include，够补全/悬停用。 */
     static Map<String, Object> declaredVariables(Doc doc) {
         Map<String, Object> vars = new LinkedHashMap<>();
         vars.put("file", doc.path() == null ? "" : String.valueOf(doc.path().getFileName()));
@@ -2842,12 +2716,10 @@ public final class LspFeatures {
                 }
             }
         } catch (Exception ignored) {
-            // 解析失败交给编译器
         }
         return vars;
     }
 
-    /** 光标所在的 ${VAR} / {{ VAR }}；返回 [name, start, end]。 */
     static Object[] variableAt(String text, int character) {
         Matcher matcher = Pattern.compile(
                 "\\$\\{([A-Za-z_][A-Za-z0-9_.-]*)(?::-([^}]*))?\\}"
@@ -3033,7 +2905,7 @@ public final class LspFeatures {
 
         if (markdown == null) {
             ContractLibrary.INSTANCE.get(token).ifPresent(contract -> {
-                // 类型名悬停由上面处理；这里只兜底
+                // Type hover is handled above; this is the fallback.
             });
             if (ContractLibrary.INSTANCE.get(token).isPresent()) {
                 markdown = contractHover(ContractLibrary.INSTANCE.get(token).orElseThrow());
@@ -3164,7 +3036,6 @@ public final class LspFeatures {
         return text.toString();
     }
 
-    // ---------------------------------------------------------------- 跳转
 
     public record Location(String label, String uri, Map<String, Object> range) {
     }
@@ -3286,7 +3157,6 @@ public final class LspFeatures {
                 }
             }
         } catch (Exception ignored) {
-            // 解析失败就当没有
         }
         return null;
     }
@@ -3310,7 +3180,6 @@ public final class LspFeatures {
                 }
             }
         } catch (Exception ignored) {
-            // 扫描失败就当没有
         }
         return null;
     }
@@ -3330,7 +3199,6 @@ public final class LspFeatures {
                 names.addAll(templateNames(Files.readString(file, StandardCharsets.UTF_8), file));
             }
         } catch (Exception ignored) {
-            // 扫描失败就当没有
         }
         return names;
     }
@@ -3346,12 +3214,10 @@ public final class LspFeatures {
                 }
             }
         } catch (Exception ignored) {
-            // 解析失败就当没有
         }
         return names;
     }
 
-    // ---------------------------------------------------------------- 工具
 
     private static Map<String, String> documentTexts() {
         return LspDocuments.ALL;
@@ -3367,7 +3233,6 @@ public final class LspFeatures {
         while (end < line.length() && isTokenChar(line.charAt(end))) {
             end++;
         }
-        // "recipes:" 这种键尾的冒号不属于标识符
         while (end > start && line.charAt(end - 1) == ':') {
             end--;
         }
@@ -3399,11 +3264,6 @@ public final class LspFeatures {
         return line.substring(0, index);
     }
 
-    /**
-     * 空行的"逻辑缩进"：光标行只有空格时，按上一非空行推断。
-     * 上一行是块头（以 : 结尾）就 +2，否则沿用它的缩进；
-     * 这样在 loot:/recipes: 下面直接回车（编辑器没自动缩进）也能进入块内补全。
-     */
     private static int contextIndent(List<String> lines, int line) {
         String current = line >= 0 && line < lines.size() ? lines.get(line) : "";
         int indent = indentOf(current).length();
@@ -3448,7 +3308,6 @@ public final class LspFeatures {
         return trimmed.substring(key.length() + 1).trim();
     }
 
-    /** 往上找当前块里的 type: 行；找不到返回 -1。 */
     private static List<Object> recipeContextItems(List<String> lines, int line, String prefix) {
         int recipesAt = recipesIndex(lines, line);
         if (recipesAt < 0) {

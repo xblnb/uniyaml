@@ -9,16 +9,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/**
- * 编译器：YAML 文本 → 校验过的 {@link Instruction} 列表。
- *
- * <p>三条硬性约束：</p>
- * <ol>
- *   <li>不依赖 Minecraft，可以脱离游戏在 CLI / CI 里跑；</li>
- *   <li>一次收集全部错误，而不是遇错即停；</li>
- *   <li>有错误的文件整份不产出指令（文件级隔离）。</li>
- * </ol>
- */
+/** Compiles parsed scripts into instructions and diagnostics. */
 public final class ScriptCompiler {
 
     private final DirectiveRegistry registry;
@@ -29,7 +20,6 @@ public final class ScriptCompiler {
 
     private com.uniyaml.core.template.TemplateStore templates;
 
-    /** 挂上模板库：编译前把 {@code template: 名字} 展开成字段。 */
     public ScriptCompiler withTemplates(com.uniyaml.core.template.TemplateStore templates) {
         this.templates = templates;
         return this;
@@ -55,16 +45,13 @@ public final class ScriptCompiler {
             root = (YamlMap) templates.expand(root, diagnostics);
         }
 
-        // 生成器展开：纯 ${变量} 替换，展开后走正常校验
         root = com.uniyaml.core.generate.GeneratorExpander.expand(root, registry, diagnostics);
-        // 第二遍：generate 展开后剩余的占位符；on: 里的运行时模板同样不在这里处理
         root = (YamlMap) VariableExpander.expandSkippingRuntimeTemplates(
                 root, read.variables(), diagnostics);
 
         List<Instruction> instructions = new ArrayList<>();
 
         for (YamlEntry entry : root.entries()) {
-            // `_` / `x-` 开头的顶层键是"定义"，用于放锚点模板，不当作指令
             if (isDefinition(entry.key())) {
                 continue;
             }
@@ -110,9 +97,7 @@ public final class ScriptCompiler {
 
     }
 
-    // ---------------------------------------------------------------- 指令层
 
-    /** 供锚点/模板使用的定义键：`_xxx` 或 `x-xxx`。 */
     private static boolean isDefinition(String key) {
         return key.startsWith("_") || key.startsWith("x-");
     }
@@ -185,7 +170,6 @@ public final class ScriptCompiler {
                 .collect(Collectors.joining(", "));
     }
 
-    // ---------------------------------------------------------------- 类型层
 
     private Validated validateKind(ValueKind kind, List<String> enumValues, String context,
                                    YamlNode node, List<Diagnostic> diagnostics) {
@@ -335,13 +319,11 @@ public final class ScriptCompiler {
         return diagnostic;
     }
 
-    // ---------------------------------------------------------------- 工具
 
     private static Validated fail(Diagnostic ignored) {
         return Validated.invalid();
     }
 
-    /** 私有结果类型：避免用 null 当哨兵（ANY 指令的合法值可能就是 null）。 */
     private record Validated(boolean ok, Object value) {
         static Validated invalid() {
             return new Validated(false, null);

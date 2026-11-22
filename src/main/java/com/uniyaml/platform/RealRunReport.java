@@ -20,18 +20,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.crafting.RecipeHolder;
 
-/**
- * 预编译：把游戏的真实结论映射回工作区源码，报错格式与编辑器一致。
- *
- * <p>只报"能指到我们生成内容"的结论：游戏日志里其它模组的 INFO/WARN 不进入结论，
- * 用户要看完整日志就自己开 {@code logs/latest.log}，我们不干预。</p>
- *
- * <p>判据两条：差集（我们生成了、游戏没有）+ 指向我们内容的 WARN/ERROR 日志行，
- * 两条都映射回 YAML 的文件:行:列。</p>
- */
+/** Precompile report: expected vs actual content, mapped to script lines. */
 public final class RealRunReport {
 
-    /** 映射到的源码位置。 */
+/** Precompile report: expected vs actual content, mapped to script lines. */
     public record Origin(Path file, int line, int column) {
 
         public String label() {
@@ -62,7 +54,6 @@ public final class RealRunReport {
                     + " 行（共扫描 " + scannedLines + " 行）";
         }
 
-        /** 与 lint 同一套格式：code + 文件:行:列 + 游戏原话。 */
         public String render() {
             StringBuilder text = new StringBuilder();
             for (Problem problem : problems) {
@@ -172,7 +163,6 @@ public final class RealRunReport {
             }
         }
 
-        // 日志：只留指向我们内容、且是 WARN/ERROR 的游戏行，按 id+内容去重
         List<String> lines = readLog(server);
         List<LogHit> hits = new ArrayList<>();
         Map<String, Origin> originCache = new LinkedHashMap<>();
@@ -190,7 +180,6 @@ public final class RealRunReport {
             if (matched == null && !packMention) {
                 continue;
             }
-            // 只看游戏侧 WARN/ERROR：我们自己的日志、源码片段、INFO 都不算
             if (line.contains("com.uniyaml.") || line.contains("co.un.")) {
                 continue;
             }
@@ -212,7 +201,6 @@ public final class RealRunReport {
             }
         }
 
-        // 把游戏原话挂到"没加载"的问题上
         for (int i = 0; i < problems.size(); i++) {
             Problem problem = problems.get(i);
             for (LogHit hit : hits) {
@@ -255,14 +243,12 @@ public final class RealRunReport {
                     }
                 }
             } catch (IOException ignored) {
-                // 读不到就退回文件首行
             }
             return new Origin(source, 1, 1);
         }
         return locateInScripts(candidates);
     }
 
-    /** 源文件未知（例如聚合产物）时，在脚本根目录里按 id 搜索。 */
     private static Origin locateInScripts(List<String> candidates) {
         Path root;
         try {
@@ -355,7 +341,6 @@ public final class RealRunReport {
         try {
             lines.addAll(Files.readAllLines(log, StandardCharsets.UTF_8));
         } catch (IOException ignored) {
-            // 读不到日志就只靠差集
         }
         return lines;
     }

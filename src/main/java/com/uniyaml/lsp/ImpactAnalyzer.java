@@ -21,18 +21,12 @@ import com.uniyaml.core.topology.RecipeGraphEntries;
 import com.uniyaml.core.recipe.RecipeGraph;
 import com.uniyaml.core.topology.TopologyBaseline;
 
-/**
- * 安全删除/影响分析：只对“删除后仍存在的配方来源”做静态分析。
- *
- * <p>结论固定标注为“配方层”，不把战利品表、交易、世界生成算进来；这是为了避免
- * 把“失去唯一配方来源”误写成“不可获得”。</p>
- */
+/** Safe-edit impact analysis for a text change. */
 public final class ImpactAnalyzer {
 
     private ImpactAnalyzer() {
     }
 
-    /** 当前文档相对 originalText 的修改影响（配方层）。 */
     public static Map<String, Object> analyzeModification(LspFeatures.Doc doc, String originalText) {
         Map<String, Object> error = new LinkedHashMap<>();
         if (doc == null || originalText == null) {
@@ -114,7 +108,6 @@ public final class ImpactAnalyzer {
             var files = DatapackEmitter.emit(compiled.instructions(), new ArrayList<>());
             entries.addAll(RecipeGraphEntries.fromPack(files));
         } catch (Exception ignored) {
-            // 生成失败时只用基线；影响分析仍可用，但会少掉当前文档新增的配方
         }
         return entries;
     }

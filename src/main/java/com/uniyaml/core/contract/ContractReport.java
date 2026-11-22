@@ -9,12 +9,7 @@ import java.util.Map;
 
 import com.uniyaml.core.JsonCanonical;
 
-/**
- * 契约合并结果的**规范输出**（规范第 7 节）。
- *
- * <p>工具之间的比对、一致性用例的期望文件，都以这个形式为准：
- * 契约按 id 升序、字段按 name 升序、对象键由 {@link JsonCanonical} 排序。</p>
- */
+/** Coverage report for contracts. */
 public final class ContractReport {
 
     public static final String SCHEMA = "uniyaml/contracts@1";

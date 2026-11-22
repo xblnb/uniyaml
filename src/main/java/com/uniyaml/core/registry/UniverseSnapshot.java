@@ -10,12 +10,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
-/**
- * 启动后导出的 {@code universe.json}：动态注册表 id、战利品表原文、进度/函数/结构清单。
- *
- * <p>编辑器用它做跨注册表的补全与引用校验（附魔、属性、效果、伤害类型、生物群系、
- * 结构、进度、函数、战利品表）。文件可能到 MB 级，按 mtime 懒加载。</p>
- */
+/** Dynamic registries and loot tables exported by the game. */
 public final class UniverseSnapshot {
 
     public static final UniverseSnapshot INSTANCE = new UniverseSnapshot();
@@ -103,7 +98,7 @@ public final class UniverseSnapshot {
             loadedMtime = mtime;
             loaded = true;
         } catch (Exception ignored) {
-            // 快照损坏就当没有，补全退回原版能力
+            // A broken snapshot counts as absent; completion falls back to vanilla.
         }
     }
 

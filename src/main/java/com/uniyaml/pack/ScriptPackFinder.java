@@ -13,12 +13,7 @@ import net.minecraft.server.packs.repository.PackSource;
 import net.neoforged.neoforge.event.AddPackFindersEvent;
 import org.slf4j.Logger;
 
-/**
- * 把脚本包注册成"永远启用、置顶"的仓库来源。
- *
- * <p>数据包和资源包各注册一次（{@link AddPackFindersEvent} 会按包类型触发两次），
- * 两者读的是同一份 {@code ScriptData}，只是按 data/ 与 assets/ 分开暴露。</p>
- */
+/** Registers the virtual datapack with the game. */
 public final class ScriptPackFinder {
 
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -45,7 +40,6 @@ public final class ScriptPackFinder {
             }
         };
 
-        // required=true：始终启用；TOP：优先级高于普通数据包
         Pack pack = Pack.readMetaAndCreate(location, supplier, type,
                 new PackSelectionConfig(true, Pack.Position.TOP, true));
 

@@ -2,13 +2,7 @@ package com.uniyaml.core.recipe;
 
 import java.util.List;
 
-/**
- * 当前生效的移除过滤条件（全局）。
- *
- * <p>放在这里而不是打包进数据包：原版没有"删除配方"的数据包机制，
- * 移除只能在 {@code RecipeManager} 加载完之后做。过滤条件本身是脚本产物，
- * 所以重载脚本时整体替换。</p>
- */
+/** Parsed recipe filters. */
 public final class RecipeFilters {
 
     public static final RecipeFilters INSTANCE = new RecipeFilters();
@@ -30,7 +24,6 @@ public final class RecipeFilters {
         return filters.isEmpty();
     }
 
-    /** 过滤条件的稳定签名，参与内容哈希。 */
     public String signature() {
         StringBuilder text = new StringBuilder();
         for (RecipeFilter filter : filters) {

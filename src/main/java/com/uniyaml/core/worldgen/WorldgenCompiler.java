@@ -20,30 +20,7 @@ import com.uniyaml.core.YamlNode;
 import com.uniyaml.core.YamlScalar;
 import com.uniyaml.core.YamlSeq;
 
-/**
- * {@code worldgen:} 指令：用一份配置同时生成 configured_feature、placed_feature、biome_modifier。
- *
- * <pre>
- * worldgen:
- *   uniyaml:ruby_ore:
- *     ore:
- *       block: uniyaml:ruby_ore
- *       size: 9
- *       count: 4
- *       height: {min: -16, max: 48}
- *       targets: [stone_ore_replaceables, deepslate_ore_replaceables]
- *       biomes: "#minecraft:is_overworld"
- * </pre>
- *
- * <p><b>为什么这只是"启动期"指令</b>：世界生成注册表（configured_feature / placed_feature /
- * biome_modifier）在服务器对象构造<b>之前</b>由 {@code WorldLoader.load} 读取，{@code /reload}
- * 不会重读。所以内容必须在模组构造期就进虚拟数据包（见
- * {@link com.uniyaml.core.content.ContentBootstrap}），改完要重启；已生成的区块也不会重写。</p>
- *
- * <p><b>加载器差异</b>：{@code biome_modifier} 里的 {@code neoforge:add_features} 是 NeoForge
- * 的注册表；Fabric 不读它，因此 Fabric 上只生成特征、不会自动加进生物群系（启动时会有一条
- * 明确提示，而不是静默失效）。</p>
- */
+/** Compiles `worldgen:` into configured/placed features. */
 public final class WorldgenCompiler {
 
     private static final Pattern ID = com.uniyaml.core.ResourceId.PATTERN;
@@ -54,7 +31,6 @@ public final class WorldgenCompiler {
     private static final Set<String> ORE_FIELDS = Set.of("block", "size", "count", "targets", "height",
             "biomes", "step", "discard_chance_on_air_exposure");
 
-    /** {@code GenerationStep.Decoration} 的枚举名。 */
     public static final List<String> STEPS = List.of(
             "raw_generation", "lakes", "local_modifications", "underground_structures", "surface_structures",
             "strongholds", "underground_ores", "underground_decoration", "fluid_springs",
@@ -267,7 +243,6 @@ public final class WorldgenCompiler {
         return new WorldgenFeature(id, files, span);
     }
 
-    // ---------------------------------------------------------------- 子结构
 
     private static List<Object> defaultTargets(String block) {
         List<Object> targets = new ArrayList<>();
@@ -344,7 +319,6 @@ public final class WorldgenCompiler {
                         "tag", tag));
     }
 
-    /** {@code {min, max}} 生成绝对坐标均匀分布；带 {@code type} 的映射原样透传。 */
     private static Object height(YamlNode node, List<Diagnostic> diagnostics) {
         if (!(node instanceof YamlMap map)) {
             diagnostics.add(Diagnostic.error("UY083", node.span(),
@@ -382,7 +356,6 @@ public final class WorldgenCompiler {
                 "max_inclusive", JsonObjects.object("absolute", max));
     }
 
-    /** 生物群系：单个 id / 标签，或列表。 */
     private static Object biomes(YamlNode node, List<Diagnostic> diagnostics) {
         if (node instanceof YamlScalar scalar && scalar.value() instanceof String text) {
             if (!BIOME_REF.matcher(text).matches()) {
@@ -416,7 +389,6 @@ public final class WorldgenCompiler {
         return null;
     }
 
-    // ---------------------------------------------------------------- 工具
 
     private static Integer integerOf(YamlMap map, String key, int fallback, int min, int max,
                                      List<Diagnostic> diagnostics) {
@@ -454,7 +426,6 @@ public final class WorldgenCompiler {
         return id != null && Pattern.matches("^[a-z0-9_.-]+:[a-z0-9_./-]+$", id);
     }
 
-    /** 保持 {@link LinkedHashSet} 的稳定顺序，给文档和补全用。 */
     public static Set<String> steps() {
         return new LinkedHashSet<>(STEPS);
     }

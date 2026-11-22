@@ -8,20 +8,7 @@ import com.uniyaml.core.contract.ContractLibrary;
 import com.uniyaml.core.registry.RegistrySnapshot;
 import com.uniyaml.core.topology.TopologyBaseline;
 
-/**
- * 给 KubeJS / 其它模组用的只读数据面 API。
- *
- * <p>KubeJS 侧用法：</p>
- * <pre>
- * const Uni = Java.loadClass('com.uniyaml.api.UniYaml')
- * Uni.hasItem('minecraft:torch')
- * Uni.recipesProducing('minecraft:iron_ingot')
- * Uni.contractFields('create:crushing')
- * </pre>
- *
- * <p>这里全部是<b>查询</b>：不注册、不改数据、不执行代码。行为面继续交给 KubeJS，
- * 我们只提供它拿不到的东西——注册表快照、标签内容、配方图与契约。</p>
- */
+/** Read-only facade over the content UniYAML generated, for other mods. Reads the last completed reload; never triggers one. */
 public final class UniYaml {
 
     private UniYaml() {
@@ -31,28 +18,32 @@ public final class UniYaml {
         return "0.1.0";
     }
 
-    /** 快照是否已经加载（没启动过服务端时为空）。 */
+    /** Whether a snapshot exists (empty until the server exported one or the scan ran). */
     public static boolean loaded() {
         return RegistrySnapshot.INSTANCE.loaded();
     }
 
+/** Item ids known to the snapshot. */
     public static List<String> items() {
         return new ArrayList<>(RegistrySnapshot.INSTANCE.items());
     }
 
+/** Block ids known to the snapshot. */
     public static List<String> blocks() {
         return new ArrayList<>(RegistrySnapshot.INSTANCE.blocks());
     }
 
+/** @param id namespaced item id; @return whether the item exists */
     public static boolean hasItem(String id) {
         return RegistrySnapshot.INSTANCE.hasItem(id);
     }
 
+/** @param id namespaced block id; @return whether the block exists */
     public static boolean hasBlock(String id) {
         return RegistrySnapshot.INSTANCE.hasBlock(id);
     }
 
-    /** 标签内容（生成器的数据源；KubeJS 里常需要它）。 */
+    /** @param tag namespaced tag id; @return members of the tag */
     public static List<String> tagItems(String tag) {
         return RegistrySnapshot.INSTANCE.tagItems(tag);
     }
@@ -61,13 +52,14 @@ public final class UniYaml {
         return RegistrySnapshot.INSTANCE.tagBlocks(tag);
     }
 
+/** Recipe ids in the baseline. */
     public static List<String> recipeIds() {
         List<String> ids = new ArrayList<>();
         TopologyBaseline.INSTANCE.entries().forEach(entry -> ids.add(entry.id()));
         return ids;
     }
 
-    /** 产出某物品的配方 id。 */
+    /** @param item namespaced item id; @return recipes that produce it */
     public static List<String> recipesProducing(String item) {
         List<String> ids = new ArrayList<>();
         for (var entry : TopologyBaseline.INSTANCE.entries()) {
@@ -78,7 +70,7 @@ public final class UniYaml {
         return ids;
     }
 
-    /** 消耗某物品的配方 id。 */
+    /** @param item namespaced item id; @return recipes that consume it */
     public static List<String> recipesUsing(String item) {
         List<String> ids = new ArrayList<>();
         for (var entry : TopologyBaseline.INSTANCE.entries()) {
@@ -89,17 +81,19 @@ public final class UniYaml {
         return ids;
     }
 
+/** Recipe type ids known to the contracts. */
     public static List<String> recipeTypes() {
         return new ArrayList<>(ContractLibrary.INSTANCE.all().keySet());
     }
 
+/** @param typeId recipe type id; @return field names known to the contract */
     public static List<String> contractFields(String typeId) {
         return ContractLibrary.INSTANCE.get(typeId)
                 .map(ContractLibrary.Entry::fieldNames)
                 .orElse(List.of());
     }
 
-    /** 字段是否必填（KubeJS 里做校验时有用）。 */
+    /** @param typeId recipe type id; @param field field name; @return whether the field is required */
     public static boolean isRequired(String typeId, String field) {
         return ContractLibrary.INSTANCE.get(typeId)
                 .flatMap(entry -> entry.field(field))
@@ -107,7 +101,7 @@ public final class UniYaml {
                 .orElse(false);
     }
 
-    /** 供调试：一行摘要。 */
+    /** One-line debug summary of the loaded content. */
     public static String summary() {
         return "UniYAML " + version()
                 + " items=" + RegistrySnapshot.INSTANCE.items().size()

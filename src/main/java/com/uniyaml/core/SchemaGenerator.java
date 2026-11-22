@@ -12,15 +12,7 @@ import com.uniyaml.core.event.EventRegistry;
 import com.uniyaml.core.recipe.RecipeSchemas;
 import com.uniyaml.core.recipe.RecipeType;
 
-/**
- * 从指令注册表生成 JSON Schema。
- *
- * <p>生成物写到 {@code config/uniyaml/uniyaml.schema.json}，脚本文件头部加一行
- * {@code # yaml-language-server: $schema=../uniyaml.schema.json}，VSCode / IDEA 的 YAML 插件
- * 就能补全指令名和字段、并标出未知键。</p>
- *
- * <p>schema 与校验器共用同一份 {@link Directive} 定义，不存在com.uniyaml.core.Docs.fmt("补全提示和实际校验不一致", "completion hints disagree with validation")的问题。</p>
- */
+/** Generates the JSON Schema used by editors. */
 public final class SchemaGenerator {
 
     private SchemaGenerator() {
@@ -34,7 +26,6 @@ public final class SchemaGenerator {
         root.put("description", com.uniyaml.core.Docs.fmt("config/uniyaml/scripts 下的脚本文件格式", "Script file format under config/uniyaml/scripts"));
         root.put("type", "object");
         root.put("additionalProperties", false);
-        // `_xxx` / `x-xxx` 是给锚点模板用的定义键，不是指令
         root.put("patternProperties", Map.of("^(_|x-)", Map.of()));
 
         Map<String, Object> properties = new LinkedHashMap<>();
@@ -156,11 +147,9 @@ public final class SchemaGenerator {
                 single.put("description", com.uniyaml.core.Docs.fmt("可用事件: ", "Events: ") + String.join(", ", EventRegistry.ids())
                         + com.uniyaml.core.Docs.fmt("；可用动作: ", "; actions: ") + String.join(", ", ActionRegistry.ids()));
 
-                // 单个绑定或绑定列表都合法
                 schema.put("oneOf", List.of(single, Map.of("type", "array", "items", single)));
             }
             case ANY -> {
-                // 空 schema：任意值
             }
             case LOOT -> {
                 schema.put("type", "object");
@@ -178,7 +167,6 @@ public final class SchemaGenerator {
         return schema;
     }
 
-    /** 便于命令行打印的指令一览。 */
     public static String describe(DirectiveRegistry registry) {
         return registry.all().stream()
                 .map(directive -> "  " + directive.id() + "  —  " + directive.doc())

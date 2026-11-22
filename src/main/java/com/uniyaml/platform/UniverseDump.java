@@ -15,14 +15,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.packs.resources.Resource;
 
-/**
- * 启动后把"目前没利用的动态注册表/数据包内容"导出成一个 {@code universe.json}。
- *
- * <p>包含：所有动态注册表 id（附魔、属性、效果、伤害类型、生物群系、结构、维度…）、
- * 战利品表原文（供真正修改已有表）、进度/函数 id 清单、模组与版本元信息。</p>
- *
- * <p>只写一个文件，编辑器一次加载；体积可能到 MB 级，启动时写一次。</p>
- */
+/** Exports dynamic registries and loot tables. */
 public final class UniverseDump {
 
     private UniverseDump() {
@@ -94,7 +87,6 @@ public final class UniverseDump {
                 return value;
             }
         } catch (Exception ignored) {
-            // 旧文件损坏就当没有
         }
         return "";
     }
@@ -139,12 +131,11 @@ public final class UniverseDump {
                 }
                 tables.put(id.getNamespace() + ":" + path, text.toString());
             } catch (Exception ignored) {
-                // 单张表读失败不影响其它
             }
         }
     }
 
-    /** 读回来用的类型（LSP/CLI 共用）。 */
+/** Exports dynamic registries and loot tables. */
     public record Snapshot(Map<String, Set<String>> registries,
                            Map<String, Set<String>> files,
                            Map<String, String> lootTables) {
@@ -175,7 +166,7 @@ public final class UniverseDump {
                 }
             }
         } catch (Exception ignored) {
-            // 没有快照就空着
+            // no snapshot: leave empty
         }
         return new Snapshot(registries, files, lootTables);
     }

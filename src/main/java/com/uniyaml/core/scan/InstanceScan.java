@@ -19,29 +19,10 @@ import java.util.stream.Stream;
 
 import com.uniyaml.core.JsonCanonical;
 
-/**
- * 零启动快照：**不运行游戏**，只扫实例目录里的 jar，产出一份"够用"的注册表快照。
- *
- * <p>解决的是这个矛盾：LSP 的补全与引用检查需要 {@code registry.json} 这类快照，
- * 而快照过去只能靠启动一次服务端导出——那和 ProbeJS 的体验没区别。</p>
- *
- * <p>能从 jar 里静态读到什么：</p>
- * <ul>
- *   <li>物品 / 方块 id：{@code assets/<ns>/models/item/*.json}、{@code blockstates/*.json}，
- *       以及语言文件里的 {@code item.<ns>.<path>} / {@code block.<ns>.<path>} 键；</li>
- *   <li>显示名：jar 内的 {@code assets/<ns>/lang/en_us.json} / {@code zh_cn.json}；</li>
- *   <li>标签与内容：{@code data/<ns>/tags/item|block(s)/*.json}（版本两种写法都认）；</li>
- *   <li>动态注册表条目：{@code data/<ns>/enchantment/}、{@code damage_type/}、
- *       {@code worldgen/biome/}、{@code worldgen/structure/}、{@code dimension/}。</li>
- * </ul>
- *
- * <p><b>读不到</b>的是那些写在代码里的注册表（属性、状态效果、药水、音效等），
- * 以及 codec 才能真正判定的契约——这些仍需启动一次游戏。所以本类是"零启动兜底"，
- * 不是替代品。</p>
- */
+/** Zero-launch jar scan: builds a snapshot without starting the game. */
 public final class InstanceScan {
 
-    /** 扫描结果：字段与 {@code registry.json} / {@code names.*.json} / {@code universe.json} 一一对应。 */
+/** Zero-launch jar scan: builds a snapshot without starting the game. */
     public record Result(Set<String> items, Set<String> blocks, Set<String> fluids,
                          Set<String> itemTags, Set<String> blockTags,
                          Map<String, List<String>> itemTagContents,
@@ -53,7 +34,6 @@ public final class InstanceScan {
     private InstanceScan() {
     }
 
-    /** 扫整个实例：{@code mods/*.jar} + {@code versions/<v>/<v>.jar} 里最大的那个。 */
     public static Result scan(Path instanceDir) {
         return scan(instanceDir, findVanillaJar(instanceDir));
     }
@@ -71,7 +51,7 @@ public final class InstanceScan {
                         .sorted()
                         .forEach(jars::add);
             } catch (IOException ignored) {
-                // 目录读不了就只扫原版
+                // Unreadable directory: scan vanilla only.
             }
         }
 
@@ -80,7 +60,6 @@ public final class InstanceScan {
         Set<String> fluids = new TreeSet<>();
         Map<String, String> namesEn = new TreeMap<>();
         Map<String, String> namesZh = new TreeMap<>();
-        // 标签：先收集"原始"内容（可能含 #tag 引用），最后展开
         Map<String, List<String>> rawItemTags = new TreeMap<>();
         Map<String, List<String>> rawBlockTags = new TreeMap<>();
         Map<String, List<String>> universe = new TreeMap<>();
@@ -106,7 +85,6 @@ public final class InstanceScan {
                                     rawItemTags, rawBlockTags, universe, tagJson);
                         }
                     } catch (Exception ignored) {
-                        // 单个坏条目不影响整体扫描
                     }
                 }
             } catch (Exception e) {
@@ -114,7 +92,6 @@ public final class InstanceScan {
             }
         }
 
-        // 标签里出现的 id 也是物品/方块（mod 不一定给每个物品建模型）
         Map<String, List<String>> itemTagContents = expand(rawItemTags, rawItemTags);
         Map<String, List<String>> blockTagContents = expand(rawBlockTags, rawBlockTags);
         itemTagContents.values().forEach(list -> list.forEach(id -> {
@@ -129,7 +106,6 @@ public final class InstanceScan {
         }));
 
 
-        // 只保留真实存在的 id 的名字（lang 里还有 po​tion.effect.* 这类非物品键）
         namesEn.keySet().retainAll(union(items, blocks));
         namesZh.keySet().retainAll(union(items, blocks));
 
@@ -138,7 +114,6 @@ public final class InstanceScan {
                 itemTagContents, blockTagContents, namesEn, namesZh, universe, scanned, notes);
     }
 
-    // ---------------------------------------------------------------- 条目解析
 
     private static void readAsset(ZipFile zip, ZipEntry entry, Set<String> items, Set<String> blocks,
                                   Map<String, String> namesEn, Map<String, String> namesZh)
@@ -239,7 +214,6 @@ public final class InstanceScan {
         return values;
     }
 
-    /** 展开嵌套标签（{@code #other_tag}），带环检测；未知引用原样留下。 */
     private static Map<String, List<String>> expand(Map<String, List<String>> raw,
                                                     Map<String, List<String>> all) {
         Map<String, List<String>> result = new TreeMap<>();
@@ -287,14 +261,7 @@ public final class InstanceScan {
         return com.uniyaml.core.contract.ContractValidator.read(text);
     }
 
-    // ---------------------------------------------------------------- 落盘
 
-    /**
-     * 目标目录里是否已有一份"跑过游戏"的真实快照。
-     *
-     * <p>判据是 {@code universe.json} 的 {@code meta.loader}：运行时导出写的是加载器名，
-     * 扫描写的是 {@code scan}。用内容判断比用辅助文件可靠——辅助文件会被上一次扫描留下。</p>
-     */
     public static boolean hasRuntimeSnapshot(Path configDir) {
         Path universe = configDir.resolve("universe.json");
         if (Files.isRegularFile(universe)) {
@@ -305,13 +272,12 @@ public final class InstanceScan {
                     return !"scan".equals(String.valueOf(meta.get("loader")));
                 }
             } catch (Exception ignored) {
-                // 读不出来就按"有真实快照"处理，保守
+                // Unreadable: assume a real snapshot exists (conservative).
             }
         }
         return Files.isRegularFile(configDir.resolve("registry.json"));
     }
 
-    /** 写成与运行时导出完全同名的文件，LSP / CLI 直接就能用。 */
     public static void write(Path configDir, Result result) throws IOException {
         Files.createDirectories(configDir);
 

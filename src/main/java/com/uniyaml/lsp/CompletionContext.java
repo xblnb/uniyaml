@@ -13,37 +13,17 @@ import com.uniyaml.core.YamlReader;
 import com.uniyaml.core.YamlScalar;
 import com.uniyaml.core.YamlSeq;
 
-/**
- * 补全的语义上下文：把"光标位置"解析成 **指令 / 键路径 / 槽位 / 风格**。
- *
- * <p>成熟 LSP（yaml-language-server、vscode-json-languageservice、rust-analyzer）都先用 AST
- * 求出祖先路径，再问 schema"这个路径下允许什么"；而不是盯着当前行做正则。
- * 这里补的就是这一层：位置 → 最内层节点 → 祖先键路径 + 键槽/值槽。</p>
- *
- * <p>AST 解析失败（写到一半的 YAML）时退回"按行找最近的 `key:`"，但仍然保留已知的祖先路径，
- * 不会因为一次语法错就把整份文档的上下文丢掉。</p>
- */
+/** Resolves the completion context (directive, key path, slot) from the AST or indentation. */
 public final class CompletionContext {
 
     public enum Slot {
-        /** 顶层键位置（可以写指令）。 */
         KEY,
-        /** 某个键的值位置。 */
         VALUE,
-        /** 序列项位置（`- ...`）。 */
         SEQ_ITEM,
-        /** 认不出来。 */
         UNKNOWN
     }
 
-    /**
-     * @param path      祖先键路径，例如 {@code ["recipes","uniyaml:a","type"]}
-     * @param slot      当前光标在键槽还是值槽
-     * @param key       最近一层键名（值槽时就是它自己的键）
-     * @param directive 顶层指令（{@code recipes} / {@code datapack} / {@code on} …）
-     * @param flow      当前行是否是 flow 风格（含 {@code {} 或 []}）
-     * @param parsed    AST 是否可用
-     */
+/** Resolves the completion context (directive, key path, slot) from the AST or indentation. */
     public record Ctx(List<String> path, Slot slot, String key, String directive,
                       boolean flow, boolean parsed) {
 
@@ -82,10 +62,7 @@ public final class CompletionContext {
             }
         }
 
-        // AST 定位不到（典型：`key: ` 空值、`type: minecraft:` 这种写到一半的非法 YAML）→
-        // 按缩进把祖先键路径重建出来，仍然交给路径分派，而不是退回"只看当前行"。
         List<String> fallbackPath = new ArrayList<>(indentPath(lines, line, lineKey));
-        // flow 里同一行有两个键（`give: {item: `）：外层键在 `{` 之前，要补进路径
         if (flow && !lineKey.isEmpty()) {
             String outer = keyBeforeFlow(current, character);
             if (!outer.isEmpty() && !outer.equals(lineKey)) {
@@ -98,12 +75,6 @@ public final class CompletionContext {
                 false);
     }
 
-    /**
-     * 按缩进重建祖先键路径（AST 不可用时的兜底）。
-     *
-     * <p>缩进更小的行是祖先；{@code - key:} 既代表一个序列项（路径里的 {@code *}），
-     * 也可能代表它自己的键（当光标缩进比它更深时）。</p>
-     */
     private static List<String> indentPath(List<String> lines, int line, String currentKey) {
         List<String> path = new ArrayList<>();
         int currentIndent = indent(lines, line);
@@ -147,7 +118,6 @@ public final class CompletionContext {
         return path;
     }
 
-    /** 同一行 flow 之前的外层键：{@code give: {item: }} 里的 {@code give}。 */
     private static String keyBeforeFlow(String line, int character) {
         String text = line.substring(0, Math.min(character, line.length()));
         int open = text.indexOf('{');
@@ -187,7 +157,6 @@ public final class CompletionContext {
         return lastRoot;
     }
 
-    /** 逐层下钻，返回光标所在槽位；同时把祖先键路径填进 {@code path}。 */
     private static Slot walk(YamlNode node, int line, int column, List<String> path, boolean inSeq) {
         SourceSpan span = node.span();
         if (!contains(span, line, column)) {
@@ -208,7 +177,6 @@ public final class CompletionContext {
                     return Slot.VALUE;
                 }
             }
-            // 光标在映射里但不在任何条目上（新的一行）：KEY
             return Slot.KEY;
         }
         if (node instanceof YamlSeq seq) {
@@ -237,12 +205,6 @@ public final class CompletionContext {
         return line != span.endLine() || column <= span.endColumn();
     }
 
-    /**
-     * 行内正在编辑的键。
-     *
-     * <p>三种形态：{@code key:}（值还没写）、{@code key: value}（值槽）、
-     * 以及 {@code ns:path:} 这种**键里带冒号**的（标签 id、`datapack:` 路径）。</p>
-     */
     private static String keyOnLine(String line, int character) {
         int limit = Math.min(character, line.length());
         String text = line.substring(0, limit);
@@ -272,7 +234,6 @@ public final class CompletionContext {
         int idx = text.indexOf(": ");
         return idx > 0 ? text.substring(0, idx).trim() : "";
     }
-    /** 顶层指令：向上找缩进为 0 的那一行。 */
     private static String directiveOf(LspFeatures.Doc doc, List<String> lines, int line) {
         for (int i = Math.min(line, lines.size() - 1); i >= 0; i--) {
             String text = lines.get(i);
@@ -287,7 +248,6 @@ public final class CompletionContext {
         return "";
     }
 
-    /** 调试用：{@code 指令/路径/槽位}。 */
     public static String describe(Ctx ctx) {
         return ctx.directive() + " | " + String.join("/", ctx.path())
                 + " | " + ctx.slot() + (ctx.flow() ? " | flow" : "");

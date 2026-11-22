@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
-/** 客户端资源清单（{@code client.json}）：纹理、模型、声音 id。 */
+/** Client asset snapshot for completion. */
 public final class ClientAssetsSnapshot {
 
     public static final ClientAssetsSnapshot INSTANCE = new ClientAssetsSnapshot();
@@ -66,7 +66,6 @@ public final class ClientAssetsSnapshot {
             loadedMtime = mtime;
             loaded = true;
         } catch (Exception ignored) {
-            // 没有客户端清单就退回不校验
         }
     }
 

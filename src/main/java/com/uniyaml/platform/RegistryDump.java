@@ -13,12 +13,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 
-/**
- * 把当前注册表导出成快照，供离线引用校验使用。
- *
- * <p>输出 {@code config/uniyaml/registry.json}。数据量在几千条量级，启动时执行一次，
- * 代价可以忽略。</p>
- */
+/** Exports the registry snapshot. */
 public final class RegistryDump {
 
     private RegistryDump() {
@@ -75,7 +70,6 @@ public final class RegistryDump {
             com.uniyaml.UniYamlCommon.LOGGER.warn("UniYAML: 写出注册表快照失败", e);
         }
 
-        // 物品显示名：服务端只能给英文，客户端会再写一份本地化的
         NameDump.write(file.getParent(), "en_us");
     }
 }

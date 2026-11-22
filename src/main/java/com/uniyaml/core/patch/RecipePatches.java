@@ -2,7 +2,7 @@ package com.uniyaml.core.patch;
 
 import java.util.List;
 
-/** 当前生效的配方补丁（脚本里的 {@code recipes_patch:}）。 */
+/** Patch results for a script set. */
 public final class RecipePatches {
 
     public static final RecipePatches INSTANCE = new RecipePatches();

@@ -1,6 +1,6 @@
 package com.uniyaml.core;
 
-/** 诊断级别。低置信度的契约信息只会产生 WARNING，不拦人。 */
+/** Diagnostic severity. */
 public enum Severity {
     ERROR("error"),
     WARNING("warning"),

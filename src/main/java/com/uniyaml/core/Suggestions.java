@@ -3,11 +3,7 @@ package com.uniyaml.core;
 import java.util.Collection;
 import java.util.Optional;
 
-/**
- * 拼写建议：把用户写的键和已知键做编辑距离比较，给出 did-you-mean。
- *
- * <p>这是降低摩擦最便宜的一招——大多数"写错"只是差一两个字母或大小写。</p>
- */
+/** Edit-distance suggestions for misspelled names. */
 public final class Suggestions {
 
     private Suggestions() {

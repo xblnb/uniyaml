@@ -4,18 +4,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
-/**
- * 条件求值器。
- *
- * <p>值域只有 Double / Boolean / String，足够表达"血量小于 10 且玩家有权限"这类判断，
- * 也避免了在 YAML 里引入一套对象模型。</p>
- */
+/** Evaluates event conditions. */
 public final class Evaluator {
 
     private Evaluator() {
     }
 
-    /** @param resolver 把 {@code player.health} 解析成实际值；缺失返回 null */
     public static Object eval(Expr expr, Function<String, Object> resolver) {
         return switch (expr) {
             case Expr.Lit literal -> literal.value();
@@ -99,7 +93,6 @@ public final class Evaluator {
         return value instanceof Number number ? number.doubleValue() : 0.0;
     }
 
-    /** 便于调试与 dry-run 输出。 */
     public static String describe(Object value) {
         if (value == null) {
             return "null";
@@ -110,7 +103,6 @@ public final class Evaluator {
         return String.valueOf(value);
     }
 
-    /** 所有条件都成立才返回 true（AND 语义）。 */
     public static boolean allConditions(List<EventBinding.Condition> conditions, Map<String, Object> values) {
         for (EventBinding.Condition condition : conditions) {
             if (!truthy(eval(condition.expr(), values::get))) {

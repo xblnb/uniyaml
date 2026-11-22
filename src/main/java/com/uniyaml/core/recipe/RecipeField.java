@@ -2,7 +2,7 @@ package com.uniyaml.core.recipe;
 
 import java.util.List;
 
-/** 配方类型里的一个字段。 */
+/** One field of a recipe type. */
 public record RecipeField(String name, RecipeKind kind, boolean required, List<String> enumValues, String doc) {
 
     public static RecipeField required(String name, RecipeKind kind, String doc) {

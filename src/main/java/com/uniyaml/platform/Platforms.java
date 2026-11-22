@@ -1,10 +1,6 @@
 package com.uniyaml.platform;
 
-/**
- * 当前加载器实现的持有者。
- *
- * <p>入口点（各加载器自己的类）在构造时调用 {@link #set}，之后共享代码只认这个接口。</p>
- */
+/** Current platform. */
 public final class Platforms {
 
     private static volatile Platform platform;

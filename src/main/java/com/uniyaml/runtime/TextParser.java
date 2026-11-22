@@ -4,12 +4,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 
-/**
- * 把脚本里的 {@code &a}/{@code §a} 颜色码转成 Minecraft 组件。
- *
- * <p>只支持传统颜色/格式码（0-9、a-f、k-o、r），够覆盖日常用法；
- * 不支持 hover/click 等富文本——那些应该走数据包或后续的富文本语法。</p>
- */
+/** Parses `&` color codes. */
 public final class TextParser {
 
     private TextParser() {

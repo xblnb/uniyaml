@@ -16,9 +16,9 @@ import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 
 /**
- * {@code /uniyaml reload [文件] | status | errors | docs [指令]}，权限等级 2。
+ * {@code /uniyaml reload [file] | status | errors | docs [directive]}, permission level 2.
  *
- * <p>聊天框只给com.uniyaml.core.Docs.fmt("谁错了、错在哪行", "what failed and where")，完整 caret 片段写进服务端日志。</p>
+ * <p>Chat shows only what failed and where; the full caret snippets go to the server log.</p>
  */
 public final class UniYamlCommand {
 
@@ -42,7 +42,6 @@ public final class UniYamlCommand {
                 .then(Commands.literal("errors").executes(UniYamlCommand::errors))
 ;
 
-        // 指令名作为字面量子命令注册：顺手获得 tab 补全，且不用引入参数类型
         LiteralArgumentBuilder<CommandSourceStack> docs =
                 Commands.literal("docs").executes(UniYamlCommand::listDocs);
         for (Directive directive : ScriptManager.INSTANCE.directives().all()) {
@@ -64,7 +63,7 @@ public final class UniYamlCommand {
     }
 
     private static int report(CommandContext<CommandSourceStack> context, ScriptManager.ReloadResult result) {
-        // 数据有变化就触发资源重载，否则配方/标签在游戏里不会更新（KubeJS 的 /reload 就是这个效果）
+        // Reload resources when content changed, otherwise recipes/tags never reach the game.
         if (result.contentChanged()) {
             ScriptManager.requestHandlerSuppression();
             context.getSource().getServer().reloadResources(
@@ -85,7 +84,6 @@ public final class UniYamlCommand {
                     "  " + diagnostic.span().shortLocation() + "  "
                             + diagnostic.code() + "  " + diagnostic.message()));
             if (diagnostic.hint() != null && !diagnostic.hint().isBlank()) {
-                // 只发第一行：聊天框里的提示要短，com.uniyaml.core.Docs.fmt("应该怎么写", "how to fix it")比错误码更有用
                 context.getSource().sendFailure(Component.literal(
                         "     → " + diagnostic.hint().split("\n", 2)[0]));
             }
@@ -182,7 +180,7 @@ public final class UniYamlCommand {
         com.uniyaml.core.contract.RecipeProbe probe =
                 new com.uniyaml.core.contract.RecipeProbe(oracle);
 
-        // 候选名现阶段来自原版基线；接入字节码提取后会扩大到 mod 自己的字段名
+        // Candidates come from the vanilla baseline for now; bytecode extraction can widen this.
         java.util.Set<String> candidates = new java.util.TreeSet<>();
         com.uniyaml.core.recipe.RecipeSchemas.all().forEach(type -> candidates.addAll(type.fieldNames()));
         candidates.add("bogus_field");

@@ -24,14 +24,7 @@ import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.resources.ResourceLocation;
 import org.slf4j.Logger;
 
-/**
- * 批量契约生成：读 {@code config/uniyaml/probe.txt}，逐类型探测并写出契约文件。
- *
- * <p>候选字段名与取值来自<b>真实配方 JSON</b>（所有数据包，包括其他模组的），
- * 所以枚举字段也能猜中；必填/可选仍由 codec 实测决定。</p>
- *
- * <p>文件：{@code probe.txt} 每行一个配方类型 id，或写 {@code auto} 自动发现。</p>
- */
+/** Runs `/uniyaml probe` against the live game. */
 public final class ContractProbeRunner {
 
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -41,7 +34,6 @@ public final class ContractProbeRunner {
     private ContractProbeRunner() {
     }
 
-    /** 探针尚未完成时，脚本初次加载不应把旧契约当成结论。 */
     public static boolean isPending(java.nio.file.Path configDir) {
         return Files.isRegularFile(configDir.resolve("uniyaml").resolve("probe.txt")) && !ready;
     }
@@ -127,7 +119,6 @@ public final class ContractProbeRunner {
                         Map<String, Map<String, Set<String>>> elementKeys) {
     }
 
-    /** 扫描所有配方 JSON：类型 -> 字段 -> 观察到的取值（含数组元素的键集合）。 */
     private static Scan scanObservedCandidates(MinecraftServer server) {
         Map<String, Map<String, List<Object>>> result = new TreeMap<>();
         Map<String, Map<String, Set<String>>> elementKeys = new TreeMap<>();
@@ -142,7 +133,6 @@ public final class ContractProbeRunner {
         }
 
         resources.forEach((location, resource) -> {
-            // 跳过本模组自己的命名空间：坏示例会污染契约的元素键集合
             if (location.getNamespace().equals("uniyaml")) {
                 return;
             }
@@ -181,14 +171,12 @@ public final class ContractProbeRunner {
                     }
                 });
             } catch (Exception ignored) {
-                // 单个坏文件不影响整体扫描
             }
         });
 
         return new Scan(result, elementKeys);
     }
 
-    /** 复杂值（地图列表）整体和内部元素都作为候选。 */
     private static List<Object> flatten(Object value) {
         List<Object> values = new ArrayList<>();
         values.add(value);

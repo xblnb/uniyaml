@@ -140,4 +140,7 @@ for (const line of javaBad.slice(0, 15)) {
 }
 const failed = lint.bad.length + schemaBad.length + contractsBad.length + ext.length > 0;
 console.log(failed ? 'I18N-AUDIT: FAILED' : 'I18N-AUDIT: OK');
+console.log('scope: user-facing runtime surfaces (diagnostics, CLI results, JSON Schema, contracts ' +
+    'report, extension, LSP). The *-check self-test harness in LintMain stays Chinese ' +
+    '(developer regression output).');
 process.exit(failed ? 1 : 0);

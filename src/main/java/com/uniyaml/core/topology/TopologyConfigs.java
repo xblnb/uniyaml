@@ -1,6 +1,6 @@
 package com.uniyaml.core.topology;
 
-/** 当前生效的拓扑例外配置（脚本里的 {@code topology:} 指令）。 */
+/** Parsed topology exceptions. */
 public final class TopologyConfigs {
 
     public static final TopologyConfigs INSTANCE = new TopologyConfigs();

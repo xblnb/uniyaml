@@ -13,18 +13,7 @@ import com.uniyaml.core.YamlNode;
 import com.uniyaml.core.YamlScalar;
 import com.uniyaml.core.YamlSeq;
 
-/**
- * 配方体的"数据包缩写"：把玩家常写的简写展开成真实数据包 JSON。
- *
- * <p>覆盖两类：</p>
- * <ul>
- *   <li>任意模组配方里的原料/产物简写：{@code minecraft:stone} → {@code {item: ...}}，
- *       {@code "#minecraft:planks"} → {@code {tag: ...}}，
- *       {@code {fluid: ..., amount: ...}} → NeoForge 的 single fluid 元素；</li>
- *   <li>机械动力序列装配：{@code assembly:} 展开成 {@code create:sequenced_assembly}
- *       所需的 sequence / transitional_item / loops / results。</li>
- * </ul>
- */
+/** Shorthand sugar normalization for recipes. */
 public final class RecipeSugar {
 
     private static final Set<String> INGREDIENT_KEYS = Set.of(
@@ -37,9 +26,7 @@ public final class RecipeSugar {
     private RecipeSugar() {
     }
 
-    // ---------------------------------------------------------------- 通用简写
 
-    /** 把未知/模组类型配方体的一个节点展开成纯 JSON。 */
     public static Object value(String key, YamlNode node) {
         if (node instanceof YamlScalar scalar) {
             Object raw = scalar.value();
@@ -105,12 +92,6 @@ public final class RecipeSugar {
         return value("results", node);
     }
 
-    /**
-     * 产物 id → 目标版本的物品栈形状。
-     *
-     * <p>1.21.1 是 {@code {"id": ...}}；1.20.1 是 {@code {"item": ...}}。
-     * 模组配方（Create 序列装配等）在两个版本上的 JSON 形状同样不同，所以走这里。</p>
-     */
     private static Map<String, Object> stackResult(String id) {
         return Map.of(com.uniyaml.core.McVersion.current().stackKey(), id);
     }
@@ -129,7 +110,6 @@ public final class RecipeSugar {
         return text.indexOf(':') > 0 && text.indexOf(' ') < 0;
     }
 
-    // ---------------------------------------------------------------- 序列装配
 
     /** {@code assembly:} → {@code create:sequenced_assembly}。 */
     public static boolean assembly(String id, YamlEntry assemblyEntry, Map<String, Object> json,

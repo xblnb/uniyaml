@@ -9,7 +9,7 @@ import java.util.Set;
 import com.uniyaml.core.FieldSpec;
 import com.uniyaml.core.ValueKind;
 
-/** 内置动作表。第一版只做"不需要复杂上下文"的动作。 */
+/** All event actions. */
 public final class ActionRegistry {
 
     private static final Map<String, ActionSpec> ACTIONS = new LinkedHashMap<>();

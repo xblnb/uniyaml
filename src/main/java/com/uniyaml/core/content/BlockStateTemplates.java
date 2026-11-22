@@ -7,12 +7,7 @@ import java.util.Map;
 
 import com.uniyaml.core.JsonWriter;
 
-/**
- * 复合方块 blockstate 变体表：由本地代码生成，不读取、不打包任何 Minecraft 原版资源。
- *
- * <p>这里只依据方块状态属性（facing/half/shape/powered/face/up）和模型命名约定
- * 生成 JSON；不复制原版 blockstate 文件。</p>
- */
+/** Blockstate templates for slabs, stairs, fences, walls, buttons and plates. */
 public final class BlockStateTemplates {
 
     private static final List<String> FACINGS = List.of("east", "south", "west", "north");
@@ -120,8 +115,7 @@ public final class BlockStateTemplates {
                 apply.put("y", rotations[i]);
             }
             apply.put("uvlock", true);
-            // JsonObjects（保序）：Map.of 的迭代顺序来自 JVM 内的随机盐，
-            // 同一个工程连续两次 --emit 会得到不同字节，哈希就不稳定了。
+            // JsonObjects keeps insertion order: Map.of iteration order depends on a per-JVM salt,
             parts.add(com.uniyaml.core.JsonObjects.object(
                     "when", com.uniyaml.core.JsonObjects.object(direction, "low"),
                     "apply", apply));

@@ -7,19 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * 用 oracle 主动探测一个类型的契约。
- *
- * <p>两步：</p>
- * <ol>
- *   <li><b>构造必填字段</b>：从只带 type 的文档开始，反复读
- *       {@code Missing required field: X}，为 X 试出合法取值，直到解析通过；</li>
- *   <li><b>发现可选字段</b>：把候选名字逐个塞进合法文档，被接受就是字段，
- *       {@code Unknown field} 就不是。</li>
- * </ol>
- *
- * <p>它不"推断"，它"实测"——所以字段集合与必填性由解析器本身保证。</p>
- */
+/** Extracts recipe shapes from real datapack files. */
 public final class RecipeProbe {
 
     private static final int MAX_ATTEMPTS = 32;
@@ -34,7 +22,6 @@ public final class RecipeProbe {
                 List.of("minecraft:stone"), Map.of("item", "minecraft:stone"));
     }
 
-    /** 用真实数据里观察到的取值做候选：枚举/字符串字段只有这样才能猜中。 */
     public ProbedContract probe(String typeId, java.util.Map<String, List<Object>> observed) {
         this.observedValues = observed == null ? java.util.Map.of() : observed;
         try {
@@ -67,8 +54,6 @@ public final class RecipeProbe {
 
             String name = missing.get();
             if (doc.containsKey(name)) {
-                // 同名再次报缺失 = 我们的值不被接受（常见于嵌套 codec 的内部字段），
-                // 继续加只会刷出几十个重复字段
                 notes.add("字段 `" + name + "` 重复要求缺失，停止（可能是嵌套结构）");
                 break;
             }
@@ -87,7 +72,6 @@ public final class RecipeProbe {
         }
         Map<String, Object> requiredDoc = new LinkedHashMap<>(doc);
 
-        // 可选字段：候选名逐个试
         for (String name : candidateNames) {
             if (name.equals("type") || name.startsWith("neoforge:") || doc.containsKey(name)) {
                 continue;
@@ -106,7 +90,6 @@ public final class RecipeProbe {
         return ProbedContract.of(typeId, fields, notes, example);
     }
 
-    /** 试探某个字段的合法取值：被接受，或错误不再是"类型不对"，就算找到了。 */
     private Optional<Object> findValue(String name, Map<String, Object> doc, String typeId) {
         for (Object candidate : candidatesFor(name)) {
             Map<String, Object> trial = new LinkedHashMap<>(doc);
@@ -119,8 +102,6 @@ public final class RecipeProbe {
 
             Optional<String> stillMissing = OracleMessage.missingField(result.error());
             if (stillMissing.isPresent() && stillMissing.get().equals(name)) {
-                // 加了同名顶层字段后仍在报它缺失：说明这是嵌套结构内部的字段，
-                // 不是这个类型的顶层字段。换下一个候选值；都不行就放弃。
                 continue;
             }
             if (stillMissing.isPresent()) {
@@ -129,12 +110,10 @@ public final class RecipeProbe {
             if (!OracleMessage.isTypeError(result.error())) {
                 return Optional.of(candidate);
             }
-            // 类型不对，试下一个候选值
         }
         return Optional.empty();
     }
 
-    /** 判断候选名字是不是这个类型的字段。 */
     private Optional<Object> tryOptional(String name, Map<String, Object> doc, String typeId) {
         for (Object candidate : candidatesFor(name)) {
             Map<String, Object> trial = new LinkedHashMap<>(doc);
@@ -154,12 +133,10 @@ public final class RecipeProbe {
                     || !OracleMessage.isTypeError(result.error())) {
                 return Optional.of(candidate);
             }
-            // 类型不对：换下一个值再试
         }
         return Optional.empty();
     }
 
-    /** 候选取值：先试真实数据里观察到的值，再用常见字段的直觉值兜底。 */
     private List<Object> candidatesFor(String name) {
         List<Object> merged = new java.util.ArrayList<>(observedValues.getOrDefault(name, List.of()));
         merged.addAll(builtinCandidatesFor(name));

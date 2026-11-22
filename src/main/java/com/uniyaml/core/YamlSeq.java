@@ -2,6 +2,6 @@ package com.uniyaml.core;
 
 import java.util.List;
 
-/** 序列节点。 */
+/** YAML sequence node. */
 public record YamlSeq(List<YamlNode> items, SourceSpan span) implements YamlNode {
 }

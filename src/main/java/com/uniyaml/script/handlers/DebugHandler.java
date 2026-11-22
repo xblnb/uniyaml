@@ -6,15 +6,7 @@ import com.uniyaml.script.ScriptContext;
 import com.uniyaml.script.ScriptHandler;
 import org.slf4j.Logger;
 
-/**
- * {@code debug} 指令：按级别输出带标记的日志，用于排查某段脚本是否被执行。
- *
- * <pre>
- * debug:
- *   name: "启动检查"
- *   level: warn     # info / warn / error
- * </pre>
- */
+/** `debug:` directive. */
 public final class DebugHandler implements ScriptHandler {
 
     private static final Logger LOGGER = LogUtils.getLogger();

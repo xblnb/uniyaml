@@ -20,30 +20,7 @@ import com.uniyaml.core.YamlNode;
 import com.uniyaml.core.YamlScalar;
 import com.uniyaml.core.YamlSeq;
 
-/**
- * {@code loot:} 指令：用几行 YAML 描述战利品表，编译成标准数据包 JSON。
- *
- * <pre>
- * loot:
- *   uniyaml:ruby_ore:            # 不带 `/`：方块掉落，写到 loot_table/blocks/ruby_ore.json
- *     drops:
- *       - item: uniyaml:ruby
- *         count: 1..3
- *         fortune: true
- *   minecraft:chests/simple_dungeon:   # 带 `/`：直接按战利品表路径写
- *     table: {...}                      # 完整表原样透传
- * </pre>
- *
- * <p>设计取舍：</p>
- * <ul>
- *   <li>简写只覆盖"最常见的方块掉落"，复杂表用 {@code table:} 原样写，不需要先用
- *       {@code datapack:} 再抄一遍路径；</li>
- *   <li>{@code drops} 里每一项是<b>独立</b>的一池（各自 rolls=1）；要"多选一"请用
- *       {@code table:} 写 weights；</li>
- *   <li>字段名、默认值都对齐 1.21.1 原版数据包的写法（silk_touch 的
- *       {@code match_tool} 断言、{@code explosion_decay} 函数等）。</li>
- * </ul>
- */
+/** Compiles `loot:` into loot tables and loot modifiers. */
 public final class LootCompiler {
 
     private static final Pattern ID = com.uniyaml.core.ResourceId.PATTERN;
@@ -57,7 +34,7 @@ public final class LootCompiler {
     private LootCompiler() {
     }
 
-    /** 编译结果：新建的表 + 对已有表的全局修饰（NeoForge GLM）。 */
+/** Compiles `loot:` into loot tables and loot modifiers. */
     public record Compiled(List<LootTable> tables, List<LootModifier> modifiers) {
     }
 
@@ -80,7 +57,6 @@ public final class LootCompiler {
         return new Compiled(List.copyOf(tables), List.copyOf(modifiers));
     }
 
-    /** 在已有战利品表上追加掉落（NeoForge 全局战利品修饰 + 子表）。 */
     private static void modify(YamlEntry entry, List<LootTable> tables,
                                List<LootModifier> modifiers, List<Diagnostic> diagnostics) {
         if (!(entry.value() instanceof YamlMap targets)) {
@@ -144,8 +120,8 @@ public final class LootCompiler {
             String slug = target.key().replace(':', '_').replace('/', '_') + "_" + index;
             String subTableId = "uniyaml:modify/" + slug;
             Map<String, Object> table = new LinkedHashMap<>();
-            // 1.21 没有 minecraft:generic 这个 param set；类型必须跟目标表一致，
-            // 否则整张子表加载失败，GLM 里的引用又变成 "Unknown registry key"
+            // 1.21 has no minecraft:generic param set; the type must match the target table, otherwise
+            // the sub-table fails to load and the GLM reference becomes "Unknown registry key".
             table.put("type", paramSetFor(target.key()));
             table.put("pools", pools);
             table.put("random_sequence", subTableId);
@@ -166,7 +142,6 @@ public final class LootCompiler {
         }
     }
 
-    /** 战利品表类型（LootContextParamSets）跟着目标表走。 */
     private static String paramSetFor(String tableId) {
         int colon = tableId.indexOf(':');
         String path = colon >= 0 ? tableId.substring(colon + 1) : tableId;
@@ -194,7 +169,6 @@ public final class LootCompiler {
         return "minecraft:empty";
     }
 
-    /** 在原始表上删/换/改 rolls，再整表替换。 */
     private static void structuralModify(YamlEntry target, YamlMap body,
                                          List<LootTable> tables,
                                          List<Diagnostic> diagnostics) {
@@ -381,7 +355,6 @@ public final class LootCompiler {
         return null;
     }
 
-    /** 键不带 `/` 时按方块掉落处理，带 `/` 时视为完整战利品表路径。 */
     public static String dataPath(String id) {
         int colon = id.indexOf(':');
         String namespace = id.substring(0, colon);
@@ -526,7 +499,6 @@ public final class LootCompiler {
         return new LootTable(id, path, JsonWriter.write(table), span);
     }
 
-    // ---------------------------------------------------------------- 掉落项
 
     private static Map<String, Object> pool(YamlNode node, String tableType, List<Diagnostic> diagnostics) {
         if (!(node instanceof YamlMap drop)) {
@@ -655,7 +627,7 @@ public final class LootCompiler {
                     "parameters", object("bonusMultiplier", 1)));
         }
 
-        // 方块掉落默认受爆炸衰减（和原版矿石一致）；非方块表默认不加
+        // Block drops decay in explosions by default (like vanilla ore); other tables do not.
         boolean explosionDecay = tableType.equals("minecraft:block");
         YamlEntry decayEntry = drop.entry("explosion_decay").orElse(null);
         if (decayEntry != null) {
@@ -679,7 +651,6 @@ public final class LootCompiler {
         return pool;
     }
 
-    /** 1.21.1 的精准采集断言：match_tool + 物品子谓词 enchantments。 */
     private static Map<String, Object> silkTouchCondition() {
         Map<String, Object> enchantment = object(
                 "enchantments", "minecraft:silk_touch",
@@ -690,7 +661,6 @@ public final class LootCompiler {
                 "predicate", object("predicates", predicates));
     }
 
-    // ---------------------------------------------------------------- 数量
 
     private static Object countOf(YamlNode node, List<Diagnostic> diagnostics) {
         if (node instanceof YamlScalar scalar) {
@@ -718,7 +688,6 @@ public final class LootCompiler {
                 return uniform(min, max, node.span(), diagnostics);
             }
             if (map.entry("type").isPresent()) {
-                // 完整数量提供器（例如 binomial）原样透传
                 RawJson.Result raw = RawJson.tree(map, diagnostics);
                 return raw.ok() ? raw.value() : null;
             }
@@ -759,9 +728,7 @@ public final class LootCompiler {
         return object("type", "minecraft:uniform", "min", min, "max", max);
     }
 
-    // ---------------------------------------------------------------- 条件
 
-    /** 掉落项上的条件：工具、附魔、击杀者、爆炸、概率。 */
     private static boolean extraConditions(YamlNode node, List<Object> out,
                                            List<Diagnostic> diagnostics) {
         if (!(node instanceof YamlSeq seq)) {
@@ -840,7 +807,6 @@ public final class LootCompiler {
                         }
                     }
                     case "min_level" -> {
-                        // 由 enchantment 读取
                     }
                     default -> {
                         diagnostics.add(Diagnostic.error("UY002", field.keySpan(),
@@ -855,7 +821,6 @@ public final class LootCompiler {
         return true;
     }
 
-    // ---------------------------------------------------------------- 取值工具
 
     private static String stringOf(YamlNode node) {
         return node instanceof YamlScalar scalar && scalar.value() instanceof String text ? text : null;
@@ -876,7 +841,6 @@ public final class LootCompiler {
                 ? value : null;
     }
 
-    /** 可选布尔：字段不存在返回 fallback；存在但类型错返回 null（并报错）。 */
     private static Boolean optBool(YamlMap map, String key, boolean fallback, List<Diagnostic> diagnostics) {
         YamlEntry entry = map.entry(key).orElse(null);
         if (entry == null) {
@@ -916,7 +880,6 @@ public final class LootCompiler {
         return null;
     }
 
-    /** 保序构造 JSON 对象：Map.of 的迭代顺序不保证，会让产物哈希不稳定。 */
     static Map<String, Object> object(Object... pairs) {
         return com.uniyaml.core.JsonObjects.object(pairs);
     }

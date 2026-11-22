@@ -17,7 +17,7 @@ import com.uniyaml.core.JsonCanonical;
 import com.uniyaml.core.contract.ContractValidator;
 import com.uniyaml.core.recipe.RecipeFilter;
 
-/** 把 {@link RecipePatch} 应用到配方快照上，产出覆盖用的数据包文件。 */
+/** Applies recipe patches to a baseline. */
 public final class RecipePatcher {
 
     private RecipePatcher() {
@@ -27,9 +27,6 @@ public final class RecipePatcher {
         return RecipePatches.INSTANCE.get();
     }
 
-    /**
-     * @return 覆盖文件：{@code data/<ns>/recipe/<path>.json} -> 改写后的 JSON
-     */
     public static Map<String, String> apply(Path baselineFile, List<RecipePatch> patches,
                                             List<Diagnostic> diagnostics) {
         Map<String, String> emitted = new LinkedHashMap<>();
@@ -119,7 +116,6 @@ public final class RecipePatcher {
         return emitted;
     }
 
-    /** 被 patch 的配方 id（用于避免基线+覆盖重复计入拓扑）。 */
     public static Set<String> patchedIds(Path baselineFile, List<RecipePatch> patches) {
         Set<String> ids = new LinkedHashSet<>();
         if (patches.isEmpty() || baselineFile == null || !Files.isRegularFile(baselineFile)) {
@@ -141,7 +137,6 @@ public final class RecipePatcher {
                 }
             }
         } catch (Exception ignored) {
-            // 读失败就当没有
         }
         return ids;
     }

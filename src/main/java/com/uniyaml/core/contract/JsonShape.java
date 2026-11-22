@@ -1,6 +1,6 @@
 package com.uniyaml.core.contract;
 
-/** 探测出来的 JSON 形状。只区分到"能据此构造值"的粒度。 */
+/** Shape of a JSON value. */
 public enum JsonShape {
     STRING("字符串"),
     NUMBER("数字"),

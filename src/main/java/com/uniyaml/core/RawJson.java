@@ -5,12 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * YAML 节点 → 纯 JSON 值（Map / List / String / Number / Boolean / null）。
- *
- * <p>{@code datapack} 的原样透传、{@code loot} 的 {@code table:} 逃生口、
- * {@code worldgen} 的原始特征都走这一份转换：只做类型收敛，不猜字段。</p>
- */
+/** Converts YAML nodes to plain JSON values. */
 public final class RawJson {
 
     private RawJson() {

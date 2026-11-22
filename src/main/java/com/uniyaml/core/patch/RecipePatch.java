@@ -16,13 +16,7 @@ import com.uniyaml.core.YamlSeq;
 import com.uniyaml.core.recipe.RecipeFilter;
 import com.uniyaml.core.recipe.RecipeFilterParser;
 
-/**
- * 批量改写基线配方：{@code replace_input} / {@code replace_output}。
- *
- * <p>与 KubeJS 的 {@code event.replaceInput} 语义一致，但实现是<b>数据面</b>：
- * 从配方快照里取出完整 JSON，按字段原位替换，再以同名 id 写回我们的数据包
- * （我们的包在最顶层，因此覆盖原配方）。</p>
- */
+/** One `recipes_patch:` entry. */
 public record RecipePatch(RecipeFilter match, List<Replacement> inputs, List<Replacement> outputs,
                           SourceSpan span) {
 
@@ -149,7 +143,6 @@ public record RecipePatch(RecipeFilter match, List<Replacement> inputs, List<Rep
                 .orElse(null);
     }
 
-    /** 对一份配方 JSON 应用替换，返回替换次数（不修改输入，返回新结构）。 */
     @SuppressWarnings("unchecked")
     public Map<String, Object> apply(Map<String, Object> json) {
         int[] counter = {0};
@@ -207,12 +200,10 @@ public record RecipePatch(RecipeFilter match, List<Replacement> inputs, List<Rep
         }
         return result;
     }
-    /** 只用于调试：展示这条补丁。 */
     public String describe() {
         return match.describe() + " → inputs " + inputs.size() + " / outputs " + outputs.size();
     }
 
-    /** 构造一条空补丁（供测试）。 */
     public static RecipePatch of(RecipeFilter match, List<Replacement> inputs,
                                  List<Replacement> outputs, SourceSpan span) {
         return new RecipePatch(match, inputs, outputs, span);

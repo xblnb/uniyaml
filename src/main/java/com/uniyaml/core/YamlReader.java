@@ -24,18 +24,13 @@ import org.yaml.snakeyaml.nodes.ScalarNode;
 import org.yaml.snakeyaml.nodes.SequenceNode;
 import org.yaml.snakeyaml.nodes.Tag;
 
-/**
- * YAML -> {@link YamlNode}，保留行列、检测重复键。
- *
- * <p>用 {@code compose()} 而不是 {@code load()}：前者给出节点树和 Mark，
- * 后者直接给 Java 对象，位置信息全部丢失。</p>
- */
+/** YAML -> node tree with spans, using a safe constructor. */
 public final class YamlReader {
 
     private YamlReader() {
     }
 
-    /** 读取结果：成功时 root 非空；致命语法错误时 root 为 null，错误在 diagnostics 里。 */
+/** YAML -> node tree with spans, using a safe constructor. */
     public record ReadResult(YamlNode root, List<Diagnostic> diagnostics) {
     }
 
@@ -45,6 +40,10 @@ public final class YamlReader {
 
         try (Reader reader = new StringReader(source.text())) {
             LoaderOptions options = new LoaderOptions();
+            // Defensive limits: alias bombs, deep nesting and huge files are rejected while parsing.
+            options.setMaxAliasesForCollections(64);
+            options.setNestingDepthLimit(50);
+            options.setCodePointLimit(4 * 1024 * 1024);
             DumperOptions dumper = new DumperOptions();
             root = new Yaml(new SafeConstructor(options), new Representer(dumper), dumper,
                     options, new Yaml12Resolver()).compose(reader);
@@ -80,7 +79,6 @@ public final class YamlReader {
                 String key = keyText(tuple.getKeyNode());
                 YamlNode value = convert(file, tuple.getValueNode(), constructor, diagnostics);
 
-                // YAML 合并键：<<: *anchor / <<: [*a, *b]
                 if (key.equals("<<")) {
                     merges.add(value);
                     continue;
@@ -99,7 +97,6 @@ public final class YamlReader {
                 return new YamlMap(List.copyOf(entries), span);
             }
 
-            // 显式写的键优先，合并进来的只补缺
             Set<String> present = new HashSet<>();
             entries.forEach(entry -> present.add(entry.key()));
 
@@ -135,7 +132,6 @@ public final class YamlReader {
         throw new IllegalStateException("未支持的 YAML 节点类型: " + node.getClass().getName());
     }
 
-    /** 展开合并键：映射直接合并，映射列表按顺序合并（先出现的优先）。 */
     private static void collectMerge(YamlNode merge, Set<String> present,
                                      List<YamlEntry> out, List<Diagnostic> diagnostics) {
         if (merge instanceof YamlMap map) {
@@ -213,10 +209,6 @@ public final class YamlReader {
         return "YAML 语法错误";
     }
 
-    /**
-     * SnakeYAML 2.x 把 {@code construct} 收成了 protected 的 {@code constructObject}，
-     * 这里继承出来，只用于给标量做隐式类型解析（"200" -> Integer，"true" -> Boolean）。
-     */
     private static final class ScalarConstructor extends SafeConstructor {
 
         ScalarConstructor(LoaderOptions options) {
@@ -224,8 +216,6 @@ public final class YamlReader {
         }
 
         Object constructScalarValue(Node node) {
-            // SnakeYAML 的 ConstructYamlInt 只认 0x/0b/0 前缀，不认 YAML 1.2 的 0o，
-            // 而且会把 012 当八进制；这里按 1.2 core 自己解析整数。
             if (node instanceof ScalarNode scalar && Tag.INT.equals(scalar.getTag())) {
                 String text = scalar.getValue().replace("_", "");
                 try {
@@ -254,7 +244,7 @@ public final class YamlReader {
                         return value;
                     }
                 } catch (NumberFormatException ignored) {
-                    // 交给 SnakeYAML 兜底
+                    // fall back to SnakeYAML
                 }
             }
             return constructObject(node);

@@ -4,18 +4,7 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * 从 DFU 的报错文本里抠出结构化信息。
- *
- * <p>不同版本的 DFU 文案不同，这里同时兼容：</p>
- * <ul>
- *   <li>旧版：{@code Missing required field: pattern}、{@code Unknown field: foo}；</li>
- *   <li>1.21.1 实测：{@code No key results in MapLike[{...}]; No key ingredients in ...}
- *       ——多个缺失字段用 {@code ; } 串起来。</li>
- * </ul>
- *
- * <p>匹配不上时探测会安全地放弃（返回空），而不是瞎猜。</p>
- */
+/** One oracle verdict from the game. */
 public final class OracleMessage {
 
     private static final Pattern MISSING = Pattern.compile(

@@ -5,7 +5,7 @@ import java.util.Map;
 import net.minecraft.server.level.ServerPlayer;
 
 
-/** 一次事件派发的上下文：属性值、触发玩家（可能为空）、可取消句柄。 */
+/** Per-event context. */
 public final class EventContext {
 
     private final Map<String, Object> values;
@@ -35,7 +35,6 @@ public final class EventContext {
         return cancelled;
     }
 
-    /** 所有动作执行完后由派发器调用：真正取消事件。 */
     public void applyCancellation() {
         if (cancelled && cancelAction != null) {
             cancelAction.run();

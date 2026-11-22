@@ -1,23 +1,8 @@
 package com.uniyaml.core;
 
-/**
- * 首次运行写进 {@code config/uniyaml/scripts/example.yaml} 的示例。
- *
- * <p>这是"不读文档也能在 5 分钟内改一条配方"的入口，所以内容必须是：</p>
- * <ul>
- *   <li><b>能直接跑</b>——一份合法、无害的配方（新增一条火把配方）；</li>
- *   <li><b>改一个数字就能看到效果</b>——{@code count: 1} 改成 {@code 4}；</li>
- *   <li><b>自带下一步</b>——注释里写清 {@code /uniyaml reload} 和 {@code /uniyaml docs}；</li>
- *   <li><b>自带补全</b>——{@code yaml-language-server} 的 {@code $schema} 相对路径，
- *       和 README 里的示例脚本用同一套。</li>
- * </ul>
- *
- * <p>放在 core 里而不是 {@code ScriptManager}：CLI 的 {@code --scaffold} 要写出同一份内容，
- * 测试才能验证"玩家看到的就是我们验证过的"。</p>
- */
+/** The example script written on first run. */
 public final class ExampleScript {
 
-    /** 脚本目录下的文件名。 */
     public static final String FILE_NAME = "example.yaml";
 
     private ExampleScript() {

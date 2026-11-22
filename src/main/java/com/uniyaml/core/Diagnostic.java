@@ -1,16 +1,8 @@
 package com.uniyaml.core;
 
-/**
- * 一条诊断。带错误码、位置、可选提示。
- *
- * <p>错误码是稳定契约，文档和 issue 都可以按码检索：
- * UY001 未知指令、UY002 未知字段、UY003 缺少必填字段、
- * UY004 类型不匹配、UY005 语法错误、UY006 枚举取值非法、
- * UY007 根节点不是映射、UY008 重复键。</p>
- */
+/** One diagnostic: stable UY code, span, message and optional hint. */
 public record Diagnostic(String code, Severity severity, SourceSpan span, String message, String hint) {
 
-    /** 构造时把消息/提示过一次中英对照：所有产生诊断的地方都自动受益。 */
     public Diagnostic {
         message = DocsMsg.msg(message);
         hint = DocsMsg.msg(hint);
@@ -33,15 +25,15 @@ public record Diagnostic(String code, Severity severity, SourceSpan span, String
     }
 
     /**
-     * 渲染成带 caret 的片段，示例：
+     * Renders as a caret snippet, e.g.:
      *
      * <pre>
-     * error[UY002]: 未知字段 `process_time`
+     * error[UY002]: unknown field `process_time`
      *   --> script.yaml:7:5
      *    |
      *  7 |     process_time: 200
      *    |     ^^^^^^^^^^^^
-     *    = 提示: 可用字段: processing_time
+     *    = Hint: available fields: processing_time
      * </pre>
      */
     public String render(SourceFile source) {

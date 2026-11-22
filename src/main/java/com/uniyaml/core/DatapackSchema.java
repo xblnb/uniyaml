@@ -7,15 +7,9 @@ import java.util.Set;
 
 import com.uniyaml.core.registry.RegistrySnapshot;
 
-/**
- * 原生数据包里"目录 + JSON 形状"的轻量校验。
- *
- * <p>这里只做本地能确定的事：路径是否落在合法目录、必填字段是否存在、标签里的
- * 物品/方块/流体 id 是否在注册表快照里。至于每个模组自定义注册表的内容，留给契约/游戏。</p>
- */
+/** Small schema for raw datapack JSON paths. */
 public final class DatapackSchema {
 
-    /** 1.21.1 常见数据包目录；也用于补全和路径简写的识别。 */
     public static final List<String> DIRECTORIES = List.of(
             "advancement", "loot_table", "recipe", "predicate", "item_modifier", "function",
             "tags/item", "tags/block", "tags/entity_type", "tags/fluid", "tags/game_event",
@@ -32,7 +26,6 @@ public final class DatapackSchema {
     private DatapackSchema() {
     }
 
-    /** 目录部分，例如 {@code tags/item}、{@code loot_table}。 */
     public static String directoryOf(String path) {
         String rest = path;
         int slash = rest.indexOf('/');
@@ -239,7 +232,6 @@ public final class DatapackSchema {
         }
     }
 
-    /** 路径简写：{@code advancement/foo} → {@code data/<ns>/advancement/foo.json}。 */
     public static String fullPath(String key, String namespace) {
         String text = key.trim();
         String ns = namespace == null || namespace.isBlank() ? "uniyaml" : namespace;
@@ -255,7 +247,6 @@ public final class DatapackSchema {
             ns = text.substring(0, colon);
             text = text.substring(colon + 1);
         }
-        // 简写也接受 1.20.1 的复数目录（loot_tables/... 与 loot_table/... 等价）
         String canonical = canonicalShorthand(text);
         String dir = directoryOf("data/x/" + canonical);
         if (!knownDirectory(dir)) {
@@ -271,7 +262,6 @@ public final class DatapackSchema {
         return adaptPath("data/" + ns + "/" + rest + (isFunction ? ".mcfunction" : ".json"));
     }
 
-    /** 把简写里的目录名归一到 1.21 写法：{@code loot_tables/x} → {@code loot_table/x}。 */
     private static String canonicalShorthand(String text) {
         int slash = text.indexOf('/');
         if (slash <= 0) {
@@ -291,12 +281,6 @@ public final class DatapackSchema {
         return com.uniyaml.core.McVersion.canonicalDir(head) + "/" + rest;
     }
 
-    /**
-     * 把 {@code data/<ns>/<dir>/...} 的目录段换成目标版本的写法。
-     *
-     * <p>用户可能照 1.20.1 的资料写 {@code loot_tables/}，也可能照 1.21 写
-     * {@code loot_table/}；产物必须符合目标版本，所以统一在这里改写。</p>
-     */
     public static String adaptPath(String path) {
         com.uniyaml.core.McVersion version = com.uniyaml.core.McVersion.current();
         if (path.startsWith("assets/")) {

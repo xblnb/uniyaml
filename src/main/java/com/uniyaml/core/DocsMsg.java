@@ -1,18 +1,9 @@
 package com.uniyaml.core;
 
-/**
- * UY 诊断消息的中英对照：按<b>片段</b>替换（从长到短），所以既能翻整句，
- * 也能翻"前缀 + 值 + 后缀"这种拼出来的消息。
- *
- * <p>为什么用片段替换而不是逐条改写调用点：诊断消息有几百处、且到处是
- * {@code "配方 `" + id + "` 的字段 `" + name + "`"} 这种拼接；在 {@link Diagnostic}
- * 构造时统一过一遍，新加的消息也会自动受益，英文模式不会再漏中文。</p>
- */
+/** Fragment table that translates UY diagnostic messages. */
 public final class DocsMsg {
 
-    /** 片段对：{zh, en}。按字符串长度从长到短匹配，避免短片段吃掉长片段。 */
     private static final String[][] PAIRS = {
-            // ---- 通用 ----
             {"UniYAML 已加载", "UniYAML loaded"},
             {"启动检查", "startup check"},
             {"红宝石块", "Ruby Block"},
@@ -65,7 +56,6 @@ public final class DocsMsg {
             {"例如 ", "e.g. "},
             {"例如：", "e.g.:"},
 
-            // ---- 配方 ----
             {"配方 id `", "Recipe id `"},
             {"配方类型 `", "Recipe type `"},
             {"配方 `", "Recipe `"},
@@ -148,7 +138,6 @@ public final class DocsMsg {
         return copy;
     }
 
-    /** 英文环境：把消息里的中文片段换成英文（整句也会命中）；中文环境原样返回。 */
     public static String msg(String text) {
         if (text == null || text.isEmpty() || Docs.lang() == Docs.Lang.ZH) {
             return text;

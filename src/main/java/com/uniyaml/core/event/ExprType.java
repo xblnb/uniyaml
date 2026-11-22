@@ -1,6 +1,6 @@
 package com.uniyaml.core.event;
 
-/** 表达式里的值类型。只有三种，够用且好报错。 */
+/** Type of an expression value. */
 public enum ExprType {
     NUMBER("数字"),
     BOOLEAN("布尔值"),

@@ -7,12 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * 汉字 → 拼音（无声调）。资源来自 {@code /uniyaml-pinyin.tsv}，约 2 万个常用字。
- *
- * <p>用于"输入 boli / bl 也能搜到玻璃"。拼音表是一次性生成的静态数据，
- * 运行时不依赖任何第三方库。</p>
- */
+/** Chinese pinyin index for fuzzy search. */
 public final class Pinyin {
 
     private static volatile Map<Character, String> table;
@@ -20,12 +15,10 @@ public final class Pinyin {
     private Pinyin() {
     }
 
-    /** 全拼，小写，非汉字字符原样保留（英文名可混搜）。 */
     public static String full(String text) {
         return convert(text, false);
     }
 
-    /** 首字母，例如 玻璃 → bl，安山合金 → ashj。 */
     public static String initials(String text) {
         return convert(text, true);
     }
@@ -74,7 +67,6 @@ public final class Pinyin {
                     }
                 }
             } catch (Exception ignored) {
-                // 没有拼音表就退化成"只按中文/英文名搜"
             }
             table = loaded;
             return loaded;
@@ -93,7 +85,6 @@ public final class Pinyin {
                 return java.nio.file.Files.newInputStream(fallback);
             }
         } catch (Exception ignored) {
-            // 离线 CLI 没有资源目录时忽略
         }
         return null;
     }

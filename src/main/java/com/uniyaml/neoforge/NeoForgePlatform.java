@@ -31,20 +31,13 @@ import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
-/**
- * NeoForge 适配层。
- *
- * <p>这里只做三件加载器相关的事：配置目录、当前服务端、物品/方块注册。
- * 其余逻辑（脚本编译、数据包、命令、重载）全部在共享代码里。</p>
- */
+/** NeoForge platform bindings. */
 public final class NeoForgePlatform implements Platform {
 
     private IEventBus modBus;
 
-    /** 模组构造期调用：读取启动期内容并注册。 */
     public void init(IEventBus modEventBus) {
         this.modBus = modEventBus;
-        // 数据包语法按真实游戏版本走（1.20.1 复数目录 + item 字段，1.21.1 单数 + id）
         CommonHooks.detectTargetVersion();
 
         ContentBootstrap.Content content =
@@ -140,7 +133,7 @@ public final class NeoForgePlatform implements Platform {
         return new com.uniyaml.probe.RecipeCodecOracle(registries);
     }
 
-    // NeoForge 有 Recipe.CONDITIONAL_CODEC，契约可以真机探测；Fabric 侧保持不支持
+    // NeoForge has Recipe.CONDITIONAL_CODEC, so contracts can be probed; Fabric stays unsupported.
     @Override
     public boolean refreshContracts(net.minecraft.server.MinecraftServer server) {
         return com.uniyaml.probe.ContractProbeRunner.runIfConfigured(server);
@@ -174,7 +167,6 @@ public final class NeoForgePlatform implements Platform {
         }
 
         Tier tier = tier(def.tier());
-        // 构造器签名两版不同（1.20.1 还要显式伤害/攻速），交给版本适配层
         Item tool = com.uniyaml.platform.ToolItems.create(def.tool(), tier, properties);
         return tool == null ? new Item(properties) : tool;
     }

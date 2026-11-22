@@ -3,17 +3,9 @@ package com.uniyaml.core.vars;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * 持久变量：跨事件、跨重载、跨重启都保留的全局键值（数值）。
- *
- * <p>只支持数值：定位是计数器、进度、冷却，而不是通用状态容器。
- * 需要字符串的场景应该用数据包或后续的玩家数据。</p>
- *
- * <p>刻意不依赖 Minecraft：序列化、求值语义都能离线测。</p>
- */
+/** Persistent world variables. */
 public final class Variables {
 
-    /** 全局实例：一个服务器进程一份，持久化由 {@code VariableStore} 负责。 */
     public static final Variables INSTANCE = new Variables();
 
     private final Map<String, Double> values = new LinkedHashMap<>();
@@ -47,14 +39,12 @@ public final class Variables {
         values.clear();
     }
 
-    /** 供表达式求值用：把变量铺成 {@code vars.<name>} 前缀的键。 */
     public Map<String, Object> asEvaluationValues() {
         Map<String, Object> result = new LinkedHashMap<>();
         values.forEach((name, value) -> result.put("vars." + name, value));
         return result;
     }
 
-    /** 规范 JSON（键排序，便于 diff 与稳定存储）。 */
     public String toJson() {
         StringBuilder out = new StringBuilder("{\n");
         var names = values.keySet().stream().sorted().toList();
@@ -72,7 +62,6 @@ public final class Variables {
         return out.toString();
     }
 
-    /** 解析 {@link #toJson()} 的输出；容错为"读不懂就当空"。 */
     public static Variables fromJson(String json) {
         Variables variables = new Variables();
         if (json == null || json.isBlank()) {

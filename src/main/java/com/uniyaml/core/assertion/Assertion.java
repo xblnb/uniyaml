@@ -11,24 +11,13 @@ import com.uniyaml.core.YamlNode;
 import com.uniyaml.core.YamlScalar;
 import com.uniyaml.core.YamlSeq;
 
-/**
- * 断言：固定谓词 + 参数，<b>不是</b>表达式语言。
- *
- * <p>允许的谓词（其它一律报错）：</p>
- * <ul>
- *   <li>{@code no_recipe_outputs: [物品 id]}</li>
- *   <li>{@code every_item_has_lang: [语言代码]}</li>
- *   <li>{@code no_cycle_outside: [[物品 id, ...]]}</li>
- *   <li>{@code all_references_exist: true}</li>
- * </ul>
- */
+/** Declarative `assert:` predicates. */
 public record Assertion(String kind, List<String> items, List<String> langs,
                         List<List<String>> cycles, SourceSpan span) {
 
     public static final List<String> KINDS = List.of(
             "no_recipe_outputs", "every_item_has_lang", "no_cycle_outside", "all_references_exist");
 
-    /** 解析 {@code assert:} 的列表。 */
     public static List<Assertion> parse(YamlNode node, List<Diagnostic> diagnostics) {
         if (!(node instanceof YamlSeq seq)) {
             diagnostics.add(Diagnostic.error("UY004", node.span(), "`assert` 期望列表"));

@@ -10,27 +10,7 @@ import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
 
-/**
- * 一份可分享的契约文件（JSON）。
- *
- * <p>文件自带版本绑定：Minecraft 版本、加载器、加载器版本、以及各 mod 的版本。
- * 版本对不上的文件整体拒绝——这是com.uniyaml.core.Docs.fmt("数据化契约", "datapack contract")能安全共享的前提。</p>
- *
- * <pre>
- * {
- *   "schema": "uniyaml/contracts@1",
- *   "minecraft": "1.21.1",
- *   "loader": "neoforge",
- *   "loaderVersion": "21.1.251",
- *   "modVersions": { "create": "6.0.4" },
- *   "tier": "community",
- *   "contracts": [
- *     { "id": "create:crushing", "kind": "recipe_type",
- *       "fields": [ { "name": "ingredients", "shape": "array", "required": true, "confidence": 1.0 } ] }
- *   ]
- * }
- * </pre>
- */
+/** Reads and writes contract files. */
 public record ContractFile(String schema, String minecraft, String loader, String loaderVersion,
                            Map<String, String> modVersions, TrustTier tier, String origin,
                            List<ContractEntry> entries) {

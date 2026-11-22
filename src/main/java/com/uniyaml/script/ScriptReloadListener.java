@@ -11,14 +11,7 @@ import net.minecraft.util.profiling.ProfilerFiller;
 
 import org.slf4j.Logger;
 
-/**
- * 把脚本重载挂进 Minecraft 的资源重载流程，这样原版 {@code /reload} 也会带上脚本。
- *
- * <p>关键细节：NeoForge 把 mod 监听器<b>追加在原版监听器之后</b>
- * （{@code new ArrayList<>(listeners())} 再 {@code addAll}），所以本监听器执行时
- * 配方管理器已经读完数据了。如果这次重载真的改了内容，就再触发一次资源重载——
- * 第二次读到的才是新内容。用内容哈希判断，避免无意义的重复重载。</p>
- */
+/** Hooks script loading into the resource reload. */
 public final class ScriptReloadListener extends SimplePreparableReloadListener<Void> {
 
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -37,7 +30,7 @@ public final class ScriptReloadListener extends SimplePreparableReloadListener<V
             return;
         }
 
-        // 我们自己触发的资源重载会预先打标记：只需刷新数据，不必再跑一遍运行时指令
+        // Our own reload is pre-marked: refresh data, do not run runtime directives again.
         boolean skipHandlers = ScriptManager.consumeHandlerSuppression();
         Path contracts = com.uniyaml.platform.Platforms.get().configDir()
                 .resolve("uniyaml/contracts");
@@ -52,8 +45,7 @@ public final class ScriptReloadListener extends SimplePreparableReloadListener<V
         com.uniyaml.core.contract.ContractLibrary.INSTANCE.setLenient(noContracts);
         ScriptManager.ReloadResult result = ScriptManager.INSTANCE.reload(server, null, !skipHandlers);
 
-        // 配方移除由 tick 代际检测驱动（RecipeRemover.onServerTick），
-        // 不在这里做——监听器顺序与跨 tick 重载都不可靠
+        // Not here: listener order and cross-tick reloads are unreliable.
 
         if (skipHandlers || !result.contentChanged() || !FOLLOW_UP.compareAndSet(false, true)) {
             return;

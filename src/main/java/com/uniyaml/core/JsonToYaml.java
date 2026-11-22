@@ -5,18 +5,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 把数据包 JSON 写成块状 YAML（用于"用真实示例填充"）。
- *
- * <p>只处理配方里会出现的值：字符串、数字、布尔、列表、映射。字符串按需加引号，
- * 物品 id（{@code minecraft:stone}）保持不加引号。</p>
- */
+/** Renders JSON back as YAML for docs and tests. */
 public final class JsonToYaml {
 
     private JsonToYaml() {
     }
 
-    /** 喂一个 JSON 对象，返回不带外层缩进的 YAML 行。 */
     public static List<String> lines(Object value) {
         List<String> out = new ArrayList<>();
         if (value instanceof Map<?, ?> map) {
@@ -29,7 +23,6 @@ public final class JsonToYaml {
         return out;
     }
 
-    /** 配方体：去掉 {@code type}，其余字段按 YAML 输出。 */
     public static List<String> recipeBody(Map<?, ?> json) {
         Map<Object, Object> copy = new LinkedHashMap<>(json);
         copy.remove("type");

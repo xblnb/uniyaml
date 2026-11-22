@@ -15,27 +15,9 @@ import com.uniyaml.core.YamlScalar;
 import com.uniyaml.core.YamlSeq;
 import com.uniyaml.core.registry.RegistrySnapshot;
 
-/**
- * 声明式生成器：{@code generate:} 按数据源批量展开成普通指令。
- *
- * <p>只做 <b>${变量} 替换</b>——没有算术、没有条件、没有方法调用。
- * 这样展开结果在编译期完全可枚举，schema/契约/引用校验都能照常工作。</p>
- *
- * <pre>
- * generate:
- *   - for_each:
- *       items: [minecraft:iron_ingot, minecraft:gold_ingot]
- *     as: metal
- *     recipes:
- *       "uniyaml:smelt_${path}":
- *         type: minecraft:smelting
- *         ingredient: {item: "${metal}"}
- *         result: {id: "minecraft:iron_ingot"}
- * </pre>
- */
+/** Expands `generate:` blocks into directives. */
 public final class GeneratorExpander {
 
-    /** 允许的数据源键。 */
     private static final List<String> SOURCES = List.of("items", "tag");
 
     private GeneratorExpander() {
@@ -98,7 +80,6 @@ public final class GeneratorExpander {
         return result;
     }
 
-    /** 返回数据源里的一个或多个值；失败返回 null。 */
     private static List<String> expandSource(YamlMap block, YamlEntry entry, List<Diagnostic> diagnostics) {
         YamlEntry forEach = block.entry("for_each").orElse(null);
         if (forEach == null) {
@@ -166,7 +147,6 @@ public final class GeneratorExpander {
         return null;
     }
 
-    /** item id -> 替换 token：full / path / namespace。 */
     private static List<String> tokenize(String value) {
         String namespace = value.contains(":") ? value.substring(0, value.indexOf(':')) : "minecraft";
         String path = value.contains(":") ? value.substring(value.indexOf(':') + 1) : value;
@@ -222,7 +202,6 @@ public final class GeneratorExpander {
         return result;
     }
 
-    /** 供测试用：检查替换语法是否符合"只替换、不计算"。 */
     public static boolean isPlainSubstitution(String text) {
         int index = text.indexOf("${");
         while (index >= 0) {

@@ -8,17 +8,7 @@ import com.uniyaml.script.ScriptContext;
 import com.uniyaml.script.ScriptHandler;
 import org.slf4j.Logger;
 
-/**
- * {@code log} 指令：把脚本里的信息打到日志，用于验证脚本目录、热重载是否生效。
- *
- * <pre>
- * log:
- *   - "UniYAML 已加载"
- *   - "第二条"
- * </pre>
- *
- * 也接受单个字符串：{@code log: "hello"}。取值形状已在编译期校验，这里不再判断类型。
- */
+/** `log:` directive. */
 public final class LogHandler implements ScriptHandler {
 
     private static final Logger LOGGER = LogUtils.getLogger();

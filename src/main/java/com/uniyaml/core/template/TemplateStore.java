@@ -13,15 +13,7 @@ import com.uniyaml.core.YamlNode;
 import com.uniyaml.core.YamlScalar;
 import com.uniyaml.core.YamlSeq;
 
-/**
- * 具名模板库：{@code _templates:} 里定义的片段，可被任意文件用 {@code template: 名字} 引用。
- *
- * <p>为什么不用 YAML 锚点就够了：锚点只在同一文档内有效，而整合包的模板需要
- * 跨文件复用（基础包定义、补丁包引用）。这里在锚点之上补了"按名字跨文件引用"。</p>
- *
- * <p>字段的来源位置保留模板定义处的 span——诊断会指向"这个字段来自模板 X 的哪一行"，
- * 这正是数据比代码强的地方：来源链是结构化的。</p>
- */
+/** User-defined script templates. */
 public final class TemplateStore {
 
     public record Template(String name, YamlMap body, SourceSpan origin) {
@@ -45,7 +37,6 @@ public final class TemplateStore {
         templates.clear();
     }
 
-    /** 收集某个文件根节点里的 {@code _templates:}；重复定义保留第一个并告警。 */
     public void collect(YamlNode root, List<Diagnostic> diagnostics) {
         if (!(root instanceof YamlMap map)) {
             return;
@@ -77,7 +68,6 @@ public final class TemplateStore {
         }
     }
 
-    /** 模板签名：参与编译缓存键，模板变了必须重新编译。 */
     public String signature() {
         StringBuilder text = new StringBuilder();
         templates.values().forEach(template -> text.append(template.name()).append('=')
@@ -85,9 +75,7 @@ public final class TemplateStore {
         return text.toString();
     }
 
-    // ---------------------------------------------------------------- 展开
 
-    /** 递归展开所有含 {@code template}/{@code templates} 的映射。 */
     public YamlNode expand(YamlNode node, List<Diagnostic> diagnostics) {
         return expand(node, diagnostics, new ArrayList<>());
     }
@@ -117,7 +105,6 @@ public final class TemplateStore {
             return node;
         }
 
-        // 先展开子节点
         List<YamlEntry> children = new ArrayList<>();
         for (YamlEntry entry : map.entries()) {
             children.add(new YamlEntry(entry.key(), entry.keySpan(),
@@ -127,7 +114,6 @@ public final class TemplateStore {
 
         YamlEntry reference = expanded.entry("template").orElse(null);
         YamlEntry references = expanded.entry("templates").orElse(null);
-        // 锻造配方的 `template:` 是物品字段（minecraft:xxx，带 namespace），不是模板引用
         if (reference != null && !looksLikeReference(reference.value())) {
             reference = null;
         }
@@ -191,7 +177,6 @@ public final class TemplateStore {
             }
         }
 
-        // 自身字段覆盖模板字段
         for (YamlEntry entry : expanded.entries()) {
             if ((entry.key().equals("template") && looksLikeReference(entry.value()))
                     || (entry.key().equals("templates") && looksLikeReferenceList(entry.value()))) {

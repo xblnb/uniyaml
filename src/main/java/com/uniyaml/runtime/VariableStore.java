@@ -11,17 +11,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.storage.LevelResource;
 import org.slf4j.Logger;
 
-/**
- * 持久变量的落盘：世界存档目录下的两个文件。
- *
- * <ul>
- *   <li>{@code uniyaml-vars.json}：全局变量；</li>
- *   <li>{@code uniyaml-player-vars.json}：按 UUID 分开的玩家变量。</li>
- * </ul>
- *
- * <p>写盘是"脏标记 + tick 检查"：动作里只置位，真正读写在 tick 里做，
- * 避免每条事件都碰磁盘。服务端停止时强制落盘一次。</p>
- */
+/** Persistent variable storage. */
 public final class VariableStore {
 
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -62,7 +52,6 @@ public final class VariableStore {
         dirty = true;
     }
 
-    /** tick 里调用：有变化才写。 */
     public static void flushIfDirty() {
         if (!dirty || file == null) {
             return;

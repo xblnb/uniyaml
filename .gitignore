@@ -61,3 +61,7 @@ demo/vscode-ext/
 demo/vscode-profile/
 # portable VS Code profile used for LSP demos（含 agent-host 二进制，别提交）
 demo/vscode-profile-demo/
+# 误提交过的调试输出：根目录的抓包/日志、Gradle 控制台转储
+/*.txt
+/*.bin
+/logs/

@@ -15,30 +15,17 @@ import com.uniyaml.core.YamlSeq;
 import com.uniyaml.core.registry.DeclaredIds;
 import com.uniyaml.core.registry.RegistrySnapshot;
 
-/**
- * 引用完整性检查：配方里引用的物品/标签是否真实存在。
- *
- * <p>只在加载了注册表快照时启用。两条防误报规则：</p>
- * <ul>
- *   <li>脚本里<b>声明</b>的 items / blocks / tags 也算已知（{@link DeclaredIds}）——
- *       否则"自己声明、自己引用"会被当成拼错；</li>
- *   <li>{@code "#tag"} 形式按标签检查，不会当成物品 id。</li>
- * </ul>
- *
- * <p>位置精确到具体那个<b>值</b>（YAML 节点），不是整条配方——和拼写检查一样把红线下在词上。</p>
- */
+/** Checks item/tag references against the snapshot. */
 public final class ReferenceChecker {
 
     private static final Set<String> TAG_KEYS = Set.of("tag");
     private static final Set<String> ITEM_KEYS = Set.of("item", "result", "results", "from", "to", "ingredients",
             "ingredient", "input", "output", "outputs", "base", "addition", "template");
-    /** 这些键下面的 {@code id:} 是物品 id（1.21 的 result 写法）。 */
     private static final Set<String> RESULT_KEYS = Set.of("result", "results", "output", "outputs");
 
     private ReferenceChecker() {
     }
 
-    /** 数据包原样 JSON 的入口（位置只能给到整个文件/条目）。 */
     public static int check(Map<String, Object> json, SourceSpan span, List<Diagnostic> diagnostics) {
         if (!RegistrySnapshot.INSTANCE.loaded()) {
             return 0;
@@ -49,7 +36,6 @@ public final class ReferenceChecker {
         return unknownItems.size() + unknownTags.size();
     }
 
-    /** 配方 YAML 的入口：每个标量带着自己的行列位置。 */
     public static int check(YamlNode node, List<Diagnostic> diagnostics) {
         if (!RegistrySnapshot.INSTANCE.loaded()) {
             return 0;
@@ -60,12 +46,10 @@ public final class ReferenceChecker {
         return unknownItems.size() + unknownTags.size();
     }
 
-    /** @return 发现的未知引用数量 */
     public static int check(Map<String, Object> json, List<Diagnostic> diagnostics) {
         return check(json, new SourceSpan(java.nio.file.Path.of("<inline>"), 1, 1, 1, 1), diagnostics);
     }
 
-    // ---------------------------------------------------------------- YAML 版
 
     private static void walkYaml(YamlNode node, String key, List<Diagnostic> diagnostics,
                                  Set<String> unknownItems, Set<String> unknownTags) {
@@ -90,7 +74,6 @@ public final class ReferenceChecker {
         if (node instanceof YamlMap map) {
             boolean symbols = "key".equals(key);
             for (YamlEntry entry : map.entries()) {
-                // key: {R: minecraft:ruby} 里的 R 是符号，值才是物品
                 String childKey = symbols ? "item" : entry.key();
                 walkYaml(entry.value(), childKey, key, diagnostics, unknownItems, unknownTags);
             }
@@ -100,7 +83,6 @@ public final class ReferenceChecker {
     private static void checkScalar(String key, String parent, String text, SourceSpan span,
                                     List<Diagnostic> diagnostics, Set<String> unknownItems,
                                     Set<String> unknownTags) {
-        // 数组里直接写字符串时，按"物品 id"理解（ingredients: [minecraft:stone]）
         boolean itemSlot = ITEM_KEYS.contains(key)
                 || "key".equals(parent)
                 || ("id".equals(key) && RESULT_KEYS.contains(parent));
@@ -121,7 +103,6 @@ public final class ReferenceChecker {
         }
     }
 
-    // ---------------------------------------------------------------- JSON 版
 
     private static void walk(Object value, SourceSpan span, List<Diagnostic> diagnostics,
                              Set<String> unknownItems, Set<String> unknownTags) {

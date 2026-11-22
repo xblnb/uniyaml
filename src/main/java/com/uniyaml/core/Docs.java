@@ -2,15 +2,7 @@ package com.uniyaml.core;
 
 import java.util.Locale;
 
-/**
- * core 里面向用户的静态文档（指令说明、字段说明、事件/动作说明）的中英对照。
- *
- * <p>为什么在<b>构造期</b>就本地化（各工厂方法调用 {@link #tr}）：这些说明会被 LSP hover、
- * 补全文档、`/uniyaml docs` 和 CLI 同时读取；在源头转一次，所有出口自然一致，
- * 不会出现"编辑器里英文、游戏里中文"。</p>
- *
- * <p>语言优先级：{@code -Duniyaml.lang} → {@code -Duniyaml.lsp.lang} → 系统语言。</p>
- */
+/** Bilingual docs for directives, fields, events and actions (localized at construction). */
 public final class Docs {
 
     public enum Lang {
@@ -20,7 +12,6 @@ public final class Docs {
     private static final Lang LANG = detect();
 
     private static final String[][] PAIRS = {
-            // ---- 指令 ----
             {"把一条或一组消息写进日志，用来确认脚本路径与热重载是否生效。",
                     "Write one or more messages to the log to verify the script path and hot reload."},
             {"按级别输出一条带标记的日志，用于排查脚本是否被执行。",
@@ -71,7 +62,6 @@ public final class Docs {
                     "Declare worldgen (ores only for now): generates configured_feature, "
                             + "placed_feature and biome_modifier. Requires a restart."},
 
-            // ---- 配方字段 ----
             {"1~3 行、每行 1~3 个字符，空格表示空位",
                     "1-3 rows of 1-3 characters; a space means an empty slot"},
             {"字符 -> 原料，例如 {R: uniyaml:ruby}", "Character -> ingredient, e.g. {R: uniyaml:ruby}"},
@@ -88,7 +78,6 @@ public final class Docs {
             {"添加物（注意是单数）", "Addition (singular)"},
             {"添加物", "Addition"},
 
-            // ---- 事件 ----
             {"玩家进入服务器", "Player joins the server"},
             {"玩家名", "Player name"},
             {"当前血量", "Current health"},
@@ -118,7 +107,6 @@ public final class Docs {
             {"玩家重生", "Player respawns"},
             {"重生后血量", "Health after respawn"},
 
-            // ---- 动作 ----
             {"不需要复杂上下文", "No complex context needed"},
             {"给玩家发一条聊天消息", "Send a chat message to the player"},
             {"消息文本，支持 & 颜色码", "Message text, & color codes supported"},
@@ -159,7 +147,6 @@ public final class Docs {
             {"把玩家级变量写进日志（调试用）", "Log a per-player variable (debug)"},
             {"取消事件（仅可取消的事件）", "Cancel the event (cancellable events only)"},
 
-            // ---- 值类型标签 ----
             {"字符串", "string"},
             {"字符串或字符串列表", "string or string list"},
             {"整数", "integer"},
@@ -211,11 +198,9 @@ public final class Docs {
         return LANG == Lang.EN;
     }
 
-    /** 语言相关的格式串（printf 用）：英文环境取 {@code en}。 */
     public static String fmt(String zh, String en) {
         return LANG == Lang.EN ? en : zh;
     }
-    /** 中文原样返回（中文环境），否则查表；查不到的保留中文。 */
     public static String tr(String zh) {
         if (zh == null || zh.isEmpty() || LANG == Lang.ZH) {
             return zh;

@@ -20,13 +20,7 @@ import com.uniyaml.core.YamlReader;
 import com.uniyaml.core.YamlScalar;
 import com.uniyaml.core.YamlSeq;
 
-/**
- * 导航类 LSP 能力：outline（documentSymbol）、折叠（foldingRange）、
- * 同标识符高亮（documentHighlight）、引用（references）。
- *
- * <p>这些是 Spyglass 一类 Minecraft 数据包 LSP 的标配导航能力；
- * 这里只读取已解析的 YAML 树，不执行脚本、不改文件。</p>
- */
+/** Definitions, references, rename, code lens and inlay hints. */
 public final class LspNavigation {
 
     private static final Pattern NAMESPACED =
@@ -47,8 +41,7 @@ public final class LspNavigation {
                 result.add(symbol(entry.key(), entry.value(), entry.keySpan(), 0));
             }
         }
-        // include/extends 是“外部文件边界”，不能把别人的行号塞进本文档；
-        // Outline 里给出可点击入口，内容在目标文件里看。
+        // include/extends are file boundaries: never leak another file line number into this document.
         Pattern compose = Pattern.compile(
                 "^\\s*(?:[A-Za-z0-9_.-]+\\s*:\\s*)?(!include\\s+|(?:-\\s+)?extends\\s*:\\s*)([\"']?)([^\"'\\s]+)");
         String[] lines = doc.text().split("\\n", -1);
@@ -80,7 +73,6 @@ public final class LspNavigation {
         return ranges;
     }
 
-    /** 连续注释块单独折叠，和 YAML 节点折叠互补。 */
     private static void collectCommentFolds(LspFeatures.Doc doc, List<Object> ranges) {
         String[] lines = doc.text().split("\\n", -1);
         int start = -1;
@@ -122,7 +114,6 @@ public final class LspNavigation {
         return result;
     }
 
-    /** 在工作区的脚本目录里找同一个 id 的所有出现位置；注释行不算。 */
     public static List<Object> references(LspFeatures.Doc doc, int line, int character) {
         return references(doc, line, character, true);
     }
@@ -255,7 +246,6 @@ public final class LspNavigation {
         locations.add(location);
     }
 
-    /** VS Code 在弹出重命名框前先问这里：返回可编辑范围与占位符，或 null。 */
     public static Object prepareRename(LspFeatures.Doc doc, int line, int character) {
         String lineText = line >= 0 && line < doc.lines().size() ? doc.lines().get(line) : "";
         Object[] variable = LspFeatures.variableAt(lineText, character);
@@ -277,7 +267,6 @@ public final class LspNavigation {
         return result;
     }
 
-    /** 只允许重命名非 minecraft 命名空间的 id；变量走变量引用。 */
     public static Object rename(LspFeatures.Doc doc, int line, int character, String newName) {
         String lineText = line >= 0 && line < doc.lines().size() ? doc.lines().get(line) : "";
         Object[] variable = LspFeatures.variableAt(lineText, character);
@@ -325,7 +314,6 @@ public final class LspNavigation {
         return workspaceEdit;
     }
 
-    /** 格式化：缩进归一为 2 空格、去行尾空白、保证末尾换行；块标量/flow 内容保留。 */
     public static List<Object> whitespaceEdits(LspFeatures.Doc doc) {
         String text = doc.text();
         String[] lines = text.split("\\n", -1);
@@ -431,7 +419,6 @@ public final class LspNavigation {
         return out.toString();
     }
 
-    /** 行内注释前至少两个空格；引号里的 # 不动。 */
     private static String alignInlineComment(String content) {
         int hash = -1;
         char quote = 0;
@@ -493,7 +480,6 @@ public final class LspNavigation {
         return line.substring(0, end);
     }
 
-    /** 基于 YAML AST 的语义高亮：键、命名空间 id、数字、type 值。 */
     public static Map<String, Object> semanticTokens(LspFeatures.Doc doc) {
         YamlNode root = parse(doc);
         List<int[]> tokens = new ArrayList<>();
@@ -561,7 +547,6 @@ public final class LspNavigation {
         }
         tokens.add(new int[]{line, start, width, type});
     }
-    /** 配方声明上方的 CodeLens：查看真实配方 JSON。 */
     public static List<Object> codeLenses(LspFeatures.Doc doc) {
         YamlNode root = parse(doc);
         List<Object> lenses = new ArrayList<>();
@@ -623,7 +608,6 @@ public final class LspNavigation {
         lenses.add(lens);
     }
 
-    /** 扩展选择：词 → 行 → 同缩进块 → 整个文档。 */
     public static List<Object> selectionRanges(LspFeatures.Doc doc, List<int[]> positions) {
         String[] lines = doc.text().split("\\n", -1);
         List<Object> result = new ArrayList<>();
@@ -702,7 +686,6 @@ public final class LspNavigation {
     private static boolean sameRange(Map<String, Object> a, Map<String, Object> b) {
         return String.valueOf(a).equals(String.valueOf(b));
     }
-    /** 文档里所有已知物品/方块的 id 及其本地贴图，供编辑器行内装饰。 */
     public static List<Object> itemIcons(LspFeatures.Doc doc, Path root) {
         List<Object> icons = new ArrayList<>();
         if (root == null || doc == null) {
@@ -748,7 +731,6 @@ public final class LspNavigation {
         }
         return icons;
     }
-    /** 展开 include 后的扁平 Outline：本地声明 + 被包含文件的声明。 */
     public static List<Object> expandedSymbols(LspFeatures.Doc doc) {
         List<Object> symbols = new ArrayList<>();
         Set<Path> visited = new java.util.LinkedHashSet<>();
@@ -810,7 +792,6 @@ public final class LspNavigation {
                 collectExpanded(resolved, Files.readString(resolved, StandardCharsets.UTF_8),
                         visited, symbols);
             } catch (Exception ignored) {
-                // 读不了就只显示 include 节点
             }
         }
     }
@@ -825,7 +806,6 @@ public final class LspNavigation {
         symbol.put("location", location);
         return symbol;
     }
-    /** 变量值的内联提示：${VAR} -> = value。 */
     public static List<Object> inlayHints(LspFeatures.Doc doc) {
         Map<String, Object> variables = LspFeatures.declaredVariables(doc);
         Pattern pattern = Pattern.compile(
@@ -872,7 +852,6 @@ public final class LspNavigation {
         return hints;
     }
 
-    /** include / extends 的路径做成可点击链接。 */
     public static List<Object> documentLinks(LspFeatures.Doc doc) {
         List<Object> links = new ArrayList<>();
         Pattern pattern = Pattern.compile(
@@ -896,7 +875,6 @@ public final class LspNavigation {
         return links;
     }
 
-    /** 工作区符号：所有脚本里的一级条目（配方、物品、进度……）。 */
     public static List<Object> workspaceSymbols(Path scripts, String query) {
         String lower = query == null ? "" : query.toLowerCase(java.util.Locale.ROOT);
         if (!WorkspaceIndex.INSTANCE.all().isEmpty()) {
@@ -986,7 +964,6 @@ public final class LspNavigation {
         return symbol;
     }
 
-    // ---------------------------------------------------------------- 内部
 
     private static YamlNode parse(Path file, String text) {
         try {

@@ -2,7 +2,7 @@ package com.uniyaml.core;
 
 import java.util.List;
 
-/** 映射型指令里的一个字段。 */
+/** One field of a mapping directive. */
 public record FieldSpec(String name, ValueKind kind, boolean required, List<String> enumValues, String doc) {
 
     public static FieldSpec required(String name, ValueKind kind, String doc) {

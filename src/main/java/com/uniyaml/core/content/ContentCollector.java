@@ -21,16 +21,7 @@ import com.uniyaml.core.YamlNode;
 import com.uniyaml.core.YamlScalar;
 import com.uniyaml.core.YamlSeq;
 
-/**
- * 物品 / 方块的校验与资产生成。
- *
- * <p>与配方不同，这里必须<b>跨文件聚合</b>：同一个标签会被多个文件往里加东西，
- * 所以生成放在所有脚本编译完之后统一做（见 {@link com.uniyaml.core.DatapackEmitter}）。</p>
- *
- * <p>1.21.1 的资源路径：物品模型 {@code assets/<ns>/models/item/<path>.json}，
- * 方块 {@code blockstates/<path>.json} + {@code models/block/<path>.json}，
- * 标签 {@code data/<ns>/tags/item|block/<path>.json}。</p>
- */
+/** Parses `items:` / `blocks:` into definitions. */
 public final class ContentCollector {
 
     private static final Pattern ID = com.uniyaml.core.ResourceId.PATTERN;
@@ -45,7 +36,6 @@ public final class ContentCollector {
     private static final List<String> TOOLS = List.of("sword", "pickaxe", "axe", "shovel", "hoe");
     private static final List<String> TIERS =
             List.of("wooden", "stone", "iron", "gold", "diamond", "netherite");
-    /** 已支持的复合类型；其余在解析阶段明确拒绝（UY060），而不是悄悄退化成方块。 */
     private static final List<String> BLOCK_TYPES = List.of("slab", "falling", "pressure_plate",
             "stairs", "fence", "wall", "button");
     private static final List<String> BLOCK_TYPES_ROADMAP = List.of();
@@ -54,7 +44,6 @@ public final class ContentCollector {
             "wool", "glass", "metal", "plant", "snow", "ladder", "bamboo", "deepslate",
             "netherite_block", "mud");
 
-    /** IDE 补全用的字段/枚举清单：和校验共用同一份定义，避免两处漂移。 */
     public static java.util.Set<String> itemFields() {
         return ITEM_FIELDS;
     }
@@ -86,7 +75,6 @@ public final class ContentCollector {
     private ContentCollector() {
     }
 
-    // ---------------------------------------------------------------- 解析
 
     public static Map<String, ItemDef> collectItems(YamlMap node, List<Diagnostic> diagnostics) {
         Map<String, ItemDef> items = new LinkedHashMap<>();
@@ -253,12 +241,6 @@ public final class ContentCollector {
         return blocks;
     }
 
-    /**
-     * 模型来源校验：{@code model} 与 {@code texture} 互斥。
-     *
-     * <p>{@code texture} 可以省略——此时默认引用 {@code ns:item|block/<path>}，
-     * 由资源包提供贴图；我们已经发了 UY030 警告说明该放哪。</p>
-     */
     private static boolean modelRequired(Fields fields, String id, String model, String texture) {
         if (model != null && texture != null) {
             fields.fail("model 和 texture 只能二选一");
@@ -275,7 +257,6 @@ public final class ContentCollector {
         return id.substring(id.indexOf(':') + 1);
     }
 
-    // ---------------------------------------------------------------- 生成
 
     public static Map<String, String> emit(Collection<ItemDef> items, Collection<BlockDef> blocks) {
         Map<String, String> files = new LinkedHashMap<>();
@@ -326,7 +307,7 @@ public final class ContentCollector {
     }
 
     private static Map<String, Object> itemModel(ItemDef item) {
-        // 用 LinkedHashMap：Map.of 的迭代顺序未定义，会让生成物在不同 JVM 上抖动、git diff 变脏
+        // LinkedHashMap: Map.of order is undefined and makes generated files jitter across JVMs.
         Map<String, Object> model = new LinkedHashMap<>();
         if (item.model() != null) {
             model.put("parent", item.model());
@@ -354,7 +335,6 @@ public final class ContentCollector {
         return model;
     }
 
-    /** 按 block_type 生成方块状态与模型：slab / pressure_plate / falling。 */
     private static void emitBlock(Map<String, String> files, BlockDef block, String namespace,
                                   String path, String modelRef) {
         String type = block.blockType() == null ? "basic" : block.blockType();
@@ -452,7 +432,6 @@ public final class ContentCollector {
         }
     }
 
-    /** 变体表由本地代码生成，不读取、不打包任何原版 blockstate。 */
     private static String template(String type, Map<String, String> replacements) {
         return BlockStateTemplates.create(type, replacements);
     }
@@ -462,7 +441,6 @@ public final class ContentCollector {
         model.put("textures", textures);
         return model;
     }
-    /** 解析物品的 `attributes`（映射到 1.21 的 attribute_modifiers 组件）。 */
     private static List<AttrMod> parseAttributes(YamlMap body, List<Diagnostic> diagnostics) {
         List<AttrMod> result = new ArrayList<>();
         YamlEntry entry = body.entry("attributes").orElse(null);
@@ -546,7 +524,6 @@ public final class ContentCollector {
     }
 
     private static Map<String, Object> tagJson(List<String> values) {
-        // 同一个物品可能被多个文件重复加进同一标签，这里去重并保序
         Set<String> unique = new LinkedHashSet<>(values);
         Map<String, Object> tag = new LinkedHashMap<>();
         tag.put("values", List.copyOf(unique));
@@ -569,9 +546,7 @@ public final class ContentCollector {
         return com.uniyaml.core.Docs.fmt("映射", "map");
     }
 
-    // ---------------------------------------------------------------- 字段读取
 
-    /** 小工具：统一处理"字段是否存在 / 类型对不对 / 未知字段"，错误带上下文。 */
     private static final class Fields {
 
         private final YamlMap body;
@@ -705,7 +680,6 @@ public final class ContentCollector {
             return Optional.empty();
         }
 
-        /** 食物属性：nutrition 必填，其余可选。 */
         FoodDef food(String name) {
             YamlEntry entry = body.entry(name).orElse(null);
             if (entry == null) {

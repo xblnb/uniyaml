@@ -1,2 +1,0 @@
-spawned 9004 cmd=E:\jdk-21\jdk-21.0.12.1+1/bin/java -Dfile.encoding=UTF-8 -cp x-lint\lsp-classes;.tools\snakeyaml-2.2.jar com.uniyaml.lsp.LspMain
-sent initialize

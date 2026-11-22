@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** 合并后的契约视图与治理结果。 */
+/** Registry of resolved contracts. */
 public final class ContractRegistry {
 
     public record MergedField(String name, JsonShape shape, boolean required, TrustTier tier,
@@ -14,7 +14,6 @@ public final class ContractRegistry {
     public record ResolvedContract(String id, String kind, TrustTier tier,
                                    Map<String, MergedField> fields, Set<String> disputedFields) {
 
-        /** 是否允许产生"错误"级校验：等级够、且没有同级争议。 */
         public boolean authoritative() {
             return tier.allowsErrors() && disputedFields.isEmpty();
         }
@@ -24,7 +23,7 @@ public final class ContractRegistry {
                            TrustTier winner, TrustTier loser, boolean resolvedByTrust) {
     }
 
-    /** 被拒绝或判定过期的文件，带原因，便于工具展示。 */
+/** Registry of resolved contracts. */
     public record Rejected(String file, String reason) {
     }
 
@@ -57,7 +56,4 @@ public final class ContractRegistry {
         return staleFiles;
     }
 
-    public long authoritativeCount() {
-        return contracts.values().stream().filter(ResolvedContract::authoritative).count();
-    }
 }

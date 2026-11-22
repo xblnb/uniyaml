@@ -10,7 +10,7 @@ import java.util.Map;
 import com.uniyaml.core.contract.ContractValidator;
 import com.uniyaml.core.recipe.RecipeGraph;
 
-/** 基线配方表（上一次服务端运行导出的 {@code recipes.json}）。 */
+/** Baseline used to report only new problems. */
 public final class TopologyBaseline {
 
     public static final TopologyBaseline INSTANCE = new TopologyBaseline();
@@ -64,16 +64,13 @@ public final class TopologyBaseline {
             this.typeById = Map.copyOf(types);
             this.loaded = true;
         } catch (Exception ignored) {
-            // 基线读失败就当没有，分析功能自动降级
         }
     }
 
-    /** 该配方的原始 JSON（服务端导出的 jsonText）。 */
     public String json(String id) {
         return jsonById.get(id);
     }
 
-    /** 该配方的类型（jsonText 里不含 type，需要从条目上取）。 */
     public String type(String id) {
         return typeById.get(id);
     }

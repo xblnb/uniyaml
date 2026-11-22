@@ -13,12 +13,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 
-/**
- * 客户端资源清单：纹理、模型、声音 id，写到 {@code config/uniyaml/client.json}。
- *
- * <p>只在客户端启动时导出；编辑器用它补全 {@code texture:}/{@code model:}，
- * 并在资源不存在时提示。</p>
- */
+/** Dumps client assets for completion. */
 public final class ClientAssetsDump {
 
     private ClientAssetsDump() {
@@ -43,7 +38,6 @@ public final class ClientAssetsDump {
         }
     }
 
-    /** 把物品/方块贴图复制到本地 icons/；只写本机，不进 jar。 */
     private static void writeIcons(ResourceManager manager, Path iconsDir) {
         Map<ResourceLocation, Resource> found = manager.listResources("textures",
                 id -> (id.getPath().startsWith("textures/item/")
@@ -65,7 +59,6 @@ public final class ClientAssetsDump {
                 }
                 written++;
             } catch (Exception ignored) {
-                // 单个贴图失败不影响其他图标
             }
         }
         com.uniyaml.UniYamlCommon.LOGGER.info("UniYAML: 已导出 {} 张本地物品/方块贴图到 {}",

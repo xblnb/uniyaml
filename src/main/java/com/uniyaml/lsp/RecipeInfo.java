@@ -20,12 +20,7 @@ import com.uniyaml.core.recipe.RecipeSchemas;
 import com.uniyaml.core.recipe.RecipeType;
 import com.uniyaml.core.topology.TopologyBaseline;
 
-/**
- * 配方声明上的轻量信息：Hover 卡片 + 蓝色 Information 波浪线。
- *
- * <p>信息只回答“这是什么、有哪些字段、必填什么、例子在哪”，
- * 不在这里重复诊断，也不展开整张契约。</p>
- */
+/** Recipe hover card on recipe ids. */
 public final class RecipeInfo {
 
     public static final String CODE = "UY200";
@@ -42,7 +37,6 @@ public final class RecipeInfo {
     private RecipeInfo() {
     }
 
-    /** 光标在配方 key 上时返回 Hover；不抢 type/字段的 Hover。 */
     public static Object hover(LspFeatures.Doc doc, int line, int character) {
         if (doc == null) {
             return null;
@@ -71,7 +65,6 @@ public final class RecipeInfo {
         return null;
     }
 
-    /** 每个已知配方的 key 上生成一条 Information 诊断，形成蓝色波浪线。 */
     public static List<Diagnostic> diagnostics(SourceFile source) {
         List<Diagnostic> result = new ArrayList<>();
         YamlMap recipes = recipes(source);

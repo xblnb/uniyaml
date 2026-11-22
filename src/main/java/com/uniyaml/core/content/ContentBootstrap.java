@@ -18,13 +18,7 @@ import com.uniyaml.core.Instruction;
 import com.uniyaml.core.ScriptCompiler;
 import com.uniyaml.core.SourceFile;
 
-/**
- * 启动期内容加载。
- *
- * <p>注册（物品/方块）只能发生在模组构造期，而服务端启动晚得多，所以启动时要先把脚本
- * 编译一遍，只取 {@code items}/{@code blocks} 这两类指令。之后服务端启动时的重载
- * 不会重新注册——改了内容定义需要重启，这一点会对比 id 并给出提示。</p>
- */
+/** Reads items/blocks before registry freeze. */
 public final class ContentBootstrap {
 
     private ContentBootstrap() {
@@ -33,15 +27,6 @@ public final class ContentBootstrap {
     public record Content(Map<String, ItemDef> items, Map<String, BlockDef> blocks,
                           List<com.uniyaml.core.worldgen.WorldgenFeature> worldgen,
                           List<Diagnostic> diagnostics) {
-
-        public List<String> itemIds() {
-            return List.copyOf(items.keySet());
-        }
-
-        public List<String> blockIds() {
-            return List.copyOf(blocks.keySet());
-        }
-
         public List<String> worldgenIds() {
             return worldgen.stream().map(com.uniyaml.core.worldgen.WorldgenFeature::id).toList();
         }
@@ -61,7 +46,6 @@ public final class ContentBootstrap {
             return new Content(items, blocks, worldgen, diagnostics);
         }
 
-        // 模板可以跨文件引用：先收集所有文件的 _templates，再编译
         List<Path> files;
         try (Stream<Path> walk = Files.walk(scriptsDir)) {
             files = walk.filter(Files::isRegularFile)
@@ -83,7 +67,6 @@ public final class ContentBootstrap {
                     templates.collect(read.root(), diagnostics);
                 }
             } catch (IOException e) {
-                // 编译阶段会报 UY009
             }
         }
 
@@ -100,8 +83,8 @@ public final class ContentBootstrap {
                 continue;
             }
 
-            // 启动期只报"注册内容"的错误：配方/标签的错误在服务端重载时统一报，
-            // 否则玩家会看到一条不属于启动期的 "启动期脚本错误"。
+            // Startup only reports registry errors; recipe/tag errors are reported on server reload,
+            // otherwise players see a startup error that does not belong to startup.
             addStartupDiagnostics(compiled, diagnostics);
             if (compiled.hasErrors()) {
                 continue;
@@ -112,14 +95,12 @@ public final class ContentBootstrap {
             }
         }
 
-        // worldgen 必须在模组构造期就进虚拟数据包：世界生成注册表在服务器对象
-        // 构造之前（WorldLoader.load）就读取完了，/reload 不会重读。
+        // Worldgen must be in the virtual pack at construction time: the registry is read
         publishWorldgen(worldgen);
 
         return new Content(items, blocks, worldgen, diagnostics);
     }
 
-    /** 只保留落在 items / blocks / worldgen 指令块内的诊断。 */
     private static void addStartupDiagnostics(CompiledScript compiled, List<Diagnostic> diagnostics) {
         List<com.uniyaml.core.SourceSpan> startupSpans = new java.util.ArrayList<>();
         for (Instruction instruction : compiled.instructions()) {
@@ -144,7 +125,6 @@ public final class ContentBootstrap {
         }
     }
 
-    /** 把启动期世界生成文件放进 {@link com.uniyaml.core.ScriptData}，供数据包读取。 */
     private static void publishWorldgen(List<com.uniyaml.core.worldgen.WorldgenFeature> worldgen) {
         for (com.uniyaml.core.worldgen.WorldgenFeature feature : worldgen) {
             feature.files().forEach(com.uniyaml.core.ScriptData.INSTANCE::putGenerated);
@@ -201,7 +181,6 @@ public final class ContentBootstrap {
                 .withHint("第一次定义在 " + previous.span().shortLocation());
     }
 
-    /** 只保留本模组命名空间的内容：别的命名空间要由对应模组自己注册。 */
     public static String localPath(String id, String namespace) {
         return id.startsWith(namespace + ":") ? id.substring(namespace.length() + 1) : null;
     }

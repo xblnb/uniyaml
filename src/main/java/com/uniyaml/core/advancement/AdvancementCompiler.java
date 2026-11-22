@@ -19,23 +19,7 @@ import com.uniyaml.core.YamlNode;
 import com.uniyaml.core.YamlScalar;
 import com.uniyaml.core.YamlSeq;
 
-/**
- * {@code advancement:} 指令：几行 YAML 写一个进度/成就。
- *
- * <pre>
- * advancement:
- *   uniyaml:root:
- *     title: 红宝石
- *     description: 获得一颗红宝石
- *     icon: uniyaml:ruby
- *     frame: task
- *     criteria:
- *       has_ruby:
- *         trigger: minecraft:inventory_changed
- *         conditions: {items: [{items: "uniyaml:ruby"}]}
- *     rewards: {experience: 10}
- * </pre>
- */
+/** Compiles `advancement:` into vanilla advancement JSON. */
 public final class AdvancementCompiler {
 
     private static final Pattern ID = com.uniyaml.core.ResourceId.PATTERN;

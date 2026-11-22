@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-/** 内置事件表。先覆盖高频事件，属性刻意保持精简。 */
+/** All subscribable events. */
 public final class EventRegistry {
 
     private static final Map<String, EventSpec> EVENTS = new LinkedHashMap<>();

@@ -7,19 +7,12 @@ import java.util.Map;
 
 import com.uniyaml.core.contract.ContractLibrary;
 import com.uniyaml.core.contract.JsonShape;
-/**
- * 从契约自动生成"可以照着填"的配方模板。
- *
- * <p>契约里已经有字段名、形状、必填性和元素键（{@code x-element-keys}）——这些足够拼出一份
- * 结构正确的 YAML。命令行为每个已探测到的模组类型写一份模板；编辑器里则用同一套逻辑
- * 在 `type:` 下面提供"补全字段"的 snippet。</p>
- */
+/** Generates fill-in recipe templates. */
 public final class RecipeTemplateGenerator {
 
     private RecipeTemplateGenerator() {
     }
 
-    /** 配方体（不含 recipes: 和 id），每行带 indent。 */
     public static List<String> bodyLines(String type, String indent, boolean snippet) {
         return bodyLines(type, indent, snippet, 1);
     }
@@ -33,7 +26,6 @@ public final class RecipeTemplateGenerator {
         if (entry == null || entry.fields().isEmpty()) {
             return null;
         }
-        // 只给"游戏 codec 实际接受过的示例"生成模板；没验证过的类型不提供模板
         if (entry.example().isEmpty()) {
             return null;
         }
@@ -46,7 +38,6 @@ public final class RecipeTemplateGenerator {
         return lines;
     }
 
-    /** 内置类型按 schema 的领域类型生成，保证一生成就能通过校验。 */
     private static List<String> builtinLines(RecipeType type, String indent, boolean snippet, int start) {
         List<String> lines = new ArrayList<>();
         int[] counter = {start};
@@ -85,7 +76,6 @@ public final class RecipeTemplateGenerator {
         return lines;
     }
 
-    /** 原料默认用圆石，产物默认用石头：新配方不会自己吃自己（UY043 自环）。 */
     private static String ingredientDefault(String fieldName) {
         String lower = fieldName == null ? "" : fieldName.toLowerCase(java.util.Locale.ROOT);
         return lower.isEmpty() || lower.contains("ingredient") || lower.equals("input")
@@ -96,7 +86,6 @@ public final class RecipeTemplateGenerator {
         return field.enumValues().isEmpty() ? "misc" : field.enumValues().get(0);
     }
 
-    /** 完整配方（含 recipes: 与 id），用于命令行导出。 */
     public static String recipeYaml(String type, String id, boolean snippet) {
         List<String> body = bodyLines(type, "    ", snippet);
         StringBuilder text = new StringBuilder();
@@ -113,10 +102,6 @@ public final class RecipeTemplateGenerator {
         return text.toString();
     }
 
-    /**
-     * 类型的结构化摘要：字段/必填来自契约或内置 schema，实例来自本地 recipes.json。
-     * 不包含任何按类型手写的说明。
-     */
     public static String summary(String type) {
         RecipeType builtin = RecipeSchemas.get(type);
         List<String> fields;
@@ -160,13 +145,11 @@ public final class RecipeTemplateGenerator {
         return null;
     }
 
-    /** 本地 recipes.json 里该类型的第一条真实配方 id；没有则 null。 */
     public static String sampleId(String type) {
         RecipeGraph.Entry entry = sampleOf(type);
         return entry == null ? null : entry.id();
     }
 
-    /** 补全项/模板文件的文档：结构化信息 + YAML 预览。 */
     public static String documentation(String type) {
         StringBuilder text = new StringBuilder();
         text.append("**").append(type).append("**\n\n");
@@ -242,7 +225,6 @@ public final class RecipeTemplateGenerator {
         }
     }
 
-    /** 一个数组元素：按 x-element-keys 选最像"常见写法"的字段组合。 */
     private static Map<String, String> element(String fieldName, List<String> keys, boolean snippet,
                                                int[] counter) {
         Map<String, String> element = new LinkedHashMap<>();
@@ -259,8 +241,7 @@ public final class RecipeTemplateGenerator {
                 element.put("count", placeholder("1", snippet, counter));
             }
         } else if (keys.contains("id")) {
-            // 结果既可能是物品（count）也可能是流体（amount）：
-            // 只有 amount 没有 count 时按流体写，否则按物品写
+            // amount without count means a fluid; otherwise an item.
             if (keys.contains("amount") && !keys.contains("count")) {
                 element.put("id", placeholder("minecraft:water", snippet, counter));
                 element.put("amount", placeholder("1000", snippet, counter));

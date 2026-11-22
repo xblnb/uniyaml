@@ -17,19 +17,12 @@ import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
-/**
- * 把真实游戏事件翻译成 {@code on:} 绑定的属性表，再交给 {@link EventRuntime}。
- *
- * <p>只处理服务端玩家相关事件——脚本的副作用（发消息、给物品、执行命令）
- * 都必须在服务端发生，客户端重复执行会造成双倍效果。</p>
- */
 @EventBusSubscriber(modid = UniYamlCommon.MOD_ID)
 public final class NeoForgeEventHooks {
 
     private NeoForgeEventHooks() {
     }
 
-    /** 配方移除的代际检测 + 持久变量落盘（都是每 tick 一次的轻量检查）。 */
     @SubscribeEvent
     public static void onServerTick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
         com.uniyaml.platform.RecipeDump.tick(event.getServer());   // 删除前快照：分析删除影响要用原始配方表

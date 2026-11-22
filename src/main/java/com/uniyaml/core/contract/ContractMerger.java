@@ -8,19 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * 契约合并与治理。
- *
- * <p>规则（按顺序生效）：</p>
- * <ol>
- *   <li><b>版本绑定</b>：Minecraft / 加载器版本不一致的文件整体拒绝；</li>
- *   <li><b>过期</b>：声明的 mod 版本与当前环境不一致的文件不参与合并（需要重新挖掘），单独列出；</li>
- *   <li><b>字段级合并</b>：同名字段按「信任等级 → 置信度」择优；</li>
- *   <li><b>冲突</b>：形状或必填性不一致时记为冲突；高等级压过低等级算"按信任解决"，
- *       同级冲突标为"争议"，该契约失去产生错误的资格；</li>
- *   <li><b>人工钉住</b>：pinned 字段一旦来自高等级来源，低等级来源不能改。</li>
- * </ol>
- */
+/** Merges community and probe contracts by trust tier. */
 public final class ContractMerger {
 
     private ContractMerger() {
@@ -114,7 +102,6 @@ public final class ContractMerger {
         return new ContractRegistry(resolved, conflicts, rejected, stale);
     }
 
-    /** 返回 null 表示可用；否则返回拒绝原因。 */
     private static String rejectReason(ContractFile file, Environment environment) {
         if (!file.minecraft().equals(environment.minecraft())) {
             return "版本不匹配：mc=" + file.minecraft() + "，环境=" + environment.minecraft();

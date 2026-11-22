@@ -18,19 +18,7 @@ import com.uniyaml.core.YamlNode;
 import com.uniyaml.core.YamlScalar;
 import com.uniyaml.core.YamlSeq;
 
-/**
- * {@code on:} 指令的编译：事件名、条件表达式、动作列表全部在这里校验。
- *
- * <pre>
- * on:
- *   event: player.logged_in
- *   when:
- *     - player.health &lt; 10
- *   do:
- *     - message: "&amp;c血量告急"
- *     - give: {item: minecraft:bread, count: 3}
- * </pre>
- */
+/** Compiles `on:` into bindings. */
 public final class EventCompiler {
 
     private static final Set<String> FIELDS = Set.of("event", "when", "do");
@@ -38,11 +26,6 @@ public final class EventCompiler {
     private EventCompiler() {
     }
 
-    /**
-     * 编译 {@code on:} 的值：可以是单个绑定映射，也可以是绑定列表。
-     *
-     * <p>列表形式是为了让一个文件里写多个事件——顶层键同一文件只能出现一次。</p>
-     */
     public static List<EventBinding> compileAll(YamlNode node, List<Diagnostic> diagnostics) {
         if (node instanceof YamlMap map) {
             return compile(map, diagnostics).map(List::of).orElseGet(List::of);
@@ -76,7 +59,6 @@ public final class EventCompiler {
             }
         }
 
-        // ---- event
         YamlEntry eventEntry = node.entry("event").orElse(null);
         if (eventEntry == null) {
             diagnostics.add(Diagnostic.error("UY003", node.span(), "`on` 缺少必填字段 `event`")
@@ -105,7 +87,6 @@ public final class EventCompiler {
         }
         EventSpec spec = found.get();
 
-        // ---- when
         List<EventBinding.Condition> conditions = new ArrayList<>();
         YamlEntry whenEntry = node.entry("when").orElse(null);
         if (whenEntry != null) {
@@ -125,7 +106,6 @@ public final class EventCompiler {
             }
         }
 
-        // ---- do
         List<EventBinding.ActionCall> actions = new ArrayList<>();
         YamlEntry doEntry = node.entry("do").orElse(null);
         if (doEntry == null) {
@@ -160,7 +140,6 @@ public final class EventCompiler {
                 : Optional.empty();
     }
 
-    // ---------------------------------------------------------------- 条件
 
     private static Optional<EventBinding.Condition> condition(YamlNode node, EventSpec spec, List<Diagnostic> diagnostics) {
         if (!(node instanceof YamlScalar scalar) || !(scalar.value() instanceof String text)) {
@@ -190,10 +169,8 @@ public final class EventCompiler {
         return Optional.of(new EventBinding.Condition(expr, text));
     }
 
-    // ---------------------------------------------------------------- 动作
 
     private static Optional<EventBinding.ActionCall> action(YamlNode node, EventSpec eventSpec, List<Diagnostic> diagnostics) {
-        // 无参动作可以写成裸名字：- cancel
         if (node instanceof YamlScalar scalar && scalar.value() instanceof String name) {
             ActionSpec spec = ActionRegistry.get(name).orElse(null);
             if (spec == null) {
@@ -232,7 +209,6 @@ public final class EventCompiler {
 
         YamlNode value = entry.value();
 
-        // 单字段动作支持简写：- message: "hello"
         if (!(value instanceof YamlMap) && spec.fields().size() == 1) {
             FieldSpec only = spec.fields().values().iterator().next();
             Optional<Object> converted = convert(only, value, "动作 `" + name + "` 的", diagnostics);
@@ -308,7 +284,6 @@ public final class EventCompiler {
         return ok ? Optional.of(new EventBinding.ActionCall(name, values, entry.keySpan())) : Optional.empty();
     }
 
-    /** vars.<name> 或 pvar.<name>。 */
     private static boolean isVariablePath(String path) {
         for (String prefix : List.of("vars.", "pvar.")) {
             if (path.startsWith(prefix) && path.length() > prefix.length()
@@ -319,7 +294,6 @@ public final class EventCompiler {
         return false;
     }
 
-    /** 模板里的每个 ${路径} 都必须是事件属性或变量。 */
     private static boolean validateTemplate(String template, EventSpec spec, com.uniyaml.core.SourceSpan span,
                                             List<Diagnostic> diagnostics) {
         boolean ok = true;
@@ -346,7 +320,6 @@ public final class EventCompiler {
                 .withHint(hint + "可用动作: " + String.join(", ", ActionRegistry.ids()));
     }
 
-    // ---------------------------------------------------------------- 字段值
 
     private static Optional<Object> convert(FieldSpec spec, YamlNode node, String context,
                                             List<Diagnostic> diagnostics) {

@@ -12,13 +12,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
-/**
- * 把"物品 id → 显示名"导出到 {@code config/uniyaml/names.<locale>.json}。
- *
- * <p>编辑器用它做两件事：补全时显示"玻璃"，以及允许直接输入"玻璃"搜到
- * {@code minecraft:glass}。服务端导出的是英文名（服务端没有客户端语言包），
- * 客户端按当前语言再导出一次，本地化名称优先。</p>
- */
+/** Exports localized item names. */
 public final class NameDump {
 
     private NameDump() {
@@ -33,7 +27,6 @@ public final class NameDump {
                     names.put(id.toString(), name);
                 }
             } catch (Exception ignored) {
-                // 单个物品名解析失败不影响其它条目
             }
         }
 
@@ -53,7 +46,6 @@ public final class NameDump {
         }
     }
 
-    /** 流体名：交给平台实现（NeoForge 用 FluidType，其它加载器退回方块/桶名）。 */
     private static Map<String, String> fluidNames() {
         Map<String, String> names = new TreeMap<>();
         for (ResourceLocation id : BuiltInRegistries.FLUID.keySet()) {
@@ -64,7 +56,6 @@ public final class NameDump {
                     names.put(id.toString(), name);
                 }
             } catch (Exception ignored) {
-                // 单个流体名解析失败不影响其它条目
             }
         }
         return names;

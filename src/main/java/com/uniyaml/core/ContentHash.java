@@ -5,13 +5,7 @@ import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.Map;
 
-/**
- * 生成内容的稳定哈希。
- *
- * <p>用途：判断一次脚本重载是否真的改变了游戏数据。没变就不触发资源重载
- * （否则每次 {@code /reload} 都会多跑一轮），变了就追加一轮，
- * 让排在后面的原版监听器读到新内容。</p>
- */
+/** Stable content hash used to decide whether a reload is needed. */
 public final class ContentHash {
 
     private ContentHash() {

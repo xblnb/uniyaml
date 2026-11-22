@@ -2,14 +2,13 @@ package com.uniyaml.core.event;
 
 import java.util.List;
 
-/** 条件表达式 AST。 */
 public sealed interface Expr {
 
-    /** 字面量：数字、布尔、字符串。 */
+/** Condition expression tree. */
     record Lit(Object value, ExprType type) implements Expr {
     }
 
-    /** 属性引用，例如 {@code player.health}。 */
+/** Condition expression tree. */
     record Path(List<String> segments) implements Expr {
 
         public String dotted() {

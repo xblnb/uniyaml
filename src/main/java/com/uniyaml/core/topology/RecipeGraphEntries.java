@@ -8,7 +8,7 @@ import java.util.Set;
 import com.uniyaml.core.contract.ContractValidator;
 import com.uniyaml.core.recipe.RecipeGraph;
 
-/** 从"数据包路径 -> JSON"里提取配方图条目（我们生成的配方）。 */
+/** Graph edges for topology analysis. */
 public final class RecipeGraphEntries {
 
     private static final Set<String> INPUT_KEYS =
@@ -45,13 +45,11 @@ public final class RecipeGraphEntries {
                 entries.add(new RecipeGraph.Entry(id, type, List.copyOf(inputs),
                         List.copyOf(outputs), tagged));
             } catch (Exception ignored) {
-                // 解析不了的条目跳过
             }
         });
         return entries;
     }
 
-    /** 递归收集 item/tag 之类的 id；返回是否遇到"标签式"输入。 */
     private static boolean collect(Object value, List<String> into, boolean inputSide) {
         boolean tagged = false;
         if (value instanceof Map<?, ?> map) {
@@ -87,13 +85,11 @@ public final class RecipeGraphEntries {
         return false;
     }
 
-    /** {@code data/<ns>/recipe/<path>.json} → {@code ns:path}（recipe/ 下可再分子目录）。 */
     private static String recipeId(String path) {
         if (!path.startsWith("data/") || !path.endsWith(".json")) {
             return null;
         }
         String[] parts = path.split("/");
-        // data / <ns> / recipe / <name>.json —— 顶层配方只有 4 段
         if (parts.length < 4 || !"recipe".equals(parts[2])) {
             return null;
         }

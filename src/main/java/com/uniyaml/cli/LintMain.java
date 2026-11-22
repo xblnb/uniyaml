@@ -22,13 +22,13 @@ import com.uniyaml.core.ScriptCompiler;
 import com.uniyaml.core.SourceFile;
 
 /**
- * 离线 lint：不启动游戏，直接校验脚本目录。
+ * Offline lint: validate scripts without starting the game.
  *
  * <pre>
- * java -cp uniyaml-core.jar:snakeyaml.jar com.uniyaml.cli.LintMain [选项] [路径...]
+ * java -cp uniyaml-core.jar:snakeyaml.jar com.uniyaml.cli.LintMain [options] [paths...]
  *
- *   --schema   打印 JSON Schema
- *   --cache    增量编译自检：冷/热/只改 mtime/真改内容 四轮对比
+ *   --schema   print the JSON Schema
+ *   --cache    incremental-compile self test: cold/warm/mtime/content rounds
  * </pre>
  */
 public final class LintMain {
@@ -244,15 +244,12 @@ public final class LintMain {
 
         DirectiveRegistry registry = DirectiveRegistry.builtin();
 
-        // 目标版本决定数据包语法（目录名 / 物品栈字段 / 包格式号）。
-        // 未显式指定时沿用默认（1.21.1）；实例目录里的 version.json 不参与判断，
-        // 因为离线 lint 可能跑在没有游戏安装的机器上。
+        // Offline lint may run on a machine without the game installed.
         if (targetVersion != null) {
             McVersion.current(targetVersion);
         }
 
-        // 自动带上玩家实例里的快照：这样离线 lint 与游戏内重载用同一份输入，
-        // 不需要记三个 --xxx 参数。
+        // Reuse the instance snapshot so offline lint and in-game reload see the same input,
         Path autoDir = autoConfigDir(targets);
         if (autoDir != null) {
             if (registryFile == null) {
@@ -285,7 +282,6 @@ public final class LintMain {
             return;
         }
 
-        // 不依赖脚本文件的自检
         if (probeCheck) {
             runProbeCheck(out);
             return;
@@ -354,7 +350,6 @@ public final class LintMain {
         }
 
         if (templatesDir != null) {
-            // 模板说明里的"真实示例"来自本地 recipes.json（若在契约目录旁边）
             Path baseline = contractsDir != null && contractsDir.getParent() != null
                     ? contractsDir.getParent().resolve("recipes.json") : null;
             if (baseline != null && Files.isRegularFile(baseline)
@@ -479,7 +474,6 @@ public final class LintMain {
             return;
         }
 
-        // 先收集所有目标文件的 _templates（模板可跨文件引用）
         List<Path> filesForTemplates = collect(targets);
         var templateStore = new com.uniyaml.core.template.TemplateStore();
         var templateDiagnostics = new ArrayList<com.uniyaml.core.Diagnostic>();
@@ -495,7 +489,6 @@ public final class LintMain {
                     }
                 }
             } catch (IOException e) {
-                // 读失败在编译阶段报
             }
         }
 
@@ -639,8 +632,7 @@ public final class LintMain {
             runEventCheck(bindings, out);
         }
 
-        // 自检模式默认拿 examples/scripts 当输入，而那份语料里本来就放着故意写错的
-        // 演示文件；退出码只反映自检本身的结论，否则 `--vars` 这类检查永远是 1。
+        // Demo files: the exit code reflects the self test only, otherwise `--vars` is always 1.
         boolean selfCheckOnly = defaultTargets
                 && (varsCheck || refsCheck || filtersCheck || eventsCheck);
         if ((errors > 0 && !selfCheckOnly) || packFailures > 0) {
@@ -648,7 +640,6 @@ public final class LintMain {
         }
     }
 
-    /** 事件绑定 dry-run：用事件定义里的样例值把条件跑一遍。 */
     private static void runEventCheck(List<com.uniyaml.core.event.EventBinding> bindings, PrintStream out) {
         out.println("\n== 事件绑定（dry-run，样例值来自事件定义）==");
         if (bindings.isEmpty()) {
@@ -677,7 +668,6 @@ public final class LintMain {
         }
     }
 
-    /** 离线校验包索引：命名空间、列表、单资源查询、根文件。 */
     private static int runPackCheck(java.util.Map<String, String> generated, PrintStream out) {
         java.util.Map<String, String> complete = new java.util.LinkedHashMap<>(generated);
         complete.put("pack.mcmeta", com.uniyaml.core.pack.PackMeta.json("UniYAML scripts"));
@@ -725,7 +715,7 @@ public final class LintMain {
                         && new String(root.get("pack.mcmeta"), StandardCharsets.UTF_8).contains("\"pack_format\": 48"),
                 "pack.mcmeta 的 pack_format 是 48", out);
 
-        // 热重载依赖"内容哈希没变就不重复重载"，这里验证哈希的稳定性与敏感度
+        // Hot reload relies on a stable content hash; this checks stability and sensitivity.
         String hash = com.uniyaml.core.ContentHash.of(complete);
         failures += check(hash.equals(com.uniyaml.core.ContentHash.of(complete)),
                 "内容哈希稳定: " + hash.substring(0, 12) + "…", out);
@@ -792,12 +782,6 @@ public final class LintMain {
         return condition ? 0 : 1;
     }
 
-    /**
-     * 零启动扫描：不运行游戏，只读实例里的 jar，写出 LSP 需要的快照。
-     *
-     * <p>用途：新装一个整合包、还没启动过游戏时，编辑器就已经能补全物品 id、
-     * 检查引用是否存在——这是"必须启动一次游戏"之外的另一条路。</p>
-     */
     private static void runScan(Path instanceDir, Path vanillaJar, Path scanOut, PrintStream out) {
         out.println("\n== 零启动扫描 ==");
         out.printf(com.uniyaml.core.Docs.fmt("实例 %s%n", "Instance %s%n"), instanceDir.toAbsolutePath());
@@ -808,7 +792,7 @@ public final class LintMain {
         var result = com.uniyaml.core.scan.InstanceScan.scan(instanceDir, vanillaJar);
         Path target = scanOut != null ? scanOut
                 : instanceDir.resolve("config").resolve("uniyaml");
-        // 真实快照（跑过游戏导出的）比扫描更准（99% vs 84% 精确）：默认不覆盖
+        // A game-exported snapshot is more accurate than the scan (99% vs 84% precision): do not overwrite.
         if (scanOut == null && com.uniyaml.core.scan.InstanceScan.hasRuntimeSnapshot(target)) {
             out.println(com.uniyaml.core.Docs.fmt("该实例已有一份跑过游戏导出的真实快照，扫描结果精度更低，默认不覆盖。", "This instance already has a real snapshot exported by the game; the scan is less accurate, so it is not overwritten by default."));
             out.println(com.uniyaml.core.Docs.fmt("要写到别处：--scan-out <目录>；确认要覆盖：先删掉 config/uniyaml 下的快照。", "Write elsewhere with --scan-out <dir>; to overwrite, delete the snapshots under config/uniyaml first."));
@@ -838,12 +822,6 @@ public final class LintMain {
         out.println("仍需要启动游戏才能拿到的：契约（codec 探测）、代码侧注册表（属性/效果/音效）。");
     }
 
-    /**
-     * 路径安全自检：id 与写盘路径不能越界。
-     *
-     * <p>背景：旧版 id 正则 {@code [a-z0-9_./-]+} 允许 {@code ..}，
-     * {@code uniyaml:../../../../evil} 可以把文件写到 {@code --emit} 目标目录之外（实测）。</p>
-     */
     private static void runSafetyCheck(PrintStream out) {
         out.println("\n== 路径安全自检 ==");
         int failures = 0;
@@ -859,7 +837,7 @@ public final class LintMain {
         failures += check(com.uniyaml.core.ResourceId.isValid("uniyaml:blocks/ruby_ore"),
                 "带斜杠的 id 通过", out);
 
-        // 端到端：带 .. 的配方 id 必须在编译期被拒，且不产出任何文件
+        // End to end: a recipe id containing .. must be rejected and produce no file.
         String text = """
                 recipes:
                   "uniyaml:../../evil":
@@ -876,7 +854,7 @@ public final class LintMain {
         failures += check(diagnostics.stream().anyMatch(d -> d.code().equals("UY021")),
                 "越界 id 报 UY021", out);
 
-        // 兜底：即使上游漏查，writeFiles 也不能写到目录外
+        // Last line of defence: writeFiles must never escape the output directory.
         boolean refused;
         try {
             Path dir = Files.createTempDirectory("uniyaml-safety");
@@ -893,12 +871,6 @@ public final class LintMain {
         }
     }
 
-    /**
-     * 版本差异自检：同一份脚本在两个目标版本下必须产出**各自正确**的数据包，
-     * 而且差异只出现在该出现的地方（目录名、物品栈字段、包格式号）。
-     *
-     * <p>这是"支持 1.20.1 与 1.21.1"的锁：改任何一个版本相关分支，这里都会先红。</p>
-     */
     private static void runVersionCheck(PrintStream out) {
         var previous = com.uniyaml.core.McVersion.current();
         int failures = 0;
@@ -949,7 +921,6 @@ public final class LintMain {
                                 ? " 写 supported_formats" : " 不写 supported_formats"), out);
             }
 
-            // 反向：1.20.1 的复数目录写法在 1.21.1 下要被改写，反之亦然
             com.uniyaml.core.McVersion.current(com.uniyaml.core.McVersion.V1_20_1);
             failures += check(com.uniyaml.core.DatapackSchema.fullPath("loot_table/x", "m")
                             .equals("data/m/loot_tables/x.json"),
@@ -968,7 +939,6 @@ public final class LintMain {
         }
     }
 
-    /** 一份覆盖四类产物的最小脚本，按目标版本编译成数据包。 */
     private static java.util.Map<String, String> emitVersionSample(
             com.uniyaml.core.McVersion version) {
         com.uniyaml.core.McVersion.current(version);
@@ -1003,10 +973,6 @@ public final class LintMain {
         return com.uniyaml.core.DatapackEmitter.emit(compiled.instructions(), diagnostics);
     }
 
-    /**
-     * 契约探测自检：用"模拟 oracle"（按原版 codec 的规则判定）跑一遍探测算法，
-     * 再与手写基线对比。只要算法正确，探测结果应当与真实定义完全一致。
-     */
     private static void runProbeCheck(PrintStream out) {
         java.util.Set<String> candidates = new java.util.TreeSet<>();
         com.uniyaml.core.recipe.RecipeSchemas.all().forEach(type -> candidates.addAll(type.fieldNames()));
@@ -1072,7 +1038,6 @@ public final class LintMain {
         }
     }
 
-    /** YAML/JSON 输入 → 校验 → 规范 JSON 输出（L3 编辑等级的最小闭环）。 */
     private static void runNormalize(Path in, Path outPath, PrintStream out) {
         long maxBytes = 4L * 1024 * 1024;
 
@@ -1115,7 +1080,6 @@ public final class LintMain {
         }
     }
 
-    /** 一致性用例：每个目录含 environment.json + input/*.json + expected.json。 */
     private static void runConformance(Path root, PrintStream out, boolean write) throws IOException {
         if (!Files.isDirectory(root)) {
             out.println("找不到一致性用例目录: " + root);
@@ -1219,11 +1183,11 @@ public final class LintMain {
     }
 
     /**
-     * 契约覆盖度报告：哪些类型可以拿来报错、哪些只是补全素材、哪些字段
-     * 探针漏掉了（真实配方里有、契约里没有）。
+     * Contract coverage report: which types may report errors, which only feed completion,
+     * and which fields the probe missed.
      *
-     * <p>这是发布前/CI 用的检查点——契约是构建产物（{@code /uniyaml probe all}），
-     * 覆盖度退化应该被看见，而不是等用户在游戏里撞到假报错。</p>
+     * <p>Checkpoint for CI: contracts are build artefacts ({@code /uniyaml probe all}), so
+     * coverage regressions should surface here instead of as false errors in game.</p>
      */
     private static void runContractsReport(Path dir, PrintStream out) {
         var library = com.uniyaml.core.contract.ContractLibrary.INSTANCE;
@@ -1259,7 +1223,7 @@ public final class LintMain {
         out.printf(com.uniyaml.core.Docs.fmt("可靠 %d / 不可靠 %d；有未收录字段的类型 %d 个（其中已验证 %d 个）%n", "reliable %d / unreliable %d; types with uncovered fields: %d (verified %d)%n"),
                 library.typeCount() - unreliable, unreliable, stale, staleReliable);
         if (staleReliable > 0) {
-            // 已验证契约却漏掉真实样本里的字段 = 探针结论自相矛盾，不能当"可信"
+            // A verified contract missing observed fields contradicts itself: not trustworthy.
             out.println("提示: 已验证契约漏字段，服务端执行 /uniyaml probe all 重新探测。");
             System.exit(1);
         }
@@ -1268,7 +1232,6 @@ public final class LintMain {
         }
     }
 
-    /** 契约治理自检：版本绑定、信任分级、冲突解决、过期排除。 */
     private static void runContractsCheck(Path dir, PrintStream out) throws IOException {
         List<com.uniyaml.core.contract.ContractFile> files = new ArrayList<>();
         List<String> parseErrors = new ArrayList<>();
@@ -1347,7 +1310,7 @@ public final class LintMain {
                         && mixing.disputedFields().contains("chance"),
                 "同级冲突判为争议，contract 降级为 B", out);
 
-        // 结构校验：非法文件必须被逐条指出
+        // Structural validation: every bad line must be reported.
         int invalidIssues = 0;
         Path invalidDir = Path.of("examples", "contracts-invalid");
         if (Files.isDirectory(invalidDir)) {
@@ -1364,7 +1327,6 @@ public final class LintMain {
         failures += check(invalidIssues >= 4,
                 "非法契约文件被指出问题（" + invalidIssues + " 条）", out);
 
-        // YAML 作者输入 → 规范 JSON
         Path yamlFixture = Path.of("examples", "contracts-local.yaml");
         if (Files.isRegularFile(yamlFixture)) {
             String yamlText = Files.readString(yamlFixture);
@@ -1394,7 +1356,6 @@ public final class LintMain {
         }
     }
 
-    /** 模拟 Minecraft 的 codec 判定：按原版配方定义检查未知字段、必填与类型。 */
     private static final class SimulatedOracle implements com.uniyaml.core.contract.Oracle {
         @Override
         public Result probe(String typeId, java.util.Map<String, Object> document) {
@@ -1448,8 +1409,6 @@ public final class LintMain {
         }
     }
 
-    /** 打印启动期会注册的内容，验证"注册"这条路径（不启动游戏）。 */
-    /** 生成器自检：替换展开、非法表达式、标签数据源。 */
     private static void runGenerateCheck(PrintStream out) {
         int failures = 0;
         out.println("\n== 生成器自检 ==");
@@ -1494,7 +1453,7 @@ public final class LintMain {
                         .anyMatch(d -> d.code().equals("UY049")),
                 "表达式写法报 UY049", out);
 
-        // 标签数据源需要快照
+        // Tag data sources need the snapshot.
         com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.restore(
                 java.util.Set.of("minecraft:iron_ingot"), java.util.Set.of(),
                 java.util.Set.of("c:ingots"), java.util.Set.of());
@@ -1525,7 +1484,6 @@ public final class LintMain {
             System.exit(1);
         }
     }
-    /** 输出阶段清单（与 config/uniyaml/phases.json 同格式）。 */
     private static void runPhases(java.util.List<Path> files, PrintStream out) {
         var store = new com.uniyaml.core.template.TemplateStore();
         var ignored = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
@@ -1537,7 +1495,6 @@ public final class LintMain {
                     store.collect(read.root(), ignored);
                 }
             } catch (IOException e) {
-                // 编译阶段会报
             }
         }
         var compiler = new com.uniyaml.core.ScriptCompiler(
@@ -1554,7 +1511,6 @@ public final class LintMain {
         }
         out.print(com.uniyaml.core.PhaseReport.of(phases));
     }
-    /** 目录/阶段自检：启动期与数据期指令混在一个文件里要告警。 */
     private static void runPhaseCheck(PrintStream out) {
         int failures = 0;
         out.println("\n== 阶段划分自检 ==");
@@ -1598,7 +1554,6 @@ public final class LintMain {
         }
     }
 
-    /** 物品组件自检：属性修饰解析与默认值、非法 operation/slot 的拒绝。 */
     private static void runItemsCheck(PrintStream out) {
         int failures = 0;
         out.println("\n== 物品组件自检 ==");
@@ -1648,7 +1603,6 @@ public final class LintMain {
         }
     }
 
-    /** 对外 API 自检：KubeJS 侧能查到的数据面。 */
     private static void runApiCheck(PrintStream out) {
         int failures = 0;
         out.println("\n== 对外 API 自检 ==");
@@ -1679,7 +1633,6 @@ public final class LintMain {
             System.exit(1);
         }
     }
-    /** 复合方块自检：slab/pressure_plate 的变体表、以及未实现类型的明确拒绝。 */
     private static int countMatches(String text, String needle) {
         int count = 0;
         int index = text.indexOf(needle);
@@ -1771,7 +1724,6 @@ public final class LintMain {
             System.exit(1);
         }
     }
-    /** 每个已探测到的配方类型写一份可以照着填的 YAML 模板。 */
     private static void runRecipeTemplates(Path dir, PrintStream out) throws IOException {
         var all = com.uniyaml.core.contract.ContractLibrary.INSTANCE.all();
         if (all.isEmpty()) {
@@ -1800,7 +1752,6 @@ public final class LintMain {
         out.println("已生成 " + count + " 个配方模板到 " + dir);
     }
 
-    /** 生成首次运行示例：给玩家一条能直接跑、改一个数字就能看到效果的配方。 */
     private static void runScaffold(Path dir, PrintStream out) throws IOException {
         Files.createDirectories(dir);
         Path file = dir.resolve(com.uniyaml.core.ExampleScript.FILE_NAME);
@@ -1814,10 +1765,6 @@ public final class LintMain {
         out.println("离线检查：.\\tools\\lint.ps1 " + dir);
     }
 
-    /**
-     * 诊断正确性自检：BOM、声明 id 不误报、定位精度、拓扑"只报新增环"、删除影响有替代时不报。
-     * 这些是"像拼写检查一样可信"的底线，回归时最先跑它。
-     */
     private static void runDiagCheck(PrintStream out) {
         int failures = 0;
         out.println("\n== 诊断正确性自检 ==");
@@ -1965,7 +1912,6 @@ public final class LintMain {
         return diagnostics.stream().noneMatch(diagnostic -> diagnostic.code().equals(code));
     }
 
-    /** 战利品表自检：路径推断、drops 编译、table 透传、错误码与确定性。 */
     private static void runAdvancementCheck(PrintStream out) {
         int failures = 0;
         String yaml = "advancement:\n  uniyaml:root:\n    title: 红宝石\n"
@@ -2081,7 +2027,6 @@ public final class LintMain {
         }
     }
 
-    /** 世界生成自检：三份文件、矿石配置、height 透传、biomes: false 与错误码。 */
     private static void runWorldgenCheck(PrintStream out) {
         int failures = 0;
         out.println("\n== 世界生成自检 ==");
@@ -2187,7 +2132,6 @@ public final class LintMain {
         return diagnostics.stream().anyMatch(diagnostic -> diagnostic.code().equals(code));
     }
 
-    /** 标签自检：追加聚合、整表替换、以及"删除单个条目"的明确拒绝。 */
     private static void runTagsCheck(PrintStream out) {
         int failures = 0;
         out.println("\n== 标签自检 ==");
@@ -2289,7 +2233,6 @@ public final class LintMain {
         return patches;
     }
 
-    /** 配方补丁自检：筛选、输入/输出替换、未命中告警。 */
     private static void runPatchCheck(PrintStream out) {
         int failures = 0;
         out.println("\n== 配方补丁自检 ==");
@@ -2356,7 +2299,6 @@ public final class LintMain {
         return assertions;
     }
 
-    /** 断言自检：固定谓词的通过与失败路径。 */
     private static void runAssertCheck(PrintStream out) {
         int failures = 0;
         out.println("\n== 断言自检 ==");
@@ -2440,7 +2382,6 @@ public final class LintMain {
         return com.uniyaml.core.topology.TopologyConfig.empty();
     }
 
-    /** 模板自检：跨字段合并、覆盖、缺失、循环引用。 */
     private static void runTemplatesCheck(PrintStream out) {
         int failures = 0;
         out.println("\n== 模板自检 ==");
@@ -2514,7 +2455,6 @@ public final class LintMain {
             System.exit(1);
         }
     }
-    /** 拓扑分析自检：验证删除影响、例外配置、循环白名单。 */
     private static void runTopologyCheck(PrintStream out) {
         var span = new com.uniyaml.core.SourceSpan(java.nio.file.Path.of("topo.yaml"), 1, 1, 1, 1);
         var baseline = java.util.List.of(
@@ -2568,7 +2508,6 @@ public final class LintMain {
             System.exit(1);
         }
     }
-    /** 配方拓扑分析：读快照，报告环/孤儿/唯一来源，并可预演删除影响。 */
     private static void runAnalyze(Path file, Path removalsDir, PrintStream out) {
         java.util.List<com.uniyaml.core.recipe.RecipeGraph.Entry> entries = new java.util.ArrayList<>();
         try {
@@ -2658,7 +2597,6 @@ public final class LintMain {
         return filters;
     }
 
-    /** 配方拓扑自检：合成小图，验证环/孤儿/唯一来源/删除影响的判定。 */
     private static void runAnalyzeCheck(PrintStream out) {
         var entries = java.util.List.of(
                 new com.uniyaml.core.recipe.RecipeGraph.Entry("r1", "t", java.util.List.of("A"), java.util.List.of("B")),
@@ -2684,7 +2622,6 @@ public final class LintMain {
             System.exit(1);
         }
     }
-    /** 引用完整性自检：用合成的注册表快照验证 UY040/UY041 的判定。 */
     private static void runRefsCheck(PrintStream out) {
         var span = new com.uniyaml.core.SourceSpan(java.nio.file.Path.of("refs.yaml"), 1, 1, 1, 1);
         com.uniyaml.core.registry.RegistrySnapshot.INSTANCE.restore(
@@ -2732,7 +2669,6 @@ public final class LintMain {
             System.exit(1);
         }
     }
-    /** 持久变量自检：默认值、增减、JSON 往返、表达式求值。 */
     private static void runVarsCheck(PrintStream out) {
         var variables = new com.uniyaml.core.vars.Variables();
         int failures = 0;
@@ -2780,8 +2716,7 @@ public final class LintMain {
                         .equals(java.util.List.of("x", "y.z")),
                 "能提取模板路径", out);
 
-        // 回归：事件里的 ${...} 属于运行时模板，不能被文件变量插值层判成 UY113。
-        // 曾经整份脚本因此不生效（事件属性 / vars / pvar 全中招）。
+        // Regression: ${...} inside events are runtime templates, not undefined file variables (UY113).
         String runtimeTemplates = """
                 on:
                   - event: player.logged_in
@@ -2805,7 +2740,6 @@ public final class LintMain {
                                 .contains("${vars.boots}")),
                 "运行时模板原样保留（交给游戏渲染）", out);
 
-        // 反向：真正拼错的文件变量仍然要报，别把 UY113 放空
         var compiledTypo = new com.uniyaml.core.ScriptCompiler(
                 com.uniyaml.core.DirectiveRegistry.builtin())
                 .compile(new com.uniyaml.core.SourceFile(
@@ -2814,7 +2748,6 @@ public final class LintMain {
                         .anyMatch(diagnostic -> diagnostic.code().equals("UY113")),
                 "拼错的文件变量仍报 UY113", out);
 
-        // 玩家级变量
         var playerVariables = new com.uniyaml.core.vars.PlayerVariables();
         String uuid = "0f8b7c1e-0000-0000-0000-000000000001";
         failures += check(playerVariables.get(uuid, "checkin") == 0.0, "玩家变量未赋值按 0", out);
@@ -2836,7 +2769,6 @@ public final class LintMain {
         }
     }
 
-    /** 配方过滤自检：把解析出的条件跑在一组合成配方上，验证语义。 */
     private static void runFilterCheck(List<com.uniyaml.core.Instruction> instructions, PrintStream out) {
         java.util.List<com.uniyaml.core.recipe.RecipeFilter> filters = new java.util.ArrayList<>();
         for (com.uniyaml.core.Instruction instruction : instructions) {
@@ -2924,7 +2856,6 @@ public final class LintMain {
                     out.println("  [" + diagnostic.code() + "] " + diagnostic.message());
                     errors++;
                 } else {
-                    // 警告也要显示：UY030 就是"没写 texture，请把 PNG 放这里"的提示
                     out.println("  [警告 " + diagnostic.code() + "] " + diagnostic.message());
                 }
             }
@@ -2935,11 +2866,11 @@ public final class LintMain {
     }
 
     /**
-     * 把生成物写到磁盘。
+     * Write generated content to disk.
      *
-     * <p>纵深防御：路径在编译期已经校验过（{@code ResourceId} / {@code UY025}），
-     * 这里再做一次"必须落在目标目录内"的检查——只要有一条越界的键就整体失败，
-     * 不能靠上游某一个校验忘了做而把文件写到工程外面。</p>
+     * <p>Defence in depth: paths are validated during compilation ({@code ResourceId} / {@code UY025});
+     * here every key must resolve inside the output directory, or the whole write fails,
+     * so a single missing check upstream cannot write outside the project.</p>
      */
     private static int writeFiles(Path dir, java.util.Map<String, String> files) throws IOException {
         Path root = dir.toAbsolutePath().normalize();
@@ -2956,10 +2887,6 @@ public final class LintMain {
         return written;
     }
 
-    /**
-     * 增量编译自检：把示例复制到临时目录，依次验证
-     * 冷启动全量编译 → 无改动全命中 → 只改 mtime 仍命中 → 真改内容只重编译一个文件。
-     */
     private static void runCacheCheck(DirectiveRegistry registry, List<Path> files, PrintStream out)
             throws IOException {
         Path work = Path.of("x-lint", "cache-check");
@@ -3017,7 +2944,6 @@ public final class LintMain {
                 files.isEmpty() ? 0.0 : parseNanos / 1_000_000.0 / files.size());
     }
 
-    /** 从目标路径向上找 {@code config/uniyaml}；没有目标时看当前目录。 */
     private static Path autoConfigDir(List<String> targets) {
         if (targets.isEmpty()) {
             Path def = Path.of("config", "uniyaml");

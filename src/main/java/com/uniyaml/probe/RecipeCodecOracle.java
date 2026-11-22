@@ -11,13 +11,7 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.world.item.crafting.Recipe;
 
-/**
- * 用 Minecraft 真实的配方 codec 当判定器。
- *
- * <p>这是契约体系里唯一的"权威"：它接受就是合规，拒绝就把错误文本交回给探测算法。
- * 具体能不能解析出结构化信息，取决于 DFU 的报错措辞——所以 {@code /uniyaml probe}
- * 会把原始错误一并打出来，方便校对 {@link com.uniyaml.core.contract.OracleMessage} 的匹配规则。</p>
- */
+/** Asks the game codecs whether a contract holds. */
 public final class RecipeCodecOracle implements Oracle {
 
     private final RegistryAccess registries;

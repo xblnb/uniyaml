@@ -3,7 +3,7 @@ package com.uniyaml.core.contract;
 import java.util.List;
 import java.util.Map;
 
-/** 探测出的契约：字段、形状、是否必填、探测备注，以及**实际被 codec 接受**的最小示例。 */
+/** Contract produced by `/uniyaml probe`. */
 public record ProbedContract(String typeId, List<Field> fields, List<String> notes,
                              Map<String, Object> example) {
 

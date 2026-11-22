@@ -10,15 +10,9 @@ import com.uniyaml.core.content.BlockDef;
 import com.uniyaml.core.content.ContentCollector;
 import com.uniyaml.core.content.ItemDef;
 
-/**
- * 把所有脚本的指令汇总成"资源路径 -> JSON"。
- *
- * <p>为什么需要独立的一层：{@code items}/{@code blocks} 的标签必须跨文件聚合
- * （多个文件往同一个 tag 里加东西），所以不能像 {@code datapack} 那样一条指令独立产出。</p>
- */
+/** Turns compiled instructions into datapack/asset files. */
 public final class DatapackEmitter {
 
-    /** 这些指令产出数据包内容，不交给运行时 handler 执行。 */
     public static final Set<String> DATA_DIRECTIVES =
             Set.of("recipes", "datapack", "items", "blocks", "recipe_remove", "tags", "recipes_patch",
                     "loot", "worldgen", "advancement");
@@ -109,20 +103,16 @@ public final class DatapackEmitter {
                     }
                 }
                 default -> {
-                    // 非数据指令，交给运行时 handler
                 }
             }
         }
 
         files.putAll(ContentCollector.emit(items.values(), blocks.values()));
 
-        // 战利品表：一张表一个文件，重复定义保留第一份并告警
         lootTables.values().forEach(table -> files.put(table.path(), table.json()));
 
-        // 世界生成：一个特征产出 configured_feature / placed_feature / biome_modifier 三份
         worldgen.values().forEach(feature -> files.putAll(feature.files()));
 
-        // 已有表的追加：GLM 文件 + neoforge 的全局清单
         if (!lootModifiers.isEmpty()) {
             java.util.List<String> entries = new java.util.ArrayList<>();
             for (com.uniyaml.core.loot.LootCompiler.LootModifier modifier : lootModifiers) {
@@ -136,7 +126,6 @@ public final class DatapackEmitter {
                     com.uniyaml.core.JsonWriter.write(global));
         }
 
-        // 标签编辑（跨文件聚合）
         java.util.List<com.uniyaml.core.tags.TagCollector.TagDef> tagDefs = new java.util.ArrayList<>();
         for (Instruction instruction : instructions) {
             if ("tags".equals(instruction.directive())

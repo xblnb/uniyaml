@@ -11,12 +11,7 @@ import com.uniyaml.core.SourceSpan;
 import com.uniyaml.core.recipe.RecipeFilter;
 import com.uniyaml.core.recipe.RecipeGraph;
 
-/**
- * 拓扑分析：把"删配方 → 物品失去唯一来源""新增配方 → 形成循环"变成**编译期诊断**。
- *
- * <p>关键设计：诊断挂在 YAML 的行列位置上，跟着脚本一起出现在 lint 输出与
- * 游戏内 {@code /uniyaml errors} 里——不是跑一次就没人看的报告。</p>
- */
+/** Finds orphan outputs and cycles. */
 public final class TopologyAnalyzer {
 
     private TopologyAnalyzer() {
@@ -34,7 +29,6 @@ public final class TopologyAnalyzer {
 
         RecipeGraph baseGraph = RecipeGraph.of(baseline);
 
-        // 1) 删除影响：命中配方被移走后，哪些物品失去唯一来源
         Map<String, List<String>> impact = baseGraph.removalImpact(filters);
         Set<String> reAdded = new LinkedHashSet<>();
         added.forEach(entry -> entry.outputs().forEach(reAdded::add));
@@ -60,7 +54,6 @@ public final class TopologyAnalyzer {
                             + "或在 `topology.allowed_orphans` 里列出物品 id"));
         });
 
-        // 2) 新增配方形成的环：只看与新增内容相关的环，并支持白名单
         List<RecipeGraph.Entry> merged = new ArrayList<>();
         Set<String> removedIds = new LinkedHashSet<>(impact.keySet());
         for (RecipeGraph.Entry entry : baseline) {
@@ -79,7 +72,6 @@ public final class TopologyAnalyzer {
             if (config.cycleAllowed(cycle) || !touches(cycle, added)) {
                 continue;
             }
-            // 基线里本来就有的环，不是这次新增造成的——报出来就是误报
             if (baselineCycles.contains(new LinkedHashSet<>(cycle))) {
                 continue;
             }
@@ -92,7 +84,6 @@ public final class TopologyAnalyzer {
         return diagnostics;
     }
 
-    /** 环上有新增配方时，把诊断挂到那条配方的 YAML 行；找不到就退回调用方给的锚点。 */
     private static SourceSpan cycleSpan(List<String> cycle, List<RecipeGraph.Entry> added,
                                         SourceSpan fallback) {
         Set<String> items = new LinkedHashSet<>(cycle);

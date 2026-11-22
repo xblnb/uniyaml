@@ -4,12 +4,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-/**
- * 拓扑分析的例外配置：哪些环是设计意图、哪些孤儿产物是可接受的。
- *
- * <p>科技整合包里"机器 A 需要 B 的产物、B 又需要 A 的产物"经常是故意的闭环，
- * 不做例外机制的话这个功能会变成误报机器，用户第一件事就是关掉它。</p>
- */
+/** Topology exceptions. */
 public record TopologyConfig(List<List<String>> allowedCycles, Set<String> allowedOrphans,
                              boolean disabled) {
 

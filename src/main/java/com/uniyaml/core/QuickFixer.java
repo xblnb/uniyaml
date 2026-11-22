@@ -6,11 +6,7 @@ import java.util.Set;
 
 import com.uniyaml.core.registry.RegistrySnapshot;
 
-/**
- * 诊断 → 快速修复。纯文本编辑，不依赖游戏或编辑器。
- *
- * <p>每个修复都给出替换范围（可能为空）和新文本；LSP 只负责转成 WorkspaceEdit。</p>
- */
+/** Quick-fix suggestions attached to diagnostics. */
 public final class QuickFixer {
 
     public record Fix(String title, int startLine, int startColumn, int endLine, int endColumn,
@@ -20,10 +16,6 @@ public final class QuickFixer {
     private QuickFixer() {
     }
 
-    /**
-     * @param message LSP 诊断消息（已把 hint 拼在第二行起）
-     * @param sl/sc/el/ec 0 基行列
-     */
     public static List<Fix> fixes(String text, String code, int sl, int sc, int el, int ec,
                                   String message) {
         List<String> lines = List.of(text.split("\n", -1));
@@ -48,7 +40,6 @@ public final class QuickFixer {
         return fixes;
     }
 
-    // ---------------------------------------------------------------- 各类修复
 
     private static void defineVariableFix(List<Fix> fixes, List<String> lines, String message) {
         int start = message.indexOf("变量 ");
@@ -248,7 +239,6 @@ public final class QuickFixer {
         }
     }
 
-    // ---------------------------------------------------------------- 工具
 
     private static int blockEnd(List<String> lines, int startLine) {
         String indent = indentOf(lines, startLine);

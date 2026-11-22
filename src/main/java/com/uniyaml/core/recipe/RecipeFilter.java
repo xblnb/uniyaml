@@ -2,25 +2,10 @@ package com.uniyaml.core.recipe;
 
 import com.uniyaml.core.SourceSpan;
 
-/**
- * 一条移除过滤条件。
- *
- * <p>语义：同一个过滤条件里的字段是「与」，多个过滤条件之间是「或」——
- * 任意一条匹配就移除。</p>
- *
- * <pre>
- * recipe_remove:
- *   - id: minecraft:torch          # 精确 id
- *   - output: minecraft:chest      # 产物是箱子
- *     type: minecraft:crafting_shaped
- *   - input: minecraft:stick       # 任意输入里有木棍
- *   - mod: create                  # 该命名空间下的全部配方
- * </pre>
- */
+/** Recipe filter used by `recipe_remove:` and patches. */
 public record RecipeFilter(String id, String output, String input, String type, String mod,
                            boolean allowOrphans, SourceSpan span) {
 
-    /** 默认写法：删除影响会提示"失去唯一来源"。 */
     public RecipeFilter(String id, String output, String input, String type, String mod,
                         SourceSpan span) {
         this(id, output, input, type, mod, false, span);
@@ -55,7 +40,6 @@ public record RecipeFilter(String id, String output, String input, String type, 
         return text.toString();
     }
 
-    /** 用于内容哈希：过滤条件变了也要触发重载。 */
     public String signature() {
         return String.join(",", nullSafe(id), nullSafe(mod), nullSafe(type),
                 nullSafe(output), nullSafe(input), String.valueOf(allowOrphans));

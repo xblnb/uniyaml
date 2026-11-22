@@ -3,12 +3,7 @@ package com.uniyaml.core;
 import java.util.List;
 import java.util.Map;
 
-/**
- * JSON 树的语义比较：对象键顺序无关，数字按数值比较。
- *
- * <p>一致性用例不能按字节比较——不同实现的对象键顺序、空白都可能不同，
- * 规范只约束语义。</p>
- */
+/** Structural JSON equality. */
 public final class JsonEquality {
 
     private JsonEquality() {

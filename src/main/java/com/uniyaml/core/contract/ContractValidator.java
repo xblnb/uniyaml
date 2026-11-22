@@ -8,13 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/**
- * 契约文件的结构校验（与 {@code schema/uniyaml-contracts-1.schema.json} 同义）。
- *
- * <p>为什么不用现成的 JSON Schema 库：我们需要的报错是com.uniyaml.core.Docs.fmt("路径 + 人话", "path + plain English")，
- * 而且需要额外检查 JSON Schema 表达不了的东西（字段重名、id 格式）。
- * 校验规则以 {@code docs/contracts-spec.md} 为准，这里是它的可执行版本。</p>
- */
+/** Validates contract files. */
 public final class ContractValidator {
 
     private static final Set<String> ROOT_KEYS =
@@ -32,18 +26,15 @@ public final class ContractValidator {
     private static final Pattern ID = com.uniyaml.core.ResourceId.PATTERN;
     private static final Pattern KIND = Pattern.compile("^[a-z_]+$");
 
-    /** 不受信输入的保护：嵌套深度上限。 */
     private static final int MAX_DEPTH = 32;
 
     private ContractValidator() {
     }
 
-    /** 直接校验 JSON 文本；供第三方工具调用（不需要构造 {@link ContractFile}）。 */
     public static List<String> validateText(String json) {
         return validate(read(json));
     }
 
-    /** 解析 JSON 或 YAML 文本（YAML 是 JSON 的超集，两种输入走同一条路）。 */
     public static Object read(String text) {
         org.yaml.snakeyaml.LoaderOptions options = new org.yaml.snakeyaml.LoaderOptions();
         options.setCodePointLimit(64 * 1024 * 1024);
@@ -218,7 +209,6 @@ public final class ContractValidator {
         return text;
     }
 
-    /** 计算嵌套深度，用于拒绝病态输入。 */
     private static int depthOf(Object value, int current) {
         if (value instanceof Map<?, ?> map) {
             int max = current;

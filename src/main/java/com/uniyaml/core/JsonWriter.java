@@ -3,11 +3,7 @@ package com.uniyaml.core;
 import java.util.Collection;
 import java.util.Map;
 
-/**
- * 极小的 JSON 序列化器：只处理 Map / List / String / Number / Boolean / null。
- *
- * <p>不引入 Jackson 或 Gson——数据包 JSON 的结构完全由我们生成，没必要为此背一个依赖。</p>
- */
+/** Indented JSON writer. */
 public final class JsonWriter {
 
     private JsonWriter() {

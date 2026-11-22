@@ -12,7 +12,7 @@ import com.uniyaml.core.YamlNode;
 import com.uniyaml.core.YamlScalar;
 import com.uniyaml.core.YamlSeq;
 
-/** 解析 {@code topology:} 指令（例外配置）。 */
+/** Parses topology configuration. */
 public final class TopologyParser {
 
     private TopologyParser() {

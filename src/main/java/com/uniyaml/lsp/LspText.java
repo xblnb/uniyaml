@@ -1,11 +1,6 @@
 package com.uniyaml.lsp;
 
-/**
- * 补全项 detail / 标签的英文对照（英文环境用）。
- *
- * <p>用显式配对而不是 key 表：这些词本来就是 IDE 的标准说法
- * （Item / Tag / Drops / Rewards / Biome …），配对最直接、看代码就知道两种语言各自是什么。</p>
- */
+/** English text for completion details and templates. */
 public final class LspText {
 
     private static final String[][] DETAIL_EN = {
@@ -98,7 +93,6 @@ public final class LspText {
             {"原版熔炼", "Vanilla smelting"},
     };
 
-    /** 配方模板的显示名（英文环境）。 */
     public static String templateDisplay(String zh) {
         if (!L10n.english() || zh == null) {
             return zh;
@@ -113,7 +107,6 @@ public final class LspText {
     private LspText() {
     }
 
-    /** 英文环境下把 detail 换成对应英文（未收录的原样返回）。 */
     public static String detail(String zh) {
         if (!L10n.english() || zh == null || zh.isEmpty()) {
             return zh;
@@ -126,7 +119,6 @@ public final class LspText {
         return zh;
     }
 
-    /** 后缀片段（拼接用）：{@code （未接线）} → {@code " (not wired)"}。 */
     public static String suffix(String zh) {
         return L10n.english() ? detail(zh) : zh;
     }

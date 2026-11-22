@@ -13,12 +13,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
 
-/**
- * 动作执行器：把编译期校验过的动作调用落到 Minecraft 上。
- *
- * <p>动作 id 与字段在编译期已经确定，这里只负责"做"。任何动作失败都会抛异常，
- * 由 {@link EventRuntime} 统一记录（带脚本位置、5 秒节流）。</p>
- */
+/** Executes event actions. */
 public final class Actions {
 
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -126,7 +121,6 @@ public final class Actions {
     private static String uuid(ServerPlayer player) {
         return player.getUUID().toString();
     }
-    /** 模板替换：先查事件属性，再查持久变量。 */
     private static String render(EventContext context, String template) {
         return com.uniyaml.core.event.Templates.render(template, path -> {
             Object value = context.values().get(path);

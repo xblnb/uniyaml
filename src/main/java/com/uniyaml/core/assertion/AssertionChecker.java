@@ -10,18 +10,12 @@ import com.uniyaml.core.Diagnostic;
 import com.uniyaml.core.recipe.RecipeGraph;
 import com.uniyaml.core.registry.RegistrySnapshot;
 
-/**
- * 断言求值：每个谓词只做一件确定的事，失败信息必须结构化（哪个物品/哪条配方）。
- */
+/** Runs assertions against compiled content. */
 public final class AssertionChecker {
 
     private AssertionChecker() {
     }
 
-    /**
-     * @param finalEntries 最终生效的配方（基线 - 删除 + 新增）
-     * @param generated    本次生成的资源（用来查 lang 文件）
-     */
     public static List<Diagnostic> check(List<Assertion> assertions, List<RecipeGraph.Entry> finalEntries,
                                          Map<String, String> generated) {
         List<Diagnostic> diagnostics = new ArrayList<>();
@@ -131,7 +125,6 @@ public final class AssertionChecker {
             }
         }
     }
-    /** 最终生效的配方：基线减去被删除的，再加上本次生成的。 */
     public static List<RecipeGraph.Entry> finalEntries(List<RecipeGraph.Entry> baseline,
                                                        List<RecipeGraph.Entry> added,
                                                        List<com.uniyaml.core.recipe.RecipeFilter> filters) {

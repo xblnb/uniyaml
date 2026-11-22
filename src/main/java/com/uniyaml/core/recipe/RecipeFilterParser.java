@@ -14,7 +14,7 @@ import com.uniyaml.core.YamlNode;
 import com.uniyaml.core.YamlScalar;
 import com.uniyaml.core.YamlSeq;
 
-/** 解析 {@code recipe_remove:} 的过滤列表。 */
+/** Parses recipe filters. */
 public final class RecipeFilterParser {
 
     private static final Pattern ID = com.uniyaml.core.ResourceId.PATTERN;
@@ -24,7 +24,6 @@ public final class RecipeFilterParser {
     private RecipeFilterParser() {
     }
 
-    /** 解析单个过滤映射（供 recipes_patch 的 match 复用）。 */
     public static List<RecipeFilter> parseOne(YamlMap map, int index, List<Diagnostic> diagnostics) {
         List<RecipeFilter> single = parse(new com.uniyaml.core.YamlSeq(List.of(map), map.span()),
                 diagnostics);

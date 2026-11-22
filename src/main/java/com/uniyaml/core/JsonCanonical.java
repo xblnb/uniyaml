@@ -4,12 +4,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 规范 JSON 输出：对象键按字典序排列，其余保持不变。
- *
- * <p>为什么需要：契约文件要能在不同工具之间比对、diff，将来还要能算稳定哈希。
- * 排序是让"同一份语义"只对应"一种字节序列"的最简做法。</p>
- */
+/** Deterministic JSON serialization (sorted keys). */
 public final class JsonCanonical {
 
     private JsonCanonical() {
