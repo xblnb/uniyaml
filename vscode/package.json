@@ -4,6 +4,7 @@
     "description": "Edit recipes, datapacks, and configuration files with YAML and modern Language Server.",
     "version": "21.1.1-dev-1",
     "publisher": "uniyaml",
+    "icon": "icon.png",
     "license": "MIT",
     "author": "Xinbali",
     "repository": { "type": "git", "url": "https://github.com/xblnb/uniyaml.git" },

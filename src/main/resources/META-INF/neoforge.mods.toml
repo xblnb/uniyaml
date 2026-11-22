@@ -8,6 +8,7 @@ version="${mod_version}" #mandatory
 displayName="${mod_name}" #mandatory
 authors="${mod_authors}"
 displayURL="https://github.com/xblnb/uniyaml"
+logoFile="logo.png"
 description='''${mod_description}'''
 
 # Mixin config is auto-loaded by FML; the json file name matches src/main/resources

@@ -6,6 +6,7 @@
   "description": "Edit recipes, datapacks, and configuration files with YAML and modern Language Server.",
   "authors": ["Xinbali"],
   "license": "MIT",
+  "icon": "assets/uniyaml/icon.png",
   "contact": {
     "homepage": "https://github.com/xblnb/uniyaml",
     "sources": "https://github.com/xblnb/uniyaml",
