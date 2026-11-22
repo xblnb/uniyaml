@@ -1,31 +1,44 @@
-# 契约与模板的可信度
+# How much you can trust contracts and templates
 
-"自动生成的模板一定不会出错"这个承诺做不到——任何依赖反推的体系都可能有盲区。
-能做的是把"出错"变成**可发现、可隔离、默认不暴露**，并且让游戏自己当裁判。
+"Generated templates are always correct" is not a promise we can keep: any
+system that infers structure can have blind spots. What we can do is make a
+mistake **discoverable, isolated and hidden by default**, and let the game itself
+be the judge.
 
-## 四层保证
+## Four layers
 
-1. **探测即实测**：契约字段来自真实 recipe codec 的接受/拒绝，不是猜 JSON 结构。
-2. **示例即证明**：探测过程中被 codec 接受的那份最小文档存进 `x-example`，
-   同时写 `x-verified: true`；模板直接由这份示例转成 YAML，不再二次发挥。
-3. **失败关闭**：没有 `x-example` 的类型不生成模板（当前 50 模组环境：211 个类型中
-   203 个已验证，8 个隐藏）。界面 detail 标「已验证示例」。
-4. **回归语料**：`examples/parity` + 50 模组启动测试；每次改动都跑一遍真实服务端。
+1. **Probing is measurement.** Contract fields come from a real recipe codec
+   accepting or rejecting documents, not from guessing JSON shapes.
+2. **An example is proof.** The minimal document the codec accepted is stored as
+   `x-example` and marked `x-verified: true`; templates are generated from that
+   example instead of being written from scratch.
+3. **Fail closed.** Types without `x-example` get no template (measured on a
+   50-mod setup: 203 of 211 types verified, 8 hidden). Their completion detail
+   says "verified example".
+4. **Regression corpus.** `examples/parity` plus a 50-mod startup test; every
+   change is run against a real server.
 
-## 仍然存在的风险
+## Remaining risks
 
-- 手写模板（Create 粉碎等）是人工维护的，不在 codec 验证链里；
-- 示例里的值来自探测候选（如 `minecraft:stone`），语义上不一定是你想要的，
-  但结构一定可解析；
-- 模组更新后快照过期；需要重启服务端刷新 contracts/universe。
+- Handwritten templates (Create crushing and friends) are maintained by hand and
+  are outside the codec verification chain;
+- values inside an example come from probe candidates (e.g. `minecraft:stone`)
+  and may not be what you want semantically, but they always parse;
+- a mod update can make snapshots stale; restart the server to refresh
+  `contracts/` and `universe.json`.
 
-## 代码约束（新增代码必须遵守）
+## Code rules for new contributions
 
-- **不注入不必要的 mixin**：NeoForge 侧已移除空的 mixin 配置；Fabric 仅保留
-  `MultiPackResourceManagerMixin`（没有它无法把脚本包插进资源栈）。
-- **不抢事件优先级**：不写 `priority`/`receiveCanceled`，只订阅自己需要的启动/重载事件。
-- **不在 tick / 每次按键里做重活**：大文件（universe/recipes）按 mtime 懒加载；
-  补全列表有上限；不缓存无界数据。
-- **不写无意义的 try/catch**：吞异常必须能说明"失败后降级到什么"；
-  新增代码优先窄异常 + 明确降级，而不是 `catch (Exception ignored)`。
-- **不改原版/其他模组状态**：只写自己的数据包文件与配置目录。
+- **No unnecessary mixins.** NeoForge no longer ships an empty mixin config;
+  Fabric keeps only `MultiPackResourceManagerMixin` (without it the script pack
+  cannot enter the resource stack).
+- **Do not fight over event priority.** No `priority`/`receiveCanceled`; subscribe
+  only to the startup/reload events you need.
+- **No heavy work per tick or per keystroke.** Large files (`universe`,
+  `recipes`) load lazily by mtime; completion lists are capped; no unbounded
+  caches.
+- **No meaningless try/catch.** Swallowing an exception requires saying what
+  degrades; prefer narrow exceptions with an explicit fallback over
+  `catch (Exception ignored)`.
+- **Do not mutate vanilla or other mods.** Only write your own datapack files and
+  the config directory.
