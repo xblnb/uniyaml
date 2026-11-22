@@ -32,6 +32,17 @@ function config() {
     return vscode.workspace.getConfiguration('uniyaml');
 }
 
+// Interface language for the extension's own messages; mirrors the LSP choice
+// (game language > settings > VS Code display language).
+let interfaceLang = /^zh/i.test(String(vscode.env.language || '')) ? 'zh' : 'en';
+
+function setInterfaceLang(lang) {
+    interfaceLang = String(lang || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+}
+
+function tr(zh, en) {
+    return interfaceLang === 'zh' ? zh : en;
+}
 function workspaceRoot() {
     const folder = vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders[0];
     return folder ? folder.uri.fsPath : '';
@@ -217,10 +228,10 @@ function resolveRoot(documentPath) {
 
 function promptForJar() {
     vscode.window.showWarningMessage(
-        'UniYAML: 没找到 uniyaml-*.jar。把扩展设置里的 serverJar 指向 mods 里的 uniyaml jar 即可。',
-        '选择 jar 文件'
+        tr('UniYAML: 没找到 uniyaml-*.jar。把扩展设置里的 serverJar 指向 mods 里的 uniyaml jar 即可。', 'UniYAML: no uniyaml-*.jar found. Point the serverJar setting at the mod jar in mods/.'),
+        tr('选择 jar 文件', 'Select the jar')
     ).then(async (choice) => {
-        if (choice !== '选择 jar 文件') {
+        if (choice !== tr('选择 jar 文件', 'Select the jar')) {
             return;
         }
         const picked = await vscode.window.showOpenDialog({
@@ -238,7 +249,7 @@ async function promptForJava() {
         canSelectFiles: true,
         canSelectFolders: false,
         canSelectMany: false,
-        title: '选择 java.exe（JDK 21）',
+        title: tr('选择 java.exe（JDK 21）', 'Select java.exe (JDK 21)'),
         filters: process.platform === 'win32' ? { 'Java': ['exe'] } : undefined
     });
     if (!picked || picked.length === 0) {
@@ -246,7 +257,7 @@ async function promptForJava() {
     }
     const chosen = picked[0].fsPath;
     await config().update('javaPath', chosen, vscode.ConfigurationTarget.Global);
-    log('已选择 Java：' + chosen);
+    log(tr('已选择 Java：', 'Java selected: ') + chosen);
     restartServer();
 }
 
@@ -273,14 +284,15 @@ function start(context, document) {
     }
     const javaInfo = javaLocator.resolveJava(config().get('javaPath'));
     if (!javaInfo) {
-        log('未找到 Java：设置 uniyaml.javaPath，或安装 JDK 21');
+        log(tr('未找到 Java：设置 uniyaml.javaPath，或安装 JDK 21', 'Java not found: set uniyaml.javaPath or install JDK 21'));
         promptForJava();
         return;
     }
     const java = javaInfo.path;
-    log('使用 Java（' + javaInfo.source + '）：' + java);
+    log(tr('使用 Java（', 'Using Java (') + javaInfo.source + '）：' + java);
     const root = resolveRoot(documentPath);
     const locale = detectLocale(root);
+    setInterfaceLang(locale.lang);
     const args = ['-Dfile.encoding=UTF-8',
         '-Duniyaml.lsp.lang=' + locale.lang,
         '-Duniyaml.lsp.names=' + locale.names,
@@ -302,9 +314,9 @@ function start(context, document) {
     server.on('error', (error) => {
         server = null;
         const hint = error.code === 'ENOENT'
-            ? '找不到 Java。安装 JDK 21，或在设置里指定 uniyaml.javaPath'
+            ? tr('找不到 Java。安装 JDK 21，或在设置里指定 uniyaml.javaPath', 'Java not found. Install JDK 21 or set uniyaml.javaPath.')
             : error.message;
-        vscode.window.showErrorMessage(`UniYAML: 无法启动 Java 语言服务器（${java}）：${hint}`);
+        vscode.window.showErrorMessage(tr('UniYAML: 无法启动 Java 语言服务器', 'UniYAML: failed to start the Java language server') + ` (${java}): ${hint}`);
         if (error.code === 'ENOENT') {
             promptForJava();
         }
@@ -354,7 +366,7 @@ function onData(chunk) {
         try {
             handle(JSON.parse(body));
         } catch (error) {
-            console.error('[uniyaml] 解析消息失败', error);
+            console.error(tr('[uniyaml] 解析消息失败', '[uniyaml] failed to parse a message'), error);
         }
     }
 }
@@ -910,7 +922,7 @@ function isDirectChildOfRecipes(lines, index) {
 async function showRecipeJson(recipeId) {
     const result = await request('uniyaml/recipeJson', { id: recipeId });
     if (!result || !result.json) {
-        vscode.window.showWarningMessage('UniYAML: 没有找到示例 ' + recipeId);
+        vscode.window.showWarningMessage(tr('UniYAML: 没有找到示例 ', 'UniYAML: example not found for ') + recipeId);
         return;
     }
     let content = result.json;
@@ -931,7 +943,7 @@ async function replaceWithExample(recipeId) {
     }
     const template = await request('uniyaml/recipeTemplate', { id: recipeId });
     if (!template || !template.type || !Array.isArray(template.fields)) {
-        vscode.window.showWarningMessage('UniYAML: 无法解析示例 ' + recipeId);
+        vscode.window.showWarningMessage(tr('UniYAML: 无法解析示例 ', 'UniYAML: cannot parse example for ') + recipeId);
         return;
     }
     const document = editor.document;
@@ -977,7 +989,7 @@ async function replaceWithExample(recipeId) {
         const range = new vscode.Range(recipeLine, 0, end, lines[end].length);
         const applied = await editor.edit(builder => builder.replace(range, block.join('\n')));
         if (!applied) {
-            vscode.window.showWarningMessage('UniYAML: 替换失败（文档只读？）');
+            vscode.window.showWarningMessage(tr('UniYAML: 替换失败（文档只读？）', 'UniYAML: replace failed (is the document read-only?)'));
         }
         return;
     }
@@ -993,7 +1005,7 @@ async function replaceWithExample(recipeId) {
 
 async function copyId(value) {
     await vscode.env.clipboard.writeText(String(value || ''));
-    vscode.window.setStatusBarMessage('UniYAML: 已复制 ' + value, 2000);
+    vscode.window.setStatusBarMessage(tr('UniYAML: 已复制 ', 'UniYAML: copied ') + value, 2000);
 }
 
 function readJsonFile(file) {
@@ -1028,12 +1040,12 @@ function loadDisplayNames(root) {
 async function pickItem() {
     const root = workspaceRoot();
     if (!root) {
-        vscode.window.showWarningMessage('UniYAML: 请先打开包含 config/uniyaml 的实例目录');
+        vscode.window.showWarningMessage(tr('UniYAML: 请先打开包含 config/uniyaml 的实例目录', 'UniYAML: open an instance directory that contains config/uniyaml first'));
         return;
     }
     const registry = readJsonFile(path.join(root, 'config', 'uniyaml', 'registry.json'));
     if (!registry) {
-        vscode.window.showWarningMessage('UniYAML: 没有 registry.json，请先启动一次服务端');
+        vscode.window.showWarningMessage(tr('UniYAML: 没有 registry.json，请先启动一次服务端', 'UniYAML: no registry.json; start the server once'));
         return;
     }
     const names = loadDisplayNames(root);
@@ -1063,7 +1075,7 @@ async function pickItem() {
     });
     items.sort((a, b) => a.label.localeCompare(b.label));
     const picked = await vscode.window.showQuickPick(items, {
-        placeHolder: '选择物品 / 方块（可输入中文名或 id）',
+        placeHolder: tr('选择物品 / 方块（可输入中文名或 id）', 'Pick an item / block (search by name or id)'),
         matchOnDescription: true,
         ignoreFocusOut: true
     });
@@ -1073,11 +1085,11 @@ async function pickItem() {
     const editor = vscode.window.activeTextEditor;
     if (!editor) {
         await vscode.env.clipboard.writeText(picked.id);
-        vscode.window.setStatusBarMessage('UniYAML: 已复制 ' + picked.id, 2000);
+        vscode.window.setStatusBarMessage(tr('UniYAML: 已复制 ', 'UniYAML: copied ') + picked.id, 2000);
         return;
     }
     await editor.edit((edit) => edit.replace(editor.selection, picked.id));
-    vscode.window.setStatusBarMessage('UniYAML: 已插入 ' + picked.id, 2000);
+    vscode.window.setStatusBarMessage(tr('UniYAML: 已插入 ', 'UniYAML: inserted ') + picked.id, 2000);
 }
 
 function htmlEscape(value) {
@@ -1089,22 +1101,22 @@ function htmlEscape(value) {
 }
 
 function safeEditHtml(impact) {
-    const title = '安全修改';
-    const action = '应用修改';
+    const title = tr('安全修改', 'Safe edit');
+    const action = tr('应用修改', 'Apply changes');
     const only = impact.lostSources || [];
     const extra = impact.gainedSources || [];
     const count = only.length;
     const summary = count
-        ? '修改后，' + count + ' 个物品失去唯一配方来源。'
-        : '当前修改没有让任何物品失去唯一配方来源。';
+        ? tr('修改后，', 'After the change, ') + count + tr(' 个物品失去唯一配方来源。', ' item(s) lose their only recipe source.')
+        : tr('当前修改没有让任何物品失去唯一配方来源。', 'No item loses its only recipe source.');
     const rows = only.map((row) => {
-        const detail = '修改前：' + (row.before || []).join(', ');
+        const detail = tr('修改前：', 'Before:') + (row.before || []).join(', ');
         return '<div class="row"><span class="warn">!</span><code>'
             + htmlEscape(row.item) + '</code><span class="detail">'
             + htmlEscape(detail) + '</span></div>';
     }).join('');
     const extraRows = extra.map((row) => {
-        const detail = '新增：' + (row.after || []).join(', ');
+        const detail = tr('新增：', 'Added:') + (row.after || []).join(', ');
         return '<div class="row muted"><span class="ok">✓</span><code>'
             + htmlEscape(row.item) + '</code><span class="detail">'
             + htmlEscape(detail) + '</span></div>';
@@ -1145,17 +1157,17 @@ function safeEditHtml(impact) {
 </head>
 <body>
   <div class="dialog">
-    <div class="head"><span class="icon">!</span><h1>${title}</h1><div class="head-actions"><button class="secondary" data-action="preview">查看差异</button><button class="secondary" data-action="cancel">取消</button><button class="primary" data-action="apply">${action}</button></div></div>
+    <div class="head"><span class="icon">!</span><h1>${title}</h1><div class="head-actions"><button class="secondary" data-action="preview">${tr('查看差异', 'View diff')}</button><button class="secondary" data-action="cancel">${tr('取消', 'Cancel')}</button><button class="primary" data-action="apply">${action}</button></div></div>
     <div class="body">
       <p class="summary">${htmlEscape(summary)}</p>
-      <div class="meta">分析范围：${htmlEscape(impact.analysisScope || '配方层')} · 基线配方 ${htmlEscape(impact.baselineRecipes || 0)} 条</div>
+      <div class="meta">tr('分析范围：', 'Scope: ')${htmlEscape(impact.analysisScope || tr('配方层', 'Recipe layer'))} · 基线配方 ${htmlEscape(impact.baselineRecipes || 0)} 条</div>
       <div class="section">
         <h2>失去唯一配方来源（${count}）</h2>
-        ${rows || '<div class="empty">无。</div>'}
+        ${rows || '<div class="empty">' + tr('无。', 'None.') + '</div>'}
       </div>
       <div class="section">
         <h2>新增来源（${extra.length}）</h2>
-        ${extraRows || '<div class="empty">无。</div>'}
+        ${extraRows || '<div class="empty">' + tr('无。', 'None.') + '</div>'}
       </div>
       <div class="note">仅分析配方层来源，不含战利品/交易/世界生成。</div>
     </div>
@@ -1178,7 +1190,7 @@ async function openTextDiff(oldText, newText, title) {
 
 function showSafeEditPanel(impact, options) {
     const panel = vscode.window.createWebviewPanel('uniyaml.safeEdit',
-        '安全修改',
+        tr('安全修改', 'Safe edit'),
         vscode.ViewColumn.Active,
         { enableScripts: true, retainContextWhenHidden: true });
     panel.webview.html = safeEditHtml(impact);
@@ -1193,12 +1205,12 @@ function showSafeEditPanel(impact, options) {
         if (message.action === 'preview') {
             const document = options.document;
             const oldText = savedTexts.get(document.uri.toString()) || document.getText();
-            await openTextDiff(oldText, document.getText(), '安全修改预览');
+            await openTextDiff(oldText, document.getText(), tr('安全修改预览', 'Safe edit preview'));
             return;
         }
         if (message.action === 'apply') {
             await options.document.save();
-            vscode.window.setStatusBarMessage('UniYAML: 已应用修改', 3000);
+            vscode.window.setStatusBarMessage(tr('UniYAML: 已应用修改', 'UniYAML: changes applied'), 3000);
             panel.dispose();
         }
     });
@@ -1208,17 +1220,17 @@ function showSafeEditPanel(impact, options) {
 async function safeModify() {
     const editor = vscode.window.activeTextEditor;
     if (!editor || !isUniYamlDocument(editor.document)) {
-        vscode.window.showWarningMessage('UniYAML: 请在 YAML 文件上执行安全修改');
+        vscode.window.showWarningMessage(tr('UniYAML: 请在 YAML 文件上执行安全修改', 'UniYAML: run safe edit on a YAML file'));
         return;
     }
     const key = editor.document.uri.toString();
     const original = savedTexts.get(key);
     if (!original) {
-        vscode.window.showInformationMessage('UniYAML: 还没有保存过这个文件，无法比较修改');
+        vscode.window.showInformationMessage(tr('UniYAML: 还没有保存过这个文件，无法比较修改', 'UniYAML: this file has never been saved, cannot diff'));
         return;
     }
     if (original === editor.document.getText()) {
-        vscode.window.showInformationMessage('UniYAML: 当前文档没有未保存的修改');
+        vscode.window.showInformationMessage(tr('UniYAML: 当前文档没有未保存的修改', 'UniYAML: no unsaved changes in this document'));
         return;
     }
     const impact = await request('uniyaml/modifyImpact', {
@@ -1227,7 +1239,7 @@ async function safeModify() {
     });
     if (!impact || impact.error) {
         vscode.window.showWarningMessage('UniYAML: '
-            + ((impact && impact.error) || '修改影响分析失败'));
+            + ((impact && impact.error) || tr('修改影响分析失败', 'Impact analysis failed')));
         return;
     }
     showSafeEditPanel(impact, { document: editor.document });
@@ -1268,7 +1280,7 @@ function activate(context) {
     statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
     statusItem.text = '$(symbol-method) UniYAML';
     statusItem.command = 'uniyaml.triggerSuggest';
-    statusItem.tooltip = '点击触发 UniYAML 补全（也可用 Ctrl+Alt+Space）';
+    statusItem.tooltip = tr('点击触发 UniYAML 补全（也可用 Ctrl+Alt+Space）', 'Trigger UniYAML completions (or Ctrl+Alt+Space)');
     statusItem.show();
     context.subscriptions.push(statusItem);
     context.subscriptions.push(vscode.commands.registerCommand('uniyaml.triggerSuggest',

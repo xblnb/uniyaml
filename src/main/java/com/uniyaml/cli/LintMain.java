@@ -119,35 +119,35 @@ public final class LintMain {
                 case "--phases" -> phasesReport = true;
                 case "--recipes" -> {
                     if (i + 1 >= args.length) {
-                        System.err.println("--recipes 需要一个 recipes.json");
+                        System.err.println(com.uniyaml.core.Docs.fmt("--recipes 需要一个 recipes.json", "--recipes needs a recipes.json"));
                         return;
                     }
                     recipesFile = Path.of(args[++i]);
                 }
                 case "--analyze" -> {
                     if (i + 1 >= args.length) {
-                        System.err.println("--analyze 需要一个 recipes.json");
+                        System.err.println(com.uniyaml.core.Docs.fmt("--analyze 需要一个 recipes.json", "--analyze needs a recipes.json"));
                         return;
                     }
                     analyzeFile = Path.of(args[++i]);
                 }
                 case "--removals" -> {
                     if (i + 1 >= args.length) {
-                        System.err.println("--removals 需要一个脚本目录");
+                        System.err.println(com.uniyaml.core.Docs.fmt("--removals 需要一个脚本目录", "--removals needs a scripts directory"));
                         return;
                     }
                     removalsDir = Path.of(args[++i]);
                 }
                 case "--registry" -> {
                     if (i + 1 >= args.length) {
-                        System.err.println("--registry 需要一个快照文件");
+                        System.err.println(com.uniyaml.core.Docs.fmt("--registry 需要一个快照文件", "--registry needs a snapshot file"));
                         return;
                     }
                     registryFile = Path.of(args[++i]);
                 }
                 case "--contracts-dir" -> {
                     if (i + 1 >= args.length) {
-                        System.err.println("--contracts-dir 需要一个目录");
+                        System.err.println(com.uniyaml.core.Docs.fmt("--contracts-dir 需要一个目录", "--contracts-dir needs a directory"));
                         return;
                     }
                     contractsDir = Path.of(args[++i]);
@@ -155,13 +155,13 @@ public final class LintMain {
                 case "--probe" -> probeCheck = true;
                 case "--target" -> {
                     if (i + 1 >= args.length) {
-                        System.err.println("--target 需要版本号，例如 1.20.1");
+                        System.err.println(com.uniyaml.core.Docs.fmt("--target 需要版本号，例如 1.20.1", "--target needs a version, e.g. 1.20.1"));
                         return;
                     }
                     targetVersion = McVersion.of(args[++i]);
                     if (targetVersion == null) {
-                        System.err.println("未知目标版本: " + args[i]
-                                + "（支持 1.20.1 / 1.21.1）");
+                        System.err.println(com.uniyaml.core.Docs.fmt("未知目标版本: ", "Unknown target version: ") + args[i]
+                                + com.uniyaml.core.Docs.fmt("（支持 1.20.1 / 1.21.1）", " (supported: 1.20.1 / 1.21.1)"));
                         return;
                     }
                 }
@@ -169,21 +169,21 @@ public final class LintMain {
                 case "--safety-check" -> safetyCheck = true;
                 case "--scan" -> {
                     if (i + 1 >= args.length) {
-                        System.err.println("--scan 需要实例目录（包含 mods/ 与 versions/）");
+                        System.err.println(com.uniyaml.core.Docs.fmt("--scan 需要实例目录（包含 mods/ 与 versions/）", "--scan needs an instance directory (with mods/ and versions/)"));
                         return;
                     }
                     scanDir = Path.of(args[++i]);
                 }
                 case "--scan-out" -> {
                     if (i + 1 >= args.length) {
-                        System.err.println("--scan-out 需要一个输出目录");
+                        System.err.println(com.uniyaml.core.Docs.fmt("--scan-out 需要一个输出目录", "--scan-out needs an output directory"));
                         return;
                     }
                     scanOut = Path.of(args[++i]);
                 }
                 case "--vanilla" -> {
                     if (i + 1 >= args.length) {
-                        System.err.println("--vanilla 需要原版 jar 路径");
+                        System.err.println(com.uniyaml.core.Docs.fmt("--vanilla 需要原版 jar 路径", "--vanilla needs the vanilla jar path"));
                         return;
                     }
                     vanillaJar = Path.of(args[++i]);
@@ -194,42 +194,42 @@ public final class LintMain {
                 case "--conformance-write" -> conformanceWrite = true;
                 case "--normalize" -> {
                     if (i + 1 >= args.length) {
-                        System.err.println("--normalize 需要一个输入文件");
+                        System.err.println(com.uniyaml.core.Docs.fmt("--normalize 需要一个输入文件", "--normalize needs an input file"));
                         return;
                     }
                     normalizeIn = Path.of(args[++i]);
                 }
                 case "--out" -> {
                     if (i + 1 >= args.length) {
-                        System.err.println("--out 需要一个输出文件");
+                        System.err.println(com.uniyaml.core.Docs.fmt("--out 需要一个输出文件", "--out needs an output file"));
                         return;
                     }
                     normalizeOut = Path.of(args[++i]);
                 }
                 case "--emit" -> {
                     if (i + 1 >= args.length) {
-                        System.err.println("--emit 需要一个输出目录参数");
+                        System.err.println(com.uniyaml.core.Docs.fmt("--emit 需要一个输出目录参数", "--emit needs an output directory"));
                         return;
                     }
                     emitDir = Path.of(args[++i]);
                 }
                 case "--pack" -> {
                     if (i + 1 >= args.length) {
-                        System.err.println("--pack 需要一个输出目录参数");
+                        System.err.println(com.uniyaml.core.Docs.fmt("--pack 需要一个输出目录参数", "--pack needs an output directory"));
                         return;
                     }
                     packDir = Path.of(args[++i]);
                 }
                 case "--scaffold" -> {
                     if (i + 1 >= args.length) {
-                        System.err.println("--scaffold 需要一个脚本目录参数");
+                        System.err.println(com.uniyaml.core.Docs.fmt("--scaffold 需要一个脚本目录参数", "--scaffold needs a scripts directory"));
                         return;
                     }
                     scaffoldDir = Path.of(args[++i]);
                 }
                 case "--recipe-templates" -> {
                     if (i + 1 >= args.length) {
-                        System.err.println("--recipe-templates 需要一个输出目录参数");
+                        System.err.println(com.uniyaml.core.Docs.fmt("--recipe-templates 需要一个输出目录参数", "--recipe-templates needs an output directory"));
                         return;
                     }
                     templatesDir = Path.of(args[++i]);
@@ -465,7 +465,7 @@ public final class LintMain {
 
         List<Path> files = collect(targets);
         if (files.isEmpty()) {
-            out.println("没有找到任何 .yaml / .yml 脚本（查找路径: " + String.join(", ", targets) + "）");
+            out.println(com.uniyaml.core.Docs.fmt("没有找到任何 .yaml / .yml 脚本（查找路径: ", "No .yaml / .yml scripts found (search path: ") + String.join(", ", targets) + "）");
             return;
         }
 
@@ -515,7 +515,7 @@ public final class LintMain {
             try {
                 compiled = compiler.compile(SourceFile.read(file));
             } catch (IOException e) {
-                out.println("error[UY009]: 无法读取 " + file + ": " + e.getMessage());
+                out.println(com.uniyaml.core.Docs.fmt("error[UY009]: 无法读取 ", "error[UY009]: cannot read ") + file + ": " + e.getMessage());
                 errors++;
                 failedFiles++;
                 continue;

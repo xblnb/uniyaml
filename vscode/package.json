@@ -16,23 +16,23 @@
         "commands": [
             {
                 "command": "uniyaml.triggerSuggest",
-                "title": "UniYAML: 触发补全"
+                "title": "%uniyaml.command.triggerSuggest%"
             },
             {
                 "command": "uniyaml.showRecipeJson",
-                "title": "UniYAML: 查看实例"
+                "title": "%uniyaml.command.showRecipeJson%"
             },
             {
                 "command": "uniyaml.replaceWithExample",
-                "title": "UniYAML: 替换为当前示例"
+                "title": "%uniyaml.command.replaceWithExample%"
             },
             {
                 "command": "uniyaml.pickItem",
-                "title": "UniYAML: 选择物品（带图标）"
+                "title": "%uniyaml.command.pickItem%"
             },
             {
                 "command": "uniyaml.safeModify",
-                "title": "UniYAML: 安全修改（检查未保存改动）"
+                "title": "%uniyaml.command.safeModify%"
             }
         ],
         "configuration": {

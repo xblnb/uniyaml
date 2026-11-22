@@ -1,0 +1,17 @@
+{
+  "uniyaml.command.pickItem": "UniYAML: Pick Item (with icons)",
+  "uniyaml.command.replaceWithExample": "UniYAML: Replace with Example",
+  "uniyaml.command.safeModify": "UniYAML: Safe Edit (check unsaved changes)",
+  "uniyaml.command.showRecipeJson": "UniYAML: Inspect Recipe JSON",
+  "uniyaml.command.triggerSuggest": "UniYAML: Trigger Completions",
+  "uniyaml.config.allYaml": "Enable for every YAML file in the workspace (by default only files under uniyaml/ or *.uyaml are handled).",
+  "uniyaml.config.contractsPath": "Contracts directory (field validation for unknown recipe types). Defaults to \u003croot\u003e/config/uniyaml/contracts.",
+  "uniyaml.config.expandedOutline": "Expand include/extends content in the Outline (disable to show only the current file).",
+  "uniyaml.config.inlineItemIcons": "Show local item/block textures before ids in the editor (requires client-generated config/uniyaml/icons).",
+  "uniyaml.config.javaPath": "Path to the java executable; leave empty to search JAVA_HOME, PATH and common JDK locations.",
+  "uniyaml.config.lspClasspath": "Classpath of the language server (usually empty: serverJar and mods/uniyaml-*.jar are tried first).",
+  "uniyaml.config.recipesPath": "Recipe baseline recipes.json (used for removal impact / cycle hints). Defaults to \u003croot\u003e/config/uniyaml/recipes.json.",
+  "uniyaml.config.root": "Project root (contains config/uniyaml). Leave empty to infer it from /config/uniyaml/ in the file path.",
+  "uniyaml.config.serverJar": "Path to the UniYAML mod jar. Leave empty to look in the current project or instance mods/ folder; the jar embeds the language server.",
+  "uniyaml.locale": "Interface language for diagnostics and completions. auto follows the game language (options.txt), then the VS Code display language."
+}

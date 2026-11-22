@@ -1,0 +1,17 @@
+{
+  "uniyaml.command.pickItem": "UniYAML: 选择物品（带图标）",
+  "uniyaml.command.replaceWithExample": "UniYAML: 替换为当前示例",
+  "uniyaml.command.safeModify": "UniYAML: 安全修改（检查未保存改动）",
+  "uniyaml.command.showRecipeJson": "UniYAML: 查看实例",
+  "uniyaml.command.triggerSuggest": "UniYAML: 触发补全",
+  "uniyaml.config.allYaml": "对工作区内所有 YAML 启用（默认只处理路径含 uniyaml/ 或 .uyaml 的文件）",
+  "uniyaml.config.contractsPath": "契约目录（用于未知配方类型的字段校验）；留空则用 \u003croot\u003e/config/uniyaml/contracts",
+  "uniyaml.config.expandedOutline": "Outline 是否展开 include/extends 的内容（关闭则只显示当前文件）",
+  "uniyaml.config.inlineItemIcons": "在编辑器里的物品/方块 id 前显示本地贴图（需客户端生成 config/uniyaml/icons）",
+  "uniyaml.config.javaPath": "Java 可执行文件路径；留空自动查找 JAVA_HOME、PATH、常见 JDK 安装目录",
+  "uniyaml.config.lspClasspath": "语言服务器的 classpath（一般留空：会依次尝试 serverJar 和 mods 目录里的 uniyaml-*.jar）",
+  "uniyaml.config.recipesPath": "配方快照 recipes.json（用于删除影响 / 循环提示）；留空则用 \u003croot\u003e/config/uniyaml/recipes.json",
+  "uniyaml.config.root": "工程根目录（包含 config/uniyaml）；留空则从文件路径里的 /config/uniyaml/ 反推",
+  "uniyaml.config.serverJar": "uniyaml mod 的 jar 路径。留空时自动在当前工程/实例的 mods 目录里找；mod jar 内已内嵌语言服务器",
+  "uniyaml.locale": "诊断与补全的界面语言。auto 跟随游戏语言（options.txt），再跟随 VS Code 显示语言。"
+}
