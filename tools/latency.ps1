@@ -1,11 +1,14 @@
 # Editor latency budget: didOpen/didChange -> diagnostics must stay under 100 ms (p95).
 #   .\tools\latency.ps1 [root]        default root: runs\server (has registry/recipes snapshots)
-# Requires build\libs\uniyaml-0.1.0.jar (run gradlew build first).
+# Requires build\libs\uniyaml-<version>.jar (run gradlew build first).
 # ASCII-only on purpose: Windows PowerShell reads BOM-less scripts as ANSI.
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
-$jar = Join-Path $root 'build\libs\uniyaml-0.1.0.jar'
+$version = (
+    Select-String -Path (Join-Path $root 'gradle.properties') -Pattern '^mod_version='
+).Line -replace '^mod_version=', ''
+$jar = Join-Path $root "build\libs\uniyaml-$version.jar"
 if (-not (Test-Path $jar)) {
     Write-Output "jar not found: $jar (run .\gradlew.bat build first)"
     exit 1

@@ -34,7 +34,10 @@ if ($Dev) {
     exit 0
 }
 
-$target = Join-Path $ExtensionsDir 'uniyaml-0.1.0'
+$version = (
+    Select-String -Path (Join-Path $root 'gradle.properties') -Pattern '^mod_version='
+).Line -replace '^mod_version=', ''
+$target = Join-Path $ExtensionsDir "uniyaml-$version"
 New-Item -ItemType Directory -Force $target | Out-Null
 Copy-Item (Join-Path $source '*') $target -Recurse -Force
 

@@ -2,10 +2,15 @@
   "schemaVersion": 1,
   "id": "uniyaml",
   "version": "${version}",
-  "name": "UniYAML (Fabric)",
-  "description": "YAML-driven configuration layer for Minecraft (Fabric).",
-  "authors": ["UniYAML"],
+  "name": "UniYAML",
+  "description": "Edit recipes, datapacks, and configuration files with YAML and modern Language Server.",
+  "authors": ["Xinbali"],
   "license": "MIT",
+  "contact": {
+    "homepage": "https://github.com/xblnb/uniyaml",
+    "sources": "https://github.com/xblnb/uniyaml",
+    "issues": "https://github.com/xblnb/uniyaml/issues"
+  },
   "environment": "*",
   "entrypoints": {
     "main": ["com.uniyaml.fabric.UniYamlFabric"],

@@ -5,7 +5,14 @@
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
-$jar = if ($args.Count -ge 1) { $args[0] } else { Join-Path $root 'build\libs\uniyaml-0.1.0.jar' }
+$jar = if ($args.Count -ge 1) {
+    $args[0]
+} else {
+    Get-ChildItem (Join-Path $root 'build\libs') -Filter 'uniyaml-*.jar' -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -notmatch 'sources|javadoc' } |
+        Sort-Object LastWriteTime -Descending |
+        Select-Object -First 1 -ExpandProperty FullName
+}
 if (-not (Test-Path $jar)) {
     Write-Output "jar not found: $jar"
     exit 1

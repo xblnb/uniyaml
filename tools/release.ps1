@@ -8,13 +8,19 @@
 # ASCII-only on purpose: Windows PowerShell reads BOM-less scripts as ANSI.
 
 param(
-    [string]$Version = '0.1.0',
+    [string]$Version = '',
     [string]$McVersion = '1.21.1',
     [switch]$SkipBuild
 )
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
+
+if (-not $Version) {
+    $Version = (
+        Select-String -Path (Join-Path $root 'gradle.properties') -Pattern '^mod_version='
+    ).Line -replace '^mod_version=', ''
+}
 
 if (-not $SkipBuild) {
     Write-Host 'release: building NeoForge jar'

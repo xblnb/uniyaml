@@ -7,7 +7,10 @@
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
-$jar = Join-Path $root 'build\libs\uniyaml-0.1.0.jar'
+$version = (
+    Select-String -Path (Join-Path $root 'gradle.properties') -Pattern '^mod_version='
+).Line -replace '^mod_version=', ''
+$jar = Join-Path $root "build\libs\uniyaml-$version.jar"
 if (-not (Test-Path $jar)) {
     Write-Output "jar not found: $jar"
     exit 1

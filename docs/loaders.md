@@ -84,7 +84,7 @@ no fork needed.
 | --- | --- | --- |
 | Build (1.21.1) | yes | Loom 1.7.4 + Gradle 8.9 + mojmap, loader 0.20.1 / API 0.116.18 |
 | Build (1.20.1) | yes | `UNIYAML_MC=1.20.1`, loader 0.16.10 / API 0.92.2 |
-| Final jars | yes | `uniyaml-fabric-1.21.1-0.1.0.jar` / `uniyaml-fabric-1.20.1-0.1.0.jar` |
+| Final jars | yes | `uniyaml-fabric-1.21.1-<version>.jar` / `uniyaml-fabric-1.20.1-<version>.jar` |
 | Item/block registration | yes | `Registry.register` immediately, including food/tool/hardness |
 | Script compilation + datapack | yes | reuses `com.uniyaml.script` |
 | Pack injection | yes | `MultiPackResourceManagerMixin` puts the virtual pack first |
