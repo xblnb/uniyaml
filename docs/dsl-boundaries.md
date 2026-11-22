@@ -1,16 +1,18 @@
-# DSL 边界：三条不可越过的线
+# DSL boundaries: three lines that do not get crossed
 
-YAML 的价值在于**它是数据**。一旦允许在编译期写表达式/逻辑，它就会退化成
-"用 YAML 写 JS"——两边的优点全丢：既没有数据可分析性，也没有脚本的表达力。
+YAML's value is that it is **data**. The moment expressions or logic are allowed at
+compile time, it degrades into "JavaScript written in YAML", losing both advantages:
+neither analyzable data nor a real scripting language.
 
-所以定三条硬线。每条线都写明"允许什么 / 禁止什么 / 怎么强制"。
+So there are three hard lines. Each states what is allowed, what is forbidden, and how
+it is enforced.
 
-## 线 1：生成器不写表达式
+## Line 1: generators do not evaluate expressions
 
-生成器（`generate` / `for_each`）只做**模板替换**，不做计算。
+Generators (`generate` / `for_each`) only do **template substitution**, never computation.
 
 ```yaml
-# 允许：只替换路径
+# allowed: substitute paths only
 generate:
   - for_each: {tag: c:ingots}
     recipes:
@@ -21,29 +23,34 @@ generate:
 ```
 
 ```yaml
-# 禁止：表达式、条件、函数调用
+# forbidden: expressions, conditions, function calls
     recipes:
-      "uniyaml:${item.toLowerCase()}_smelting":        # 方法调用 ❌
-        processing_time: ${200 * multiplier}            # 算术 ❌
-        results: [{id: "${item}"}] if ${enabled} else [] # 条件 ❌
+      "uniyaml:${item.toLowerCase()}_smelting":        # method call - no
+        processing_time: ${200 * multiplier}            # arithmetic - no
+        results: [{id: "${item}"}] if ${enabled} else [] # condition - no
 ```
 
-**为什么**：生成器的输入是数据（标签内容），输出必须是可静态枚举的集合。
-一旦允许计算，展开规模、字段合法性都变得不可预知，IDE 补全和引用校验也随之失效。
+**Why**: generator input is data (tag contents) and output must be a statically
+enumerable set. Once computation is allowed, the expansion size and field validity become
+unpredictable, and IDE completion and reference checks stop working.
 
-**怎么强制**：
-- 只识别 `${路径}`，路径必须是当前 `for_each` 变量名或已定义符号；
-- 出现 `(`、`)`、运算符、函数名 → 编译错误（`UY049`）；
-- 展开后的字段仍走正常的 schema/契约校验。
+**Enforcement**:
 
-**现状**：已实现（`generate:`）。只识别 `${变量}` / `${变量.path}` / `${变量.namespace}`；出现运算符/方法调用 → `UY049`；未知指令放进生成器 → `UY053`；标签为空 → `UY054`。
+- only `${path}` is recognised, and the path must be a current `for_each` variable or a
+  defined symbol;
+- `(`, `)`, operators and function names are compile errors (`UY049`);
+- expanded fields still go through the normal schema/contract validation.
 
-## 线 2：断言不写任意逻辑
+**Status**: implemented (`generate:`). Recognises `${var}` / `${var.path}` /
+`${var.namespace}`; operators or method calls raise `UY049`; an unknown directive inside
+a generator raises `UY053`; an empty tag raises `UY054`.
 
-`assert` 是**谓词清单**，不是表达式语言。
+## Line 2: assertions do not carry arbitrary logic
+
+`assert` is a **list of predicates**, not an expression language.
 
 ```yaml
-# 允许：固定谓词 + 参数
+# allowed: fixed predicates with arguments
 assert:
   - no_recipe_outputs: [minecraft:torch]
   - every_item_has_lang: [zh_cn, en_us]
@@ -52,78 +59,90 @@ assert:
 ```
 
 ```yaml
-# 禁止：自己写条件
+# forbidden: hand-written conditions
 assert:
-  - when: "recipes.size() > 100 && topo.cycles.isEmpty()"   # ❌
-  - not: {and: [{...}]}                                      # ❌
+  - when: "recipes.size() > 100 && topo.cycles.isEmpty()"   # no
+  - not: {and: [{...}]}                                      # no
 ```
 
-**为什么**：断言的目的是"可审计的健康检查"。一旦允许任意表达式，
-断言本身就变成了需要测试的代码，失败信息也会退化成"表达式为假"。
+**Why**: assertions exist to be an auditable health check. Allowing arbitrary
+expressions turns the assertion itself into code that needs tests, and failure messages
+degrade to "the expression was false".
 
-**怎么强制**：
-- 断言名查表，参数按签名校验；
-- 未知断言名 → 编译错误并列出可用断言；
-- 每个断言必须给出**结构化失败信息**（哪个物品、哪条配方），而不是布尔值。
+**Enforcement**:
 
-**现状**：已实现（`assert:`，谓词清单固定为 4 个）。未知谓词 `UY051`，失败 `UY050`，缺注册表快照 `UY052`。
+- assertion names are looked up in a table and arguments are validated against signatures;
+- an unknown assertion name is a compile error that lists the available ones;
+- every assertion must produce a **structured failure** (which item, which recipe), not a
+  boolean.
 
-## 线 3：manifest 不让用户手写复杂配置
+**Status**: implemented (`assert:`, exactly four predicates). Unknown predicate `UY051`,
+failure `UY050`, missing registry snapshot `UY052`.
 
-manifest（以及生成的 JSON）是**产物**，不是配置源。
+## Line 3: users do not hand-write complex manifest configuration
+
+The manifest (and generated JSON) is an **artifact**, not a configuration source.
 
 ```yaml
-# 允许：锁文件只写"事实"，且尽量自动生成
-# uniyaml.lock（由工具写入，用户只读）
+# allowed: a lock file records facts and is generated wherever possible
+# uniyaml.lock (written by tools, read-only for users)
 minecraft: "1.21.1"
 mods: {create: "6.0.10"}
 ```
 
 ```yaml
-# 禁止：在 manifest 里编程
+# forbidden: programming inside the manifest
 manifest:
-  when: "loader == 'fabric'"          # ❌ 加载器差异应在平台层
-  merge_strategy: "custom-script"      # ❌ 合并策略必须是内置枚举
-  overrides: {...复杂手写结构...}       # ❌ 覆盖关系由文件优先级表达
+  when: "loader == 'fabric'"          # no - loader differences belong to the platform layer
+  merge_strategy: "custom-script"      # no - the merge strategy must be a built-in enum
+  overrides: {...hand-written structure...}  # no - precedence is expressed by file layering
 ```
 
-**为什么**：manifest 一旦变成"第二份要维护的程序"，它就会和源 YAML 失去同步，
-而同步错误是最难查的一类问题。事实（版本、哈希、来源）可以自动提取，不该手写。
+**Why**: once the manifest becomes "a second program to maintain" it drifts out of sync
+with the source YAML, and sync bugs are the hardest class to debug. Facts (versions,
+hashes, origins) can be extracted automatically and should not be typed by hand.
 
-**怎么强制**：
-- manifest 由编译器生成，用户不可写；
-- 锁文件字段白名单 + 自动填充，缺字段由工具补；
-- 需要"覆盖/优先级"时，用**文件层级**（`extends:`）表达，不用 manifest 字段。
+**Enforcement**:
 
-**现状**：`manifest.json` 已自动生成（内容哈希 + 每个文件的 SHA-256），用户无需手写。
+- the manifest is generated by the compiler and is not user-writable;
+- the lock file has a field whitelist and is auto-filled; missing fields are added by tools;
+- when you need "override/precedence", express it with **file layering** (`extends:`), not
+  with manifest fields.
 
-## 新增指令的准入清单
+**Status**: `manifest.json` is generated automatically (content hash plus a SHA-256 per
+file); nothing to hand-write.
 
-任何新顶层指令在进入 `DirectiveRegistry` 前必须过这几条：
+## Admission checklist for new directives
 
-1. **纯数据**：值只能是标量/列表/映射，不能是表达式或回调；
-2. **可静态枚举**：编译期能确定它会产生什么（不能"运行时才知道生成几条"）；
-3. **有诊断**：每个失败路径都有稳定错误码与行列位置；
-4. **可分析**：能进入 manifest/拓扑/引用检查，而不是黑盒；
-5. **不进 manifest 配置面**：需要用户额外配置才能用 = 设计失败。
+Any new top-level directive must pass these before entering `DirectiveRegistry`:
 
-## 复杂度预算（防止 DSL 膨胀）
+1. **Pure data**: values are scalars, lists or mappings, never expressions or callbacks;
+2. **Statically enumerable**: compilation knows what it will produce (no "we only find out
+   at runtime how many entries" case);
+3. **Diagnosable**: every failure path has a stable code plus line and column;
+4. **Analyzable**: it participates in manifest/topology/reference checks instead of being
+   a black box;
+5. **No manifest configuration**: requiring extra user configuration means the design
+   failed.
 
-| 维度 | 上限 | 现状 |
+## Complexity budget (against DSL bloat)
+
+| Dimension | Limit | Today |
 | --- | --- | --- |
-| 顶层指令数 | 20 | 12 |
-| 单指令字段数 | 12 | ≤ 8 |
-| 编译期表达式 | **0** | 0（`on:` 的条件属于运行时，单独域） |
-| 用户手写 manifest 字段 | **0** | 0 |
+| top-level directives | 20 | 12 |
+| fields per directive | 12 | <= 8 |
+| compile-time expressions | **0** | 0 (`on:` conditions are runtime, a separate domain) |
+| hand-written manifest fields | **0** | 0 |
 
-一旦接近上限，优先**组合现有指令**，而不是加新指令。
+As a limit approaches, prefer **composing existing directives** over adding a new one.
 
-## 与事件层的边界
+## Boundary with the event layer
 
-`on:` 里的条件是**运行时触发器**，允许表达式与变量；它不参与编译期展开，
-也不产生数据包内容。两条线互不越界：
+Conditions under `on:` are **runtime triggers** and may use expressions and variables. They
+take no part in compile-time expansion and produce no datapack content. The two lines stay
+out of each other's way:
 
-| 层 | 允许表达式 | 允许变量 | 产出 |
+| Layer | Expressions | Variables | Output |
 | --- | --- | --- | --- |
-| 编译期（模板/生成/断言） | ❌ | ❌ | 数据包 JSON |
-| 运行时（`on:` 条件） | ✅ | ✅ | 游戏内副作用 |
+| compile time (templates/generators/assertions) | no | no | datapack JSON |
+| runtime (`on:` conditions) | yes | yes | in-game side effects |
