@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 /**
  * 契约文件的结构校验（与 {@code schema/uniyaml-contracts-1.schema.json} 同义）。
  *
- * <p>为什么不用现成的 JSON Schema 库：我们需要的报错是"路径 + 人话"，
+ * <p>为什么不用现成的 JSON Schema 库：我们需要的报错是com.uniyaml.core.Docs.fmt("路径 + 人话", "path + plain English")，
  * 而且需要额外检查 JSON Schema 表达不了的东西（字段重名、id 格式）。
  * 校验规则以 {@code docs/contracts-spec.md} 为准，这里是它的可执行版本。</p>
  */
@@ -56,13 +56,13 @@ public final class ContractValidator {
     public static List<String> validate(Object root) {        List<String> issues = new ArrayList<>();
 
         if (!(root instanceof Map<?, ?> map)) {
-            issues.add("$: 根节点必须是对象");
+            issues.add(com.uniyaml.core.Docs.fmt("$: 根节点必须是对象", "$: root must be an object"));
             return issues;
         }
 
         int depth = depthOf(root, 1);
         if (depth > MAX_DEPTH) {
-            issues.add("$: 嵌套深度 " + depth + " 超过上限 " + MAX_DEPTH);
+            issues.add(com.uniyaml.core.Docs.fmt("$: 嵌套深度 ", "$: nesting depth ") + depth + com.uniyaml.core.Docs.fmt(" 超过上限 ", " exceeds the limit ") + MAX_DEPTH);
             return issues;
         }
 
@@ -70,17 +70,17 @@ public final class ContractValidator {
 
         String schema = string(map, "$", "schema", issues);
         if (schema != null && !SCHEMA.matcher(schema).matches()) {
-            issues.add("$.schema: 必须形如 uniyaml/contracts@1，实际 `" + schema + "`");
+            issues.add(com.uniyaml.core.Docs.fmt("$.schema: 必须形如 uniyaml/contracts@1，实际 `", "$.schema: must look like uniyaml/contracts@1, got `") + schema + "`");
         }
 
         String minecraft = string(map, "$", "minecraft", issues);
         if (minecraft != null && !VERSION.matcher(minecraft).matches()) {
-            issues.add("$.minecraft: 必须是精确版本号（如 1.21.1），实际 `" + minecraft + "`");
+            issues.add(com.uniyaml.core.Docs.fmt("$.minecraft: 必须是精确版本号（如 1.21.1），实际 `", "$.minecraft: must be an exact version (e.g. 1.21.1), got `") + minecraft + "`");
         }
 
         String loader = string(map, "$", "loader", issues);
         if (loader != null && !LOADERS.contains(loader)) {
-            issues.add("$.loader: 未知加载器 `" + loader + "`，可选 " + String.join(", ", LOADERS));
+            issues.add(com.uniyaml.core.Docs.fmt("$.loader: 未知加载器 `", "$.loader: unknown loader `") + loader + "`，可选 " + String.join(", ", LOADERS));
         }
 
         if (map.get("loaderVersion") != null) {
@@ -90,7 +90,7 @@ public final class ContractValidator {
         if (map.get("tier") != null) {
             String tier = string(map, "$", "tier", issues);
             if (tier != null && !TIERS.contains(tier.toLowerCase(Locale.ROOT))) {
-                issues.add("$.tier: 未知等级 `" + tier + "`，可选 " + String.join(", ", TIERS));
+                issues.add(com.uniyaml.core.Docs.fmt("$.tier: 未知等级 `", "$.tier: unknown tier `") + tier + "`，可选 " + String.join(", ", TIERS));
             }
         }
 
@@ -98,11 +98,11 @@ public final class ContractValidator {
             if (map.get("modVersions") instanceof Map<?, ?> mods) {
                 mods.forEach((mod, version) -> {
                     if (!(version instanceof String)) {
-                        issues.add("$.modVersions." + mod + ": 版本必须是字符串");
+                        issues.add("$.modVersions." + mod + com.uniyaml.core.Docs.fmt(": 版本必须是字符串", ": the version must be a string"));
                     }
                 });
             } else {
-                issues.add("$.modVersions: 必须是对象（mod → 版本）");
+                issues.add(com.uniyaml.core.Docs.fmt("$.modVersions: 必须是对象（mod → 版本）", "$.modVersions: must be an object (mod -> version)"));
             }
         }
 
@@ -112,7 +112,7 @@ public final class ContractValidator {
                 validateContract(contracts.get(i), "$.contracts[" + i + "]", seenIds, issues);
             }
         } else {
-            issues.add("$.contracts: 必须是数组");
+            issues.add(com.uniyaml.core.Docs.fmt("$.contracts: 必须是数组", "$.contracts: must be an array"));
         }
 
         return issues;
@@ -120,7 +120,7 @@ public final class ContractValidator {
 
     private static void validateContract(Object value, String path, Set<String> seenIds, List<String> issues) {
         if (!(value instanceof Map<?, ?> map)) {
-            issues.add(path + ": 必须是对象");
+            issues.add(path + com.uniyaml.core.Docs.fmt(": 必须是对象", ": must be an object"));
             return;
         }
 
@@ -129,17 +129,17 @@ public final class ContractValidator {
         String id = string(map, path, "id", issues);
         if (id != null) {
             if (!ID.matcher(id).matches()) {
-                issues.add(path + ".id: id 必须形如 namespace:path，实际 `" + id + "`");
+                issues.add(path + com.uniyaml.core.Docs.fmt(".id: id 必须形如 namespace:path，实际 `", ".id: the id must look like namespace:path, got `") + id + "`");
             }
             if (!seenIds.add(id)) {
-                issues.add(path + ".id: 同一文件中 id 重复 `" + id + "`");
+                issues.add(path + com.uniyaml.core.Docs.fmt(".id: 同一文件中 id 重复 `", ".id: duplicate id in the same file `") + id + "`");
             }
         }
 
         if (map.get("kind") != null) {
             String kind = string(map, path, "kind", issues);
             if (kind != null && !KIND.matcher(kind).matches()) {
-                issues.add(path + ".kind: kind 只能包含小写字母和下划线，实际 `" + kind + "`");
+                issues.add(path + com.uniyaml.core.Docs.fmt(".kind: kind 只能包含小写字母和下划线，实际 `", ".kind: kind may only contain lower-case letters and underscores, got `") + kind + "`");
             }
         }
 
@@ -148,7 +148,7 @@ public final class ContractValidator {
         }
 
         if (!(map.get("fields") instanceof List<?> fields)) {
-            issues.add(path + ".fields: 必须是数组");
+            issues.add(path + com.uniyaml.core.Docs.fmt(".fields: 必须是数组", ".fields: must be an array"));
             return;
         }
 
@@ -160,7 +160,7 @@ public final class ContractValidator {
 
     private static void validateField(Object value, String path, Set<String> seenNames, List<String> issues) {
         if (!(value instanceof Map<?, ?> map)) {
-            issues.add(path + ": 必须是对象");
+            issues.add(path + com.uniyaml.core.Docs.fmt(": 必须是对象", ": must be an object"));
             return;
         }
 
@@ -168,28 +168,28 @@ public final class ContractValidator {
 
         String name = string(map, path, "name", issues);
         if (name != null && !seenNames.add(name)) {
-            issues.add(path + ".name: 同一契约内字段名重复 `" + name + "`");
+            issues.add(path + com.uniyaml.core.Docs.fmt(".name: 同一契约内字段名重复 `", ".name: duplicate field name in the same contract `") + name + "`");
         }
 
         String shape = string(map, path, "shape", issues);
         if (shape != null && !SHAPES.contains(shape)) {
-            issues.add(path + ".shape: 未知形状 `" + shape + "`，可选 " + String.join(", ", SHAPES));
+            issues.add(path + com.uniyaml.core.Docs.fmt(".shape: 未知形状 `", ".shape: unknown shape `") + shape + "`，可选 " + String.join(", ", SHAPES));
         }
 
         if (map.get("required") != null && !(map.get("required") instanceof Boolean)) {
-            issues.add(path + ".required: 必须是布尔值");
+            issues.add(path + com.uniyaml.core.Docs.fmt(".required: 必须是布尔值", ".required: must be a boolean"));
         }
         if (map.get("pinned") != null && !(map.get("pinned") instanceof Boolean)) {
-            issues.add(path + ".pinned: 必须是布尔值");
+            issues.add(path + com.uniyaml.core.Docs.fmt(".pinned: 必须是布尔值", ".pinned: must be a boolean"));
         }
         if (map.get("confidence") != null) {
             if (map.get("confidence") instanceof Number number) {
                 double confidence = number.doubleValue();
                 if (confidence < 0 || confidence > 1) {
-                    issues.add(path + ".confidence: 必须在 0~1 之间，实际 " + confidence);
+                    issues.add(path + com.uniyaml.core.Docs.fmt(".confidence: 必须在 0~1 之间，实际 ", ".confidence: must be within 0..1, got ") + confidence);
                 }
             } else {
-                issues.add(path + ".confidence: 必须是数字");
+                issues.add(path + com.uniyaml.core.Docs.fmt(".confidence: 必须是数字", ".confidence: must be a number"));
             }
         }
     }
@@ -200,14 +200,14 @@ public final class ContractValidator {
             if (allowed.contains(name) || name.startsWith("x-")) {
                 continue;
             }
-            issues.add(path + "." + name + ": 未知键；标准之外的键必须以 `x-` 前缀命名");
+            issues.add(path + "." + name + com.uniyaml.core.Docs.fmt(": 未知键；标准之外的键必须以 `x-` 前缀命名", ": unknown key; keys outside the standard must be prefixed with `x-`"));
         }
     }
 
     private static String string(Map<?, ?> map, String path, String key, List<String> issues) {
         Object value = map.get(key);
         if (value == null) {
-            issues.add(path + "." + key + ": 缺少必填字段");
+            issues.add(path + "." + key + com.uniyaml.core.Docs.fmt(": 缺少必填字段", ": missing a required field"));
             return null;
         }
         if (!(value instanceof String text)) {

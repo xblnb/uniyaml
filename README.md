@@ -1355,6 +1355,28 @@ UniYAML: 移除 1526 条配方（原 2819 条，剩余 1293 条）
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，合规审计记录见
 [docs/license-audit.md](docs/license-audit.md)。
 
+## 英文模式与 I18N 检查
+
+界面语言默认跟随**游戏语言**（实例根目录 `options.txt` 的 `lang:`），其次是 VS Code 的
+`uniyaml.locale` 设置（`auto` / `en` / `zh-cn`），最后才是系统语言。LSP、CLI、游戏内命令与
+诊断用同一份文案；物品/方块的显示名也用同一种语言，不会出现"英文界面 + 中文物品名"。
+
+```powershell
+# 英文模式下审计用户可见文案（0 才算通过）
+node tools/i18n-audit.js
+
+# 三个运行时面 + 扩展
+java -Duniyaml.lang=en -cp "x-lint\classes;.tools\snakeyaml-2.2.jar" `
+     com.uniyaml.cli.LintMain examples\scripts        # 诊断/CLI：745 行，0 行中文
+java -Duniyaml.lang=en ... com.uniyaml.cli.LintMain --schema        # JSON Schema：0 行中文
+java -Duniyaml.lang=en ... com.uniyaml.cli.LintMain --contracts-report  # 契约报告：0 行中文
+$env:UNIYAML_LSP_LANG='en'; node tools/lsp-context-probe.js        # 补全/hover：0 处中文
+```
+
+`tools/i18n-audit.js` 的三项门禁（lint / `--schema` / 扩展）必须为 0；Java 里由 helper 拼出来的
+消息（如 `Fields.fail`、`Diagnostic.error` 的参数）在 `Diagnostic` 构造器里统一翻译，
+静态扫描会单独记为 backlog，不计入门禁。
+
 ## 发布前的性能与安全
 
 1.21.1 NeoForge 是当前发布目标；性能与代码安全审计（含已修问题与可复跑命令）见

@@ -1229,8 +1229,8 @@ public final class LintMain {
         var library = com.uniyaml.core.contract.ContractLibrary.INSTANCE;
         library.load(dir);
 
-        out.println("\n== 契约覆盖度 ==");
-        out.printf("目录 %s：%d 个文件、%d 个配方类型%n", dir, library.fileCount(), library.typeCount());
+        out.println(com.uniyaml.core.Docs.fmt("\n== Contract coverage ==", "\n== Contract coverage =="));
+        out.printf(com.uniyaml.core.Docs.fmt("目录 %s：%d 个文件、%d 个配方类型%n", "Directory %s: %d files, %d recipe types%n"), dir, library.fileCount(), library.typeCount());
 
         int unreliable = 0;
         int stale = 0;
@@ -1256,7 +1256,7 @@ public final class LintMain {
         if (details.size() > 40) {
             out.printf("  …还有 %d 行%n", details.size() - 40);
         }
-        out.printf("可靠 %d / 不可靠 %d；有未收录字段的类型 %d 个（其中已验证 %d 个）%n",
+        out.printf(com.uniyaml.core.Docs.fmt("可靠 %d / 不可靠 %d；有未收录字段的类型 %d 个（其中已验证 %d 个）%n", "reliable %d / unreliable %d; types with uncovered fields: %d (verified %d)%n"),
                 library.typeCount() - unreliable, unreliable, stale, staleReliable);
         if (staleReliable > 0) {
             // 已验证契约却漏掉真实样本里的字段 = 探针结论自相矛盾，不能当"可信"

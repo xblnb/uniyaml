@@ -43,6 +43,14 @@ function auditSchema() {
         .filter((line) => line.trim().length > 0 && CJK.test(line));
 }
 
+function auditContracts() {
+    const contracts = path.join(root, 'runs', 'server', 'config', 'uniyaml', 'contracts');
+    if (!fs.existsSync(contracts)) {
+        return [];
+    }
+    return runLint(['--contracts-report']).split('\n')
+        .filter((line) => line.trim().length > 0 && CJK.test(line));
+}
 function auditExtension() {
     const text = fs.readFileSync(path.join(root, 'vscode', 'extension.js'), 'utf8');
     const bad = [];
@@ -110,6 +118,7 @@ function auditJava() {
 
 const lint = auditLint();
 const schemaBad = auditSchema();
+const contractsBad = auditContracts();
 const ext = auditExtension();
 const javaBad = auditJava();
 
@@ -129,6 +138,6 @@ console.log(`java CJK backlog (helper-built, translated later): ${javaBad.length
 for (const line of javaBad.slice(0, 15)) {
     console.log('  ' + line);
 }
-const failed = lint.bad.length + schemaBad.length + ext.length > 0;
+const failed = lint.bad.length + schemaBad.length + contractsBad.length + ext.length > 0;
 console.log(failed ? 'I18N-AUDIT: FAILED' : 'I18N-AUDIT: OK');
 process.exit(failed ? 1 : 0);
