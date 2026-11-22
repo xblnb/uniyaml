@@ -1,63 +1,78 @@
-# UniYAML 契约格式规范 v1
+# UniYAML contract format specification v1
 
-> 状态：草案（Draft 1）。目标是让**任何工具**（不限于 UniYAML 本体）都能生产、校验、合并、编辑契约文件。
+> Status: Draft 1. The goal is that **any tool** (not only UniYAML itself) can
+> produce, validate, merge and edit contract files.
 
-## 1. 为什么是标准而不是内部格式
+## 1. Why a standard instead of an internal format
 
-UniYAML 的生态扩展点不是 Java 插件，而是**可分享的 JSON 契约文件**：整合包作者、服主、工具作者都能改、能合并、能带进整合包。这带来 KubeJS 桥接模式做不到的三件事：
+UniYAML's extension point is not a Java plugin API but **shareable JSON contract
+files**: pack authors, server owners and tool authors can edit them, merge them and
+ship them inside a modpack. That enables three things a KubeJS bridge cannot:
 
-- 不需要写代码、不需要重新编译；
-- 契约可以被人审阅、diff、版本管理；
-- 同一份契约可以被多个工具消费（IDE 补全、CI 校验、服务端预检）。
+- no code and no recompilation;
+- contracts can be reviewed, diffed and version-controlled;
+- one contract can be consumed by several tools (IDE completion, CI validation,
+  server preflight).
 
-一旦承认这一点，格式就**必须**有公开的版本策略与兼容规则——否则第三方产出的文件会互相打架，生态会退化成"每家一份私有格式"。
+Once you accept that, the format **must** have a public version policy and
+compatibility rules; otherwise third-party files conflict and the ecosystem degrades
+into "one private format per tool".
 
-## 2. 版本与兼容
+## 2. Versioning and compatibility
 
-文件用 `schema` 声明格式版本：
+A file declares its format version with `schema`:
 
 ```json
 "schema": "uniyaml/contracts@1"
 ```
 
-- `@1` 是**主版本**。主版本内保证向后兼容：
-  - 新版本可以**新增**可选字段与新的 `kind` 值；
-  - 已有的字段名、枚举值、合并语义**不会改变**；
-  - 读取方必须**忽略**不认识的 `x-` 扩展键，且可以拒绝不认识的标准键（见第 4 节）。
-- 破坏性变更（改字段名、改语义、删枚举）必须升主版本 `@2`，且至少保留一个主版本的过渡期。
-- 每个文件可以带 `"revision": "1.3"` 之类的自由文本，仅用于人读，不参与判定。
+- `@1` is the **major version**. Within a major version, backwards compatibility is
+  guaranteed:
+  - new versions may **add** optional fields and new `kind` values;
+  - existing field names, enum values and merge semantics **do not change**;
+  - readers must **ignore** unknown `x-` extension keys, and may reject unknown
+    standard keys (see section 4).
+- Breaking changes (renamed field, changed semantics, removed enum value) require
+  `@2` and at least one major version of transition.
+- A file may carry free text such as `"revision": "1.3"`; it is for humans and takes
+  no part in any decision.
 
-## 2.1 两种格式：JSON 是规范格式，YAML 是作者输入
+## 2.1 Two formats: JSON is canonical, YAML is author input
 
-| 角色 | 格式 | 后缀 |
+| Role | Format | Extension |
 | --- | --- | --- |
-| 规范/分发/缓存/一致性测试 | **JSON**（键按字典序的规范形式） | `.json` |
-| 人工编辑（本地修正、钉字段、写注释） | YAML | `.yaml` |
+| Canonical / distribution / cache / conformance tests | **JSON** (canonical form with sorted keys) | `.json` |
+| Human editing (local fixes, pinning fields, comments) | YAML | `.yaml` |
 
-理由：
+Reasons:
 
-- **隐式类型**：YAML 会把 `1.21` 解析成浮点、`yes` 解析成布尔。契约里全是版本号，这个坑必然被踩；
-- **规范形式**：JSON 有确定的排序规范形式，可以做稳定哈希与签名；YAML 没有；
-- **不受信输入**：YAML 的锚点/别名会引入额外语义（尤其和我们自己的合并规则叠加），JSON 没有；
-- **工具生态**：registry、包索引、HTTP API 默认都是 JSON。
+- **Implicit types**: YAML parses `1.21` as a float and `yes` as a boolean. Contracts
+  are full of version numbers, so this trap will be hit;
+- **Canonical form**: JSON has a deterministic sorted form, which enables stable
+  hashing and signatures; YAML does not;
+- **Untrusted input**: YAML anchors/aliases add semantics (especially on top of our
+  own merge rules); JSON does not;
+- **Tooling**: registries, package indexes and HTTP APIs are JSON by default.
 
-读取方**必须同时接受**两种输入（YAML 是 JSON 的超集），但只**产出**规范 JSON：
-
-```
-yaml/json 输入 → 解析 → 结构校验 → 规范 JSON 输出
-```
-
-规范化命令由参考实现提供：
+Readers **must accept both** inputs (YAML is a JSON superset) but only **produce**
+canonical JSON:
 
 ```
-uniyaml --normalize contracts.yaml            # 打印规范 JSON
+yaml/json input -> parse -> structural validation -> canonical JSON output
+```
+
+The reference implementation provides normalization:
+
+```
+uniyaml --normalize contracts.yaml            # print canonical JSON
 uniyaml --normalize contracts.yaml --out c.json
 ```
 
-实现要求：版本字段（`minecraft`、`loaderVersion`、`modVersions` 的值）**必须是字符串**；
-解析成数字/日期时必须报错并提示加引号，不允许静默转换。
+Requirement: version fields (`minecraft`, `loaderVersion`, values in `modVersions`)
+**must be strings**; a value that parses as a number or date must raise an error that
+asks for quotes. Silent conversion is not allowed.
 
-## 3. 文件结构
+## 3. File structure
 
 ```json
 {
@@ -82,74 +97,82 @@ uniyaml --normalize contracts.yaml --out c.json
 }
 ```
 
-| 字段 | 必填 | 说明 |
+| Field | Required | Meaning |
 | --- | --- | --- |
-| `schema` | ✅ | 固定前缀 `uniyaml/contracts@` + 主版本 |
-| `minecraft` | ✅ | 精确版本，不接受范围 |
-| `loader` | ✅ | `neoforge` / `fabric` / `forge` |
-| `loaderVersion` | ❌ | 空串或省略表示不限制；非空时必须精确匹配 |
-| `modVersions` | ❌ | mod → 精确版本；用于判断"契约是否过期" |
-| `tier` | ❌ | 默认 `auto`；见第 5 节 |
-| `contracts` | ✅ | 契约条目数组 |
-| `x-*` | ❌ | 厂商扩展，读取方必须忽略 |
+| `schema` | yes | fixed prefix `uniyaml/contracts@` plus the major version |
+| `minecraft` | yes | exact version; ranges are not accepted |
+| `loader` | yes | `neoforge` / `fabric` / `forge` |
+| `loaderVersion` | no | empty or absent means unrestricted; when present it must match exactly |
+| `modVersions` | no | mod -> exact version; used to decide whether a contract is stale |
+| `tier` | no | defaults to `auto`; see section 5 |
+| `contracts` | yes | array of contract entries |
+| `x-*` | no | vendor extensions; readers must ignore them |
 
-契约条目：
+Contract entry:
 
-| 字段 | 必填 | 说明 |
+| Field | Required | Meaning |
 | --- | --- | --- |
-| `id` | ✅ | 全局唯一，`namespace:path` 形式 |
-| `kind` | ❌ | 默认 `recipe_type`；可扩展 |
-| `mod` | ❌ | 归属 mod；空表示原版或无关 |
-| `fields` | ✅ | 字段数组，不允许重名 |
+| `id` | yes | globally unique, `namespace:path` form |
+| `kind` | no | defaults to `recipe_type`; extensible |
+| `mod` | no | owning mod; empty means vanilla or not applicable |
+| `fields` | yes | field array; duplicate names are not allowed |
 
-字段：
+Field:
 
-| 字段 | 必填 | 说明 |
+| Field | Required | Meaning |
 | --- | --- | --- |
-| `name` | ✅ | 字段名 |
-| `shape` | ✅ | `string` / `number` / `boolean` / `array` / `object` |
-| `required` | ❌ | 默认 `false` |
-| `confidence` | ❌ | 0–1，默认 0.5；同等级来源冲突时用它择优 |
-| `pinned` | ❌ | 人工钉住；低等级来源不得覆盖 |
+| `name` | yes | field name |
+| `shape` | yes | `string` / `number` / `boolean` / `array` / `object` |
+| `required` | no | defaults to `false` |
+| `confidence` | no | 0–1, default 0.5; breaks ties between equal tiers |
+| `pinned` | no | pinned by a human; lower tiers may not override it |
 
-## 4. 扩展命名空间
+## 4. Extension namespace
 
-任何层级都允许 `x-` 前缀的键，读取方必须**原样忽略**（不得因为不认识而拒绝文件）。厂商可以借此携带私有信息，例如：
+Keys prefixed with `x-` are allowed at any level and readers must **ignore them as
+is** (never reject a file for an unknown `x-` key). Vendors can carry private data:
 
 ```json
 "x-tool": { "name": "uniyaml-miner", "version": "0.2.0", "run": "2026-11-14T12:00:00Z" }
 ```
 
-反过来，**不认识的非 `x-` 标准键必须被拒绝**——这是防止格式悄悄分裂的关键。
+Conversely, **unknown non-`x-` standard keys must be rejected** — this is what keeps
+the format from silently splitting.
 
-## 5. 信任分级
+## 5. Trust tiers
 
-| tier | 含义 | 能否产生"错误"级校验 |
+| tier | Meaning | May produce error-level validation |
 | --- | --- | --- |
-| `auto` | 工具自动探测/静态分析 | ❌ 只能警告 |
-| `community` | 社区共享契约包 | ✅ |
-| `official` | 随模组/整合包分发的官方契约 | ✅ |
-| `local` | 本地人工修正 | ✅（最高优先级） |
+| `auto` | tool probing / static analysis | no, warnings only |
+| `community` | shared community contract pack | yes |
+| `official` | official contracts shipped with a mod/pack | yes |
+| `local` | local hand-written fix | yes (highest priority) |
 
-优先级：`local > official > community > auto`。
+Priority: `local > official > community > auto`.
 
-## 6. 合并算法（规范性）
+## 6. Merge algorithm (normative)
 
-按顺序执行，实现必须与此一致：
+Steps are executed in order; implementations must match:
 
-1. **版本绑定**：`minecraft` 或 `loader` 与运行环境不一致 → 整个文件拒绝；`loaderVersion` 双方非空且不等 → 拒绝。
-2. **过期判定**：`modVersions` 中某个 mod 的版本与运行环境不一致 → 整个文件**不参与合并**，列入 `stale`。
-3. **字段级择优**：同名字段按 `(tier 等级, confidence)` 降序取第一。
-4. **冲突**：
-   - 胜者与任一候选在 `shape` 或 `required` 上不同 → 记一条冲突；
-   - 胜者等级**高于**败者（或胜者 `pinned`）→ 冲突"按信任解决"；
-   - 等级相同 → 该字段标记 `disputed`，其所属契约**失去产生错误的资格**（降为警告）。
-5. **契约等级**：取所有胜出字段等级的最大值。
-6. **权威性**：`tier != auto` 且没有 `disputed` 字段 → 可产生错误；否则只能警告。
+1. **Version binding**: `minecraft` or `loader` differ from the runtime -> reject the
+   whole file; both `loaderVersion` values present and different -> reject.
+2. **Staleness**: a mod in `modVersions` whose version differs from the runtime -> the
+   whole file **is not merged** and is listed under `stale`.
+3. **Per-field choice**: for equal names, take the first by `(tier, confidence)`
+   descending.
+4. **Conflicts**:
+   - the winner differs from any candidate in `shape` or `required` -> record a conflict;
+   - the winner's tier is **higher** than the loser's (or the winner is `pinned`) ->
+     the conflict is "resolved by trust";
+   - equal tiers -> the field is marked `disputed` and its contract **loses the right
+     to produce errors** (downgraded to warnings).
+5. **Contract tier**: the maximum tier among winning fields.
+6. **Authority**: `tier != auto` with no `disputed` field -> may produce errors;
+   otherwise warnings only.
 
-## 7. 规范输出（供工具与测试使用）
+## 7. Canonical output (for tools and tests)
 
-工具之间的比对需要一个确定性的序列化形式：
+Cross-tool comparison needs a deterministic serialization:
 
 ```json
 {
@@ -165,32 +188,41 @@ uniyaml --normalize contracts.yaml --out c.json
 }
 ```
 
-- `contracts` 按 `id` 升序，`fields` 按 `name` 升序；
-- 数字统一用 JSON number，布尔用 true/false；
-- 缩进与空白不参与比较（比较前请做语义归一化）。
+- `contracts` sorted by `id`, `fields` sorted by `name`;
+- numbers are JSON numbers, booleans are true/false;
+- indentation and whitespace take no part in comparison (normalize semantically first).
 
-## 8. 一致性等级
+## 8. Conformance levels
 
-| 等级 | 要求 |
+| Level | Requirement |
 | --- | --- |
-| **L1 读取** | 能解析、校验结构、执行版本绑定与合并，输出规范形式 |
-| **L2 生产** | 能生成契约（探测/静态分析），并附带 `x-tool` 溯源 |
-| **L3 编辑** | 能安全地修改契约并保持 `pinned` 语义、产生可审阅的 diff |
+| **L1 read** | parse, validate structure, apply version binding and merging, emit the canonical form |
+| **L2 produce** | generate contracts (probing/static analysis) with `x-tool` provenance |
+| **L3 edit** | modify contracts safely, preserve `pinned` semantics, produce reviewable diffs |
 
-声明兼容时请注明等级与主版本，例如：`UniYAML 0.1 (L3, contracts@1)`。
+When claiming compatibility, state the level and major version, e.g.
+`UniYAML 0.1 (L3, contracts@1)`.
 
-一致性用例位于 `spec/conformance/`，每个目录是 `environment.json` + `input/*.json` + `expected.json`（规范输出）。比较必须是**语义比较**（对象键顺序无关），实现通过全部用例即可声明相应等级。
+Conformance cases live in `spec/conformance/`; each directory holds
+`environment.json` + `input/*.json` + `expected.json` (canonical output). Comparison
+must be **semantic** (object key order is irrelevant); passing every case lets an
+implementation claim the level.
 
-## 9. 变更流程
+## 9. Change process
 
-- 任何格式变更走 RFC：在仓库提交 `docs/rfc/NNNN-title.md`；
-- 主版本内只允许"新增可选字段/新增 kind/新增 tier"；
-- 弃用字段必须至少保留一个主版本，并在规范里标注 `@deprecated since @1.x`；
-- 一致性测试用例（`spec/conformance/`）是规范的一部分：改语义必须同时更新用例。
+- every format change goes through an RFC committed as `docs/rfc/NNNN-title.md`;
+- within a major version only "new optional field / new kind / new tier" is allowed;
+- deprecated fields must survive at least one major version and be marked
+  `@deprecated since @1.x` in the spec;
+- the conformance cases (`spec/conformance/`) are part of the spec: changing semantics
+  requires updating them in the same change.
 
-## 10. 安全
+## 10. Security
 
-- 契约文件是**纯数据**，读取方不得据此执行代码、反射或加载类；
-- 读取方应限制单文件大小与契约数量；
-- 未声明 `tier` 的文件按 `auto` 处理，即默认**不具备产生错误的资格**；
-- 不要信任 `pinned`：它只影响合并优先级，不构成签名，也不代表来源可信。
+- contract files are **pure data**; readers must not execute code, reflect or load
+  classes based on them;
+- readers should cap file size and contract count;
+- a file without `tier` is treated as `auto`, so by default it **cannot produce
+  errors**;
+- do not trust `pinned`: it only affects merge priority, it is not a signature and does
+  not make a source trustworthy.

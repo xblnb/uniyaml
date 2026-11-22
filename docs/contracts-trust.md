@@ -1,152 +1,165 @@
-# 契约信任：为什么 codec 实测通过，契约却缺字段
+# Contract trust: the codec passed, so why is a field missing?
 
-## 结论
+## Conclusion
 
-这次不是 codec 说谎，也不是 `processing_time` 探不出来。
+The codec did not lie, and `processing_time` is not unprobeable.
 
-`auto-create-crushing.json` 里确实有：
+`auto-create-crushing.json` really did contain:
 
 - `processing_time`
 - `results[].count`
 - `results[].chance`
 - `x-example`
 
-问题出在**启动顺序**：
+The problem was the **startup order**:
 
-1. 初始资源重载先触发 `ScriptReloadListener`；
-2. 脚本用**上一轮留下的旧契约**校验，于是报 `UY038` / `UY048`；
-3. `ServerStartedEvent` 之后才跑 `ContractProbeRunner`，写出新契约；
-4. 这时如果不再加载脚本，编辑器/日志看到的就是旧结论。
+1. the initial resource reload triggers `ScriptReloadListener` first;
+2. scripts are validated against **the previous run's contracts**, producing `UY038` /
+   `UY048`;
+3. only after `ServerStartedEvent` does `ContractProbeRunner` write fresh contracts;
+4. if scripts are not loaded again, the editor and the log keep the old conclusion.
 
-所以“codec 实测通过”和“契约缺字段”可以同时为真：  
-**实测生成的是新契约，校验用的是旧契约。**
+So "the codec accepted it" and "the contract misses a field" can both be true:
+**probing wrote a new contract, validation used the old one.**
 
-## 已修
+## Fixed
 
-- `ContractProbeRunner` 现在返回是否刷新了契约；
-- `ServerStartedEvent` 中**先探针，再加载脚本**；
-- 如果脚本已经加载过，探针刷新后强制再加载一次，确保最终生效的是新契约；
-- 契约里新增 `x-observed-fields`，记录探针在真实配方里实际观察到的字段。
-  - 以后可以直接对比 `fields` 和 `x-observed-fields`，发现“观察到了但契约没收录”的字段。
+- `ContractProbeRunner` now reports whether contracts were refreshed;
+- `ServerStartedEvent` **probes first, then loads scripts**;
+- if scripts were already loaded, a successful probe forces one more load, so the new
+  contracts are what ends up in effect;
+- contracts gained `x-observed-fields`, recording the fields the probe actually saw in
+  real recipes. You can now compare `fields` with `x-observed-fields` and spot fields
+  that were observed but not recorded.
 
-提交：`e2efcf8`。
+Commit: `e2efcf8`.
 
-## 为什么其他 mod 也可能遇到
+## Why other mods hit it too
 
-这是**系统性问题**，不是 Create 特例：
+This is a **systemic** problem, not a Create special case:
 
-| 原因 | 是否跨 mod | 说明 |
+| Cause | Cross-mod? | Note |
 | --- | --- | --- |
-| 启动顺序 / 旧契约 | 是 | 所有类型都受影响；已修 |
-| 候选字段来自真实样本 | 是 | 某个字段在所有已加载配方里都没出现，探针不会凭空知道名字 |
-| codec 对未知字段宽松 | 部分 mod | 有些 codec 忽略未知字段，探针会把候选误判为“接受” |
-| 嵌套字段 / 条件字段 | 部分 mod | 只探顶层和已观察到的数组元素键，深层结构未必完整 |
-| 样本被过滤 | 是 | 本模组 `uniyaml` 命名空间被跳过；条件配方、生成配方可能不在样本里 |
-| 编辑器缓存 | 是 | 服务端写契约后，LSP 需要按 mtime 重新加载 |
+| startup order / stale contracts | yes | affects every type; fixed |
+| candidate fields come from real samples | yes | a field that never appears in a loaded recipe cannot be guessed |
+| codecs are lenient about unknown fields | some mods | a lenient codec makes the probe treat a candidate as "accepted" |
+| nested / conditional fields | some mods | only top-level keys and observed array element keys are probed; deep structure may be incomplete |
+| samples are filtered | yes | our own `uniyaml` namespace is skipped; conditional and generated recipes may not be in the sample |
+| editor cache | yes | after the server writes contracts, the LSP must reload by mtime |
 
-## 信任模型应该怎么定
+## What the trust model should say
 
-`x-verified: true` 现在的含义只是：
+`x-verified: true` currently means only this:
 
-> codec 接受了一个探测样例。
+> the codec accepted one probe sample.
 
-它**不等于**“这是完整 schema”。
+It does **not** mean "this is the complete schema".
 
-更准确的表述：
+A more accurate description:
 
-- `fields`：探针实际确认存在的字段；
-- `x-observed-fields`：真实配方里观察到的字段；
-- `x-element-keys`：数组元素上观察到的键；
-- `x-notes`：探针失败的说明；
-- `x-verified`：样例通过 codec。
+- `fields`: fields the probe confirmed to exist;
+- `x-observed-fields`: fields observed in real recipes;
+- `x-element-keys`: keys observed on array elements;
+- `x-notes`: why the probe gave up;
+- `x-verified`: the sample passed the codec.
 
-因此：
+Therefore:
 
-- 契约可以用于**补全、字段名检查、必填检查**；
-- 不能把“契约里没有”直接当成“游戏一定不认”；
-- `UY038`（未知字段被忽略）必须是 **warning**，不能升级成 error；
-- 对没有 `x-verified` 或 `x-notes` 非空的类型，要降低提示等级。
+- contracts are good for **completion, field-name checks and required-field checks**;
+- "not in the contract" must not be read as "the game will reject it";
+- `UY038` (unknown field ignored) must stay a **warning**, never an error;
+- types without `x-verified`, or with non-empty `x-notes`, need a lower severity.
 
-## 已落地：契约分级真的生效了
+## Implemented: contract tiers now really apply
 
-上面的规则原先只是文档，现在写进代码：
+The rules above used to be documentation only; they are now in code:
 
-| 落点 | 行为 |
+| Location | Behaviour |
 | --- | --- |
-| `ContractLibrary.Entry.reliable()` | `tier=auto` 的契约只有在 `x-verified: true` **且** `x-notes` 为空时才算数；`local` / `official` / `community` 手写契约直接算数 |
-| `RecipeValidator` | 不可靠契约只用于补全：不产出 `UY038`（字段不存在）、`UY048`（元素键不允许）、`UY039`（形状不符），字段原样透传 |
-| `ContractLibrary.Entry.coverage()` | “契约 4 字段（真实样本观察 5 字段）· 未验证” |
-| LSP Hover / 补全列表 | 类型卡片显示覆盖度；未验证标注 ⚠ 与探针留下的 note；列出“观察到但没收录”的字段 |
-| `--contracts-report` | 发布前/CI 检查点：可靠 / 不可靠数量 + 未收录字段清单；**已验证契约漏字段**才退出 1（那说明探针结论自相矛盾） |
+| `ContractLibrary.Entry.reliable()` | a `tier=auto` contract only counts when `x-verified: true` **and** `x-notes` is empty; hand-written `local` / `official` / `community` contracts count as is |
+| `RecipeValidator` | unreliable contracts are completion-only: no `UY038` (unknown field), `UY048` (disallowed element key) or `UY039` (shape mismatch); fields pass through |
+| `ContractLibrary.Entry.coverage()` | "contract 4 fields (real samples observed 5) - unverified" |
+| LSP hover / completion list | the type card shows coverage; unverified types get a warning marker and the probe's note, and observed-but-unrecorded fields are listed |
+| `--contracts-report` | pre-release/CI checkpoint: reliable/unreliable counts plus the unrecorded-field list; exits 1 only when a **verified** contract is missing fields (which means the probe contradicted itself) |
 
-实测（`runs/server`，63 模组、216 份契约）：
+Measured (`runs/server`, 63 mods, 216 contracts):
 
 ```
-可靠 203 / 不可靠 13；有未收录字段的类型 9 个（其中已验证 0 个）
-  [不可靠] create:pressing        契约 2 字段（真实样本观察 4 字段） · 未验证
-  [未收录] mekanism:sawing        不可靠契约 观察到: main_output, secondary_chance, secondary_output
+reliable 203 / unreliable 13; 9 types have unrecorded fields (0 of them verified)
+  [unreliable] create:pressing    contract 2 fields (real samples observed 4) - unverified
+  [unrecorded] mekanism:sawing    unreliable contract, observed: main_output, secondary_chance, secondary_output
 ```
 
-`create:pressing` 正是“探针半路放弃”的典型：它对 `tag` 找不到合法取值就停了，
-所以 `processing_time` 没进 `fields`。这种契约现在**不会**再对 `processing_time`
-报 `UY038`，也不会对 `results[].count` 报 `UY048`；同一个文档里换成 `create:crushing`
-（已验证契约）写错字段，仍然照报——分级是按类型判定的，不是全局关掉。
+`create:pressing` is the typical "probe gave up halfway" case: it stopped when it could
+not find a valid value for `tag`, so `processing_time` never entered `fields`. Such a
+contract now **does not** report `UY038` for `processing_time` nor `UY048` for
+`results[].count`; the same document with a misspelled field under
+`create:crushing` (a verified contract) still reports both. The tier decision is
+per type, not a global switch-off.
 
-`neoforge:conditions` 与 `type` 不算“未收录”：前者是加载器条件包装，校验时本来就原样透传。
+`neoforge:conditions` and `type` do not count as unrecorded: the former is a loader
+condition wrapper that is passed through by design.
 
-## 四项待补的现状
+## Status of the four follow-ups
 
-1. **干净首启验证（已完成）**：真机启动一次 63 模组服务端，首轮脚本加载日志里
-   没有 `UY038` / `UY048`；离线等价验证是
-   `.\tools\lint.ps1 --contracts-dir runs\server\config\uniyaml\contracts <脚本>` → 0 警告。
-2. **发布前自检（部分落地）**：`--contracts-report` 覆盖“字段漏收 / 契约不可靠”这类
-   退化；codec 复验仍然靠重跑 `/uniyaml probe all`（探针只在样例被接受时写
-   `x-verified: true`，所以重跑本身就是复验）。
-3. **LSP 刷新（已完成）**：契约目录改用“目录 + 文件数 + 最新 mtime”的签名，
-   `/uniyaml probe all` 覆盖写已有文件也能被发现；客户端监听
-   `config/uniyaml/**` 并发送 `workspace/didChangeWatchedFiles`，
-   服务端收到后重读快照并重新诊断全工作区。
-   回归：`node tools/lsp-refresh-check.js`（含“原地重写不改目录 mtime”的场景）。
-4. **覆盖度 UI（已完成）**：Hover / 补全列表 / 报告三处都显示“契约 N 字段（观察 M 字段）”。
+1. **Clean first-launch verification (done)**: a real 63-mod server start shows no
+   `UY038` / `UY048` in the first script load; the offline equivalent is
+   `.\tools\lint.ps1 --contracts-dir runs\server\config\uniyaml\contracts <scripts>` -> 0
+   warnings.
+2. **Pre-release self-check (partly done)**: `--contracts-report` catches regressions
+   such as missing fields or unreliable contracts; codec re-verification still means
+   re-running `/uniyaml probe all` (the probe only writes `x-verified: true` when a
+   sample was accepted, so re-running is the verification).
+3. **LSP refresh (done)**: the contracts directory signature is now
+   "directory + file count + newest mtime", so overwriting existing files is detected;
+   the client watches `config/uniyaml/**` and sends
+   `workspace/didChangeWatchedFiles`; the server reloads snapshots and re-diagnoses the
+   whole workspace. Regression: `node tools/lsp-refresh-check.js` (including the
+   "rewrite in place without changing the directory mtime" case).
+4. **Coverage UI (done)**: hover, completion list and report all show
+   "contract N fields (observed M)".
 
-## 一句话
+## In one sentence
 
-**这次的根因是“旧契约先于新探针被使用”，不是 codec 不可信。**  
-但“codec 接受样例”只能证明样例合法，不能证明 schema 完整；契约必须明确标注覆盖范围，才不会制造信任危机。
+**The root cause was "the old contract was used before the new probe ran", not an
+untrustworthy codec.** But "the codec accepted a sample" only proves the sample is
+valid, not that the schema is complete; contracts must state their coverage, or they
+create a trust crisis.
 
-## 方案 B：开发期预生成（当前采用）
+## Plan B: pre-generate during development (current approach)
 
-契约生成不再属于服务端启动流程。
+Contract generation is no longer part of server startup.
 
-### 生成流程
+### Generating
 
-1. 启动一次服务端；
-2. 控制台执行：
+1. start the server;
+2. run in the console:
 
    ```text
    /uniyaml probe all
    ```
 
-3. 探针写出 `config/uniyaml/contracts/auto-*.json`；
-4. 命令内部重载脚本；
-5. 停止服务端；
-6. 把 `contracts/` 作为发布产物一起打包。
+3. the probe writes `config/uniyaml/contracts/auto-*.json`;
+4. the command reloads scripts internally;
+5. stop the server;
+6. ship `contracts/` as a release artifact.
 
-### 启动流程
+### Startup
 
-- 启动时**不再自动探针**；
-- 只加载已有 contracts；
-- 没有 contracts 时进入 lenient，不用“没契约”制造字段错误；
-- 需要更新契约时，显式执行 `/uniyaml probe all`。
+- **no automatic probing** at startup;
+- only existing contracts are loaded;
+- with no contracts the library is lenient, so "no contract" never produces field
+  errors;
+- to update contracts, run `/uniyaml probe all` explicitly.
 
-### 为什么这样更稳
+### Why this is steadier
 
-- 没有“旧契约 → 新探针 → 再 reload”的竞态；
-- 契约是**构建产物**，不是运行时副作用；
-- 和 ProbeJS 的 `/probejs` 显式 dump 一致；
-- CI 可以检查 contracts 是否随 mod 版本更新。
+- no race of "old contract -> new probe -> reload again";
+- contracts are a **build artifact**, not a runtime side effect;
+- it matches ProbeJS's explicit `/probejs` dump;
+- CI can check that contracts were regenerated for a new mod version.
 
-### 验证命令
+### Verification commands
 
 ```text
 /uniyaml probe all
@@ -154,4 +167,5 @@
 /uniyaml errors
 ```
 
-`/uniyaml errors` 里不应再出现 `UY038` / `UY048`（除非契约确实过期）。
+`/uniyaml errors` should no longer contain `UY038` / `UY048` unless a contract is
+genuinely stale.
