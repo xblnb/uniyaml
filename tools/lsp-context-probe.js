@@ -206,6 +206,13 @@ const labels = (result) => {
         const items = Array.isArray(result) ? result : (result && result.items) || [];
         const detail = String((items.find((i) => i.label === 'item') || {}).detail || '');
         check(detail === 'Item id', '英文环境下掉落字段 detail 是英文', detail);
+
+        const hover = await request('textDocument/hover', {
+            textDocument: { uri }, position: { line: 8, character: 24 }
+        });
+        const hoverRaw = JSON.stringify(hover || '');
+        check(hover !== null && !/[\u4e00-\u9fff]/.test(hoverRaw),
+            '英文环境下 type hover 无中文', hoverRaw.slice(0, 100));
     }
 
     for (const [name, line, character] of probes) {

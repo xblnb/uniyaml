@@ -572,8 +572,8 @@ public final class LspFeatures {
     private static String templateDocumentation(RecipeTemplate template) {
         StringBuilder text = new StringBuilder();
         text.append("**").append(template.type()).append("**\n\n");
-        text.append("| 项 | 值 |\n| --- | --- |\n");
-        text.append("| 名称 | ").append(LspText.templateDisplay(template.display())).append(" |\n");
+        text.append(L10n.tr("| 项 | 值 |\n| --- | --- |\n", "| Field | Value |\n| --- | --- |\n"));
+        text.append(L10n.tr("| 名称 | ", "| Name | ")).append(LspText.templateDisplay(template.display())).append(" |\n");
         RecipeType builtin = RecipeSchemas.get(template.type());
         List<String> names = new ArrayList<>();
         List<String> required = new ArrayList<>();
@@ -596,8 +596,8 @@ public final class LspFeatures {
                 }
             }
         }
-        text.append("| 字段 | ").append(String.join(", ", names)).append(" |\n");
-        text.append("| 必填 | ").append(required.isEmpty() ? "无"
+        text.append(L10n.tr("| 字段 | ", "| Fields | ")).append(String.join(", ", names)).append(" |\n");
+        text.append(L10n.tr("| 必填 | ", "| Required | ")).append(required.isEmpty() ? L10n.tr("无", "none")
                 : String.join(", ", required)).append(" |\n");
         String sample = com.uniyaml.core.recipe.RecipeTemplateGenerator
                 .sampleId(template.type());
@@ -611,7 +611,7 @@ public final class LspFeatures {
         }
         text.append("```");
         if (builtin.known()) {
-            text.append("\n\n字段说明：\n");
+            text.append(L10n.tr("\n\n字段说明：\n", "\n\nField docs:\n"));
             for (RecipeField field : builtin.fields()) {
                 text.append("- `").append(field.name()).append("`：")
                         .append(field.doc().isBlank() ? field.kind().label() : field.doc())
@@ -1640,7 +1640,7 @@ public final class LspFeatures {
             item.put("filterText", (token == null ? "" : token) + " " + id + " " + label);
             item.put("insertText", insertText);
             item.put("documentation", Map.of("kind", "markdown", "value",
-                    "**" + label + "**\n\n成员（" + content.size() + "）\n\n"
+                    "**" + label + "**\n\n" + L10n.tr("成员（", "Members (") + content.size() + L10n.tr(L10n.tr("）\n\n", ")\n\n"), ")\n\n")
                             + (content.isEmpty()
                                     ? "未记录（启动服务端后生成）"
                                     : preview.toString())));
@@ -3133,31 +3133,31 @@ public final class LspFeatures {
     }
 
     private static String typeHover(RecipeType type) {
-        StringBuilder text = new StringBuilder("**" + type.id() + "** · 内置配方类型\n\n");
+        StringBuilder text = new StringBuilder("**" + type.id() + "** · " + L10n.tr("内置配方类型", "built-in recipe type") + "\n\n");
         for (RecipeField field : type.fields()) {
             text.append("- `").append(field.name()).append("` ")
-                    .append(field.required() ? "（必填）" : "（可选）")
+                    .append(field.required() ? L10n.tr(L10n.tr("（必填）", "(required)"), "(required)") : L10n.tr(L10n.tr("（可选）", "(optional)"), "(optional)"))
                     .append("\n");
         }
         return text.toString();
     }
 
     private static String contractHover(ContractLibrary.Entry entry) {
-        StringBuilder text = new StringBuilder("**" + entry.typeId() + "** · 契约类型\n\n");
+        StringBuilder text = new StringBuilder("**" + entry.typeId() + "** · " + L10n.tr("契约类型", "contract type") + "\n\n");
         text.append(entry.coverage()).append("\n\n");
         if (!entry.reliable()) {
-            text.append("> ⚠ 未验证契约：只用于补全，不会据此报错（探针：")
-                    .append(entry.notes().isEmpty() ? "没有 codec 验证样例" : String.join("；", entry.notes()))
-                    .append("）\n\n");
+            text.append("> ⚠ " + L10n.tr("未验证契约：只用于补全，不会据此报错（探针：", "unverified contract: completion only, never reported as an error (probe: "))
+                    .append(entry.notes().isEmpty() ? L10n.tr("没有 codec 验证样例", "no codec-verified samples") : String.join(L10n.tr("；", "; "), entry.notes()))
+                    .append(L10n.tr("）\n\n", ")\n\n"));
         }
         for (ContractLibrary.Field field : entry.fields()) {
             text.append("- `").append(field.name()).append("` ")
-                    .append(field.required() ? "（必填）" : "（可选）")
+                    .append(field.required() ? L10n.tr(L10n.tr("（必填）", "(required)"), "(required)") : L10n.tr(L10n.tr("（可选）", "(optional)"), "(optional)"))
                     .append("\n");
         }
         java.util.List<String> uncovered = entry.uncoveredFields();
         if (!uncovered.isEmpty()) {
-            text.append("\n真实样本里观察到、但契约没收录：")
+            text.append(L10n.tr("\n真实样本里观察到、但契约没收录：", "\nObserved in real samples but missing from the contract: "))
                     .append(String.join(", ", uncovered))
                     .append("（可能被探针漏掉，写入数据包时仍原样透传）");
         }

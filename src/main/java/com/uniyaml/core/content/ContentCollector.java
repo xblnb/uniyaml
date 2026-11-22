@@ -100,11 +100,11 @@ public final class ContentCollector {
             }
             if (!(entry.value() instanceof YamlMap body)) {
                 diagnostics.add(Diagnostic.error("UY004", entry.value().span(),
-                        "物品 `" + entry.key() + "` 期望映射，实际是" + kindOf(entry.value())));
+                        com.uniyaml.core.Docs.fmt("物品 `", "Item `") + entry.key() + "` 期望映射，实际是" + kindOf(entry.value())));
                 continue;
             }
 
-            Fields fields = new Fields(body, "物品 `" + entry.key() + "` ", ITEM_FIELDS, diagnostics);
+            Fields fields = new Fields(body, com.uniyaml.core.Docs.fmt("物品 `", "Item `") + entry.key() + "` ", ITEM_FIELDS, diagnostics);
             String model = fields.string("model").orElse(null);
             String texture = fields.string("texture").orElse(null);
             Integer stack = fields.integer("stack", 1, 64).orElse(null);
@@ -119,7 +119,7 @@ public final class ContentCollector {
 
             if (texture == null && model == null) {
                 diagnostics.add(Diagnostic.warning("UY030", entry.value().span(),
-                                "物品 `" + entry.key() + "` 未指定 `texture`，将引用 `"
+                                com.uniyaml.core.Docs.fmt("物品 `", "Item `") + entry.key() + "` 未指定 `texture`，将引用 `"
                                         + namespaceOf(entry.key()) + ":item/" + pathOf(entry.key()) + "`")
                         .withHint("贴图由资源包提供：assets/" + namespaceOf(entry.key()) + "/textures/item/"
                                 + pathOf(entry.key()) + ".png；也可写 `texture: minecraft:item/xxx` 复用原版贴图"));
@@ -198,11 +198,11 @@ public final class ContentCollector {
             }
             if (!(entry.value() instanceof YamlMap body)) {
                 diagnostics.add(Diagnostic.error("UY004", entry.value().span(),
-                        "方块 `" + entry.key() + "` 期望映射，实际是" + kindOf(entry.value())));
+                        com.uniyaml.core.Docs.fmt("方块 `", "Block `") + entry.key() + "` 期望映射，实际是" + kindOf(entry.value())));
                 continue;
             }
 
-            Fields fields = new Fields(body, "方块 `" + entry.key() + "` ", BLOCK_FIELDS, diagnostics);
+            Fields fields = new Fields(body, com.uniyaml.core.Docs.fmt("方块 `", "Block `") + entry.key() + "` ", BLOCK_FIELDS, diagnostics);
             String model = fields.string("model").orElse(null);
             String texture = fields.string("texture").orElse(null);
             String modelType = fields.string("model_type").orElse("cube_all");
@@ -232,7 +232,7 @@ public final class ContentCollector {
 
             if (texture == null && model == null) {
                 diagnostics.add(Diagnostic.warning("UY030", entry.value().span(),
-                                "方块 `" + entry.key() + "` 未指定 `texture`，将引用 `"
+                                com.uniyaml.core.Docs.fmt("方块 `", "Block `") + entry.key() + "` 未指定 `texture`，将引用 `"
                                         + namespaceOf(entry.key()) + ":block/" + pathOf(entry.key()) + "`")
                         .withHint("贴图由资源包提供：assets/" + namespaceOf(entry.key()) + "/textures/block/"
                                 + pathOf(entry.key()) + ".png；也可写 `texture: minecraft:block/xxx` 复用原版贴图"));
@@ -561,12 +561,12 @@ public final class ContentCollector {
 
     private static String kindOf(YamlNode node) {
         if (node instanceof YamlScalar) {
-            return "标量";
+            return com.uniyaml.core.Docs.fmt("标量", "scalar");
         }
         if (node instanceof YamlSeq) {
-            return "列表";
+            return com.uniyaml.core.Docs.fmt("列表", "list");
         }
-        return "映射";
+        return com.uniyaml.core.Docs.fmt("映射", "map");
     }
 
     // ---------------------------------------------------------------- 字段读取
@@ -602,11 +602,11 @@ public final class ContentCollector {
                     continue;
                 }
                 ok = false;
-                StringBuilder hint = new StringBuilder("可用字段: ")
+                StringBuilder hint = new StringBuilder(com.uniyaml.core.Docs.fmt("可用字段: ", "Available fields: "))
                         .append(String.join(", ", allowed.stream().sorted().toList()));
                 Optional<String> suggestion = Suggestions.closest(entry.key(), allowed);
                 if (suggestion.isPresent()) {
-                    hint.insert(0, "你是不是想写 `" + suggestion.get() + "`？\n");
+                    hint.insert(0, com.uniyaml.core.Docs.fmt("你是不是想写 `", "Did you mean `") + suggestion.get() + "`？\n");
                 }
                 diagnostics.add(Diagnostic.error("UY002", entry.keySpan(),
                         context + "没有字段 `" + entry.key() + "`").withHint(hint.toString()));

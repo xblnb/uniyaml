@@ -68,9 +68,9 @@ public final class ContractLibrary {
 
         /** 覆盖度一句话："契约 4 字段（真实样本观察 5 字段）"。 */
         public String coverage() {
-            StringBuilder text = new StringBuilder("契约 ").append(fields.size()).append(" 字段");
+            StringBuilder text = new StringBuilder(com.uniyaml.core.Docs.fmt("契约 ", "Contract ")).append(fields.size()).append(com.uniyaml.core.Docs.fmt(" 字段", " field(s)"));
             if (!observedFields.isEmpty()) {
-                text.append("（真实样本观察 ").append(observedFields.size()).append(" 字段）");
+                text.append(com.uniyaml.core.Docs.fmt("（真实样本观察 ", " (observed in real samples: ")).append(observedFields.size()).append(com.uniyaml.core.Docs.fmt(" 字段）", " field(s))"));
             }
             if (!notes.isEmpty()) {
                 text.append(" · 未验证");

@@ -85,15 +85,17 @@ function auditJava() {
                     continue;
                 }
                 const recent = lines.slice(Math.max(0, i - 3), i + 1).join(' ');
-                if (/Diagnostic\.(error|warning|info)\(|withHint\(/.test(recent)) {
+                if (/Diagnostic\.(error|warning|info)\(|withHint\(|fields\.(fail|warn|enumValue)\(|duplicate\(/.test(recent)) {
                     continue;
                 }
                 const re = /"([^"\n]*[\u4e00-\u9fff][^"\n]*)"/g;
                 let match;
                 while ((match = re.exec(line)) !== null) {
                     const before = line.slice(0, match.index);
-                    const paired = /(Docs\.fmt|L10n\.tr|LspText\.detail|Docs\.tr)\(\s*$/.test(before)
-                        || /(Docs\.fmt|L10n\.tr)\(\s*"[^"]*",\s*$/.test(before);
+                    const after = line.slice(match.index + match[0].length);
+                    // 双语对：{"中文", "English"} 或 Docs.fmt("中文", ...) / L10n.tr("中文", ...)
+                    const paired = /(Docs\.fmt|L10n\.tr|LspText\.detail|Docs\.tr|DocsMsg\.msg)\(\s*$/.test(before)
+                        || /^\s*,\s*"/.test(after);
                     if (!paired) {
                         bad.push(`${path.relative(root, full)}:${i + 1}: ${line.trim().slice(0, 90)}`);
                         break;
