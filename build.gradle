@@ -27,6 +27,11 @@ repositories {
         name = 'NeoForged Mirror'
         url = 'https://bmclapi2.bangbang93.com/maven'
     }
+    // Upstream NeoForge repo: CI reaches it directly; locally the offline repo above usually wins.
+    maven {
+        name = 'NeoForged'
+        url = 'https://maven.neoforged.net/releases'
+    }
 
     mavenCentral()
 
@@ -46,11 +51,17 @@ repositories {
 }
 
 // 任何指向官方 NeoForged 仓库的请求都改走本地仓库
-repositories.all { repo ->
-    if (repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository) {
-        String repoUrl = repo.url.toString()
-        if (repoUrl.contains('maven.neoforged.net') || repoUrl.contains('projects.neoforged.net')) {
-            repo.url = uri('gradle/local-repo')
+// Locally the offline repo mirrors NeoForged (that host is unreachable here); in CI it
+// does not exist, so the real host is used.
+def offlineRepo = file('gradle/local-repo')
+def useOfflineRepo = offlineRepo.isDirectory() && (offlineRepo.list()?.length ?: 0) > 0
+if (useOfflineRepo) {
+    repositories.all { repo ->
+        if (repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository) {
+            String repoUrl = repo.url.toString()
+            if (repoUrl.contains('maven.neoforged.net') || repoUrl.contains('projects.neoforged.net')) {
+                repo.url = uri('gradle/local-repo')
+            }
         }
     }
 }
