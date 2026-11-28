@@ -61,6 +61,7 @@ function New-VersionBody([string]$loader, [string]$fileName) {
         game_versions  = @($GameVersion)
         environment    = 'client_and_server'
         status         = 'listed'
+        featured       = $false
         dependencies   = $dependencies
         file_parts     = @('file')
         primary_file   = 'file'
