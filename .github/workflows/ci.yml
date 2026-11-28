@@ -35,6 +35,11 @@ jobs:
           UNIYAML_MC: '1.21.1'
         run: .\gradlew.bat -p fabric build --stacktrace --console=plain
 
+      - name: Build Forge 1.21.1 jar
+        env:
+          UNIYAML_MC: '1.21.1'
+        run: .\gradlew.bat -p forge build --stacktrace --console=plain
+
       - name: Offline lint (examples)
         run: .\tools\lint.ps1
 
@@ -69,5 +74,6 @@ jobs:
           path: |
             build/libs/*.jar
             fabric/build/libs/*.jar
+            forge/build/libs/*.jar
           if-no-files-found: error
           retention-days: 14

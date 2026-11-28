@@ -846,9 +846,29 @@ public final class LspMain {
                 && textDocument.get("uri") instanceof String uri) {
             String text = DOCUMENTS.get(uri);
             if (text == null) {
-                return null;
+                // Ctrl+Space can arrive before didOpen (e.g. an editor restored at
+                // startup); read the file so completion and hover still work.
+                text = readIfOnDisk(uri);
+                if (text == null) {
+                    return null;
+                }
             }
             return new LspFeatures.Doc(uri, pathOf(uri), text);
+        }
+        return null;
+    }
+
+    private static String readIfOnDisk(String uri) {
+        if (!uri.startsWith("file:")) {
+            return null;
+        }
+        try {
+            Path path = pathOf(uri);
+            if (Files.isRegularFile(path)) {
+                return Files.readString(path, StandardCharsets.UTF_8);
+            }
+        } catch (Exception ignored) {
+            // unreadable file: treat it as unknown, not as an error
         }
         return null;
     }

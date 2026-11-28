@@ -13,6 +13,10 @@ if (!versionMatrix.containsKey(mcTarget)) {
     throw new GradleException("不支持的 mc=${mcTarget}（可选：${versionMatrix.keySet().join(' / ')}）")
 }
 def forgeVersion = versionMatrix[mcTarget].forge
+// Forge 1.21.1 ships as 52.x; 1.20.1 as 47.x.
+def forgeLoaderRange = mcTarget == '1.21.1' ? '[52,)' : '[47,)'
+def modAuthors = 'Xinbali'
+def modDescription = 'Edit recipes, datapacks, and configuration files with YAML and modern Language Server.'
 
 version = mod_version
 group = 'com.uniyaml'
@@ -92,14 +96,15 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 processResources {
+    filesMatching(['META-INF/mods.toml']) {
+        expand 'forge_loader_range': forgeLoaderRange, 'mod_authors': modAuthors,
+                'mod_description': modDescription, 'version': project.version,
+                'mod_id': mod_id, 'mc_version': mcTarget, 'forge_version': forgeVersion
+    }
     inputs.property 'version', project.version
     inputs.property 'mc', mcTarget
-    // 共享资源里放着 NeoForge 的元数据，Forge 的 jar 不能带上它
+    // Shared resources carry the NeoForge metadata; the Forge jar must not include it.
     exclude 'META-INF/neoforge.mods.toml'
-    filesMatching('META-INF/mods.toml') {
-        expand 'version': project.version, 'mc_version': mcTarget,
-                'forge_version': forgeVersion, 'mod_id': mod_id
-    }
     from({ zipTree(configurations.embedded.singleFile) }) {
         include 'org/yaml/**'
         exclude 'META-INF/**'

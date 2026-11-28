@@ -237,7 +237,7 @@ Version matrix:
 | --- | --- |
 | Minecraft | 1.21.1 (1.20.1 via `UNIYAML_MC`) |
 | NeoForge | 21.1.x |
-| Forge | 52.0.x (not part of the release yet) |
+| Forge | 52.x (1.21.1; builds and ships in the release) |
 | Fabric Loader | >= 0.16 |
 | Fabric API | 0.108.x+1.21.1 |
 
@@ -248,7 +248,7 @@ Version matrix:
 | M1 | NeoForge working (done) | start, register, recipes take effect, hot reload |
 | M2 | extract the platform SPI (done) | refactor; NeoForge behaviour unchanged |
 | M3 | Fabric adapter (done) | a Fabric server loads scripts and generates the datapack |
-| M4 | Forge adapter | same as M3 |
+| M4 | Forge adapter (done for 1.21.1) | builds and packages `uniyaml-forge-1.21.1-*.jar` |
 | M5 | shared cross-loader tests (partly done) | one script set yields **byte-identical** datapacks on all loaders |
 
 M5 is the real moat here: **the same YAML behaves identically on every loader**, which is

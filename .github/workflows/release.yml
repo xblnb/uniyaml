@@ -32,6 +32,7 @@ jobs:
         run: |
           .\gradlew.bat build --console=plain
           .\gradlew.bat -p fabric build --console=plain
+          .\gradlew.bat -p forge build --console=plain
 
       - name: Package release directory
         run: .\tools\release.ps1 -SkipBuild

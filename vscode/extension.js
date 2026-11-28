@@ -486,6 +486,8 @@ const completionProvider = {
             log('completion skipped: server not running');
             return new vscode.CompletionList([], false);
         }
+        // Manual triggers (Ctrl+Space) may arrive before didOpen.
+        openDocument(document);
         if (!isUniYamlDocument(document)) {
             log('completion skipped: not UniYAML ' + document.fileName);
             return new vscode.CompletionList([], false);
@@ -841,7 +843,14 @@ function documentId(document) {
     return document.uri.toString();
 }
 
-function openDocument(document) {
+const openedUris = new Set();
+
+function openDocument(document, force) {
+    const uri = documentId(document);
+    if (!force && openedUris.has(uri)) {
+        return;
+    }
+    openedUris.add(uri);
     send({
         jsonrpc: '2.0',
         method: 'textDocument/didOpen',
@@ -1306,6 +1315,7 @@ function activate(context) {
         + '; language=' + (initial ? initial.languageId : '-'));
     if (initial) {
         start(context, initial);
+        openDocument(initial);
     }
 
     vscode.workspace.onDidChangeConfiguration((event) => {
@@ -1430,6 +1440,7 @@ function activate(context) {
     }, null, context.subscriptions);
     vscode.workspace.onDidCloseTextDocument((document) => {
         savedTexts.delete(document.uri.toString());
+        openedUris.delete(document.uri.toString());
     }, null, context.subscriptions);
 
     // /uniyaml probe all rewrites config/uniyaml/contracts/*.json on the server.
