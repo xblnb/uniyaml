@@ -48,7 +48,4 @@ jobs:
           generate_release_notes: true
           files: |
             release/**/*.jar
-            release/**/SHA256SUMS
-            release/**/LICENSE
-            release/**/THIRD_PARTY_NOTICES.md
           fail_on_unmatched_files: true
