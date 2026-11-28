@@ -97,7 +97,8 @@ function Send-Multipart([string]$uri, [string]$json, [string]$fileName, [byte[]]
     $client = New-Object System.Net.Http.HttpClient
     $client.DefaultRequestHeaders.Add('Authorization', $env:MODRINTH_TOKEN)
     $client.DefaultRequestHeaders.Add('User-Agent', 'uniyaml-release/0.1 (github.com/xblnb/uniyaml)')
-    $content = New-Object System.Net.Http.ByteArrayContent($payload)
+    # PowerShell would expand the byte array into one argument per byte with New-Object.
+    $content = [System.Net.Http.ByteArrayContent]::new($payload)
     $content.Headers.ContentType = [System.Net.Http.Headers.MediaTypeHeaderValue]::Parse("multipart/form-data; boundary=$boundary")
     $response = $client.PostAsync($uri, $content).GetAwaiter().GetResult()
     $text = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
