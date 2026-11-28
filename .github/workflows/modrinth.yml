@@ -58,6 +58,11 @@ jobs:
           PER_LOADER_SUFFIX: ${{ inputs.per_loader_suffix }}
         run: |
           $version = ('${{ steps.meta.outputs.tag }}' -replace '^v', '')
-          $args = @('-ProjectId', $env:MODRINTH_PROJECT_ID, '-Version', $version, '-Channel', $env:MODRINTH_CHANNEL)
-          if ($env:PER_LOADER_SUFFIX -eq 'true') { $args += '-PerLoaderSuffix' }
-          ./tools/modrinth.ps1 @args
+          # Named parameters must be splatted as a hashtable; an array binds positionally.
+          $params = @{
+              ProjectId = $env:MODRINTH_PROJECT_ID
+              Version   = $version
+              Channel   = $env:MODRINTH_CHANNEL
+          }
+          if ($env:PER_LOADER_SUFFIX -eq 'true') { $params['PerLoaderSuffix'] = $true }
+          ./tools/modrinth.ps1 @params
