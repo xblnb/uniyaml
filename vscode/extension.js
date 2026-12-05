@@ -385,8 +385,13 @@ function handle(message) {
 }
 
 function applyDiagnostics(params) {
+    if (config().get('diagnostics') === false) {
+        diagnostics.clear();
+        return;
+    }
     const uri = vscode.Uri.parse(params.uri);
-    const items = (params.diagnostics || []).map((item) => {
+    const showHints = config().get('recipeHints') !== false;
+    const items = (params.diagnostics || []).filter((item) => showHints || item.code !== 'UY200').map((item) => {
         const diagnostic = new vscode.Diagnostic(toRange(item.range), item.message,
             item.severity === 1 ? vscode.DiagnosticSeverity.Error
                 : item.severity === 2 ? vscode.DiagnosticSeverity.Warning
@@ -1377,7 +1382,7 @@ function activate(context) {
     context.subscriptions.push({ dispose: () => clearInterval(healthTimer) });
 
     async function pullDiagnostics(document) {
-        if (!server || !isUniYamlDocument(document)) {
+        if (config().get('diagnostics') === false || !server || !isUniYamlDocument(document)) {
             return;
         }
         try {
@@ -1387,7 +1392,10 @@ function activate(context) {
             if (!result || result.kind !== 'full' || !Array.isArray(result.items)) {
                 return;
             }
-            const items = result.items.map((item) => {
+            const showHints = config().get('recipeHints') !== false;
+            const items = result.items
+                .filter((item) => showHints || item.code !== 'UY200')
+                .map((item) => {
                 const severity = item.severity === 1 ? vscode.DiagnosticSeverity.Error
                     : item.severity === 2 ? vscode.DiagnosticSeverity.Warning
                         : item.severity === 3 ? vscode.DiagnosticSeverity.Information

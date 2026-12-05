@@ -55,7 +55,7 @@ public final class LspFeatures {
         boolean quoted = token.startsWith("\"") || token.startsWith("'");
         String bare = token.replaceAll("^[\"']", "");
         return switch (key) {
-            case "item", "id", "ingredient", "result" -> itemItems(bare);
+            case "item", "id", "ingredient", "result", "ingredients", "results" -> itemItems(bare);
             case "tag" -> tagItems(bare.startsWith("#") ? bare.substring(1) : bare,
                     bare.startsWith("#"), quoted);
             case "fluid" -> fluidItems(bare);
@@ -128,6 +128,7 @@ public final class LspFeatures {
             return recipeBodyTemplates(2, nextRecipeId(lines));
         }
 
+        
         List<Object> onItems = onCompletion(ctx, lines, line, prefix);
         if (onItems != null) {
             return onItems;
@@ -199,6 +200,27 @@ public final class LspFeatures {
         List<Object> loot = lootItems(lines, line, prefix);
         if (loot != null) {
             return loot;
+        }
+
+        // Recipe ingredient/result values in block lists and flow lists: `- id: x`,
+        // `- item: x`, `ingredients: [x]`, `results: [{id: x}]`.
+        if (ctx.slot() == CompletionContext.Slot.VALUE) {
+            String recipeKey = ctx.key() == null ? "" : ctx.key();
+            boolean valueSlot = switch (recipeKey) {
+                case "id", "item", "ingredient", "result", "ingredients", "results" -> true;
+                default -> false;
+            };
+            // Flow sequences resolve to the list itself, with `*` as the slot key.
+            if ("*".equals(recipeKey)
+                    && ("ingredients".equals(ctx.parentKey()) || "results".equals(ctx.parentKey()))) {
+                String token = inlineValue(current, ctx.parentKey(), character)
+                        .replace("[", "").replace("]", "").trim();
+                return itemItems(token);
+            }
+            if (valueSlot && (ctx.in("recipes") || ctx.path().contains("results")
+                    || ctx.path().contains("ingredients"))) {
+                return itemItems(inlineValue(current, recipeKey, character));
+            }
         }
 
         List<Object> keyItems = elementKeyItems(lines, line, prefix);

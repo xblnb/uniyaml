@@ -94,6 +94,16 @@
                     "default": true,
                     "description": "Outline 是否展开 include/extends 的内容（关闭则只显示当前文件）"
                 },
+                "uniyaml.diagnostics": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Show UniYAML diagnostics (errors and warnings) in the Problems panel."
+                },
+                "uniyaml.recipeHints": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Show the UY200 recipe info hint on recipe keys (name, type, field count)."
+                },
                 "uniyaml.inlineItemIcons": {
                     "type": "boolean",
                     "default": true,
