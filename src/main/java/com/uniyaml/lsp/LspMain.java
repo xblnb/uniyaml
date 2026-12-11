@@ -157,6 +157,11 @@ public final class LspMain {
             }
             case "textDocument/completion" -> complete(out, id, params);
             case "textDocument/semanticTokens/full" -> semanticTokens(out, id, params);
+            case "textDocument/semanticTokens/range" -> semanticTokensInRange(out, id, params);
+            // Lazy resolve. Every item, action and hint we send is already complete, so
+            // answering with the item itself is the correct "nothing more to resolve".
+            case "completionItem/resolve", "codeAction/resolve", "inlayHint/resolve" ->
+                    respond(out, id, params.isEmpty() ? null : params);
             case "uniyaml/recipeJson" -> recipeJson(out, id, params);
             case "uniyaml/recipeTemplate" -> recipeTemplate(out, id, params);
             case "textDocument/hover" -> hoverRequest(out, id, params);
@@ -225,23 +230,29 @@ public final class LspMain {
                 respond(out, id, doc == null ? List.of()
                         : com.uniyaml.lsp.LspNavigation.whitespaceEdits(doc));
             }
+            case "textDocument/rangeFormatting" -> {
+                LspFeatures.Doc doc = featureDoc(params);
+                int[] lines = lineRangeOf(params);
+                respond(out, id, doc == null ? List.of()
+                        : com.uniyaml.lsp.LspNavigation.whitespaceEdits(doc, lines[0], lines[1]));
+            }
+            case "textDocument/onTypeFormatting" -> {
+                LspFeatures.Doc doc = featureDoc(params);
+                int[] position = positionOf(params);
+                respond(out, id, doc == null ? List.of()
+                        : com.uniyaml.lsp.LspNavigation.onTypeIndent(doc, position[0], position[1]));
+            }
             case "textDocument/diagnostic" -> {
                 LspFeatures.Doc doc = featureDoc(params);
                 if (doc == null) {
                     respond(out, id, Map.of("kind", "full", "items", List.of()));
                 } else {
-                    CompiledScript compiled = new ScriptCompiler(REGISTRY)
-                            .compile(new SourceFile(doc.path(), doc.text()));
-                    List<Diagnostic> pulled = new ArrayList<>(compiled.diagnostics());
-                    pulled.addAll(RecipeInfo.diagnostics(
-                            new SourceFile(doc.path(), doc.text())));
-                    if (isIncludedFragment(doc.path())) {
-                        pulled.removeIf(d -> "UY007".equals(d.code()));
-                    }
                     respond(out, id, Map.of("kind", "full",
-                            "items", diagnosticItems(pulled)));
+                            "items", diagnosticItems(compileForReport(doc.path(), doc.text()))));
                 }
             }
+            case "workspace/diagnostic" -> workspaceDiagnostics(out, id, params);
+            case "workspace/willRenameFiles" -> respond(out, id, renameFiles(params));
             case "workspace/symbol" -> {
                 String query = params.get("query") instanceof String value ? value : "";
                 Path scripts = ROOT == null ? null : ROOT.resolve("config/uniyaml/scripts");
@@ -883,6 +894,20 @@ public final class LspMain {
         return new int[]{0, 0};
     }
 
+    /** Start and end line of `params.range`; an absent range means "the whole document". */
+    private static int[] lineRangeOf(Map<?, ?> params) {
+        int[] lines = {0, Integer.MAX_VALUE};
+        if (params.get("range") instanceof Map<?, ?> range) {
+            if (range.get("start") instanceof Map<?, ?> start) {
+                lines[0] = intOf(start, "line");
+            }
+            if (range.get("end") instanceof Map<?, ?> end) {
+                lines[1] = intOf(end, "line");
+            }
+        }
+        return lines;
+    }
+
     private static void recipeJson(OutputStream out, Object id, Map<?, ?> params) throws IOException {
         String recipeId = String.valueOf(params.get("id"));
         var baseline = com.uniyaml.core.topology.TopologyBaseline.INSTANCE;
@@ -928,11 +953,125 @@ public final class LspMain {
                 : LspNavigation.semanticTokens(doc));
     }
 
+    private static void semanticTokensInRange(OutputStream out, Object id, Map<?, ?> params)
+            throws IOException {
+        LspFeatures.Doc doc = featureDoc(params);
+        int[] lines = lineRangeOf(params);
+        respond(out, id, doc == null ? Map.of("data", List.of())
+                : LspNavigation.semanticTokens(doc, lines[0], lines[1]));
+    }
+
+    /**
+     * The diagnostics for one file, shared by the pull request, the workspace pull and
+     * the push path: an included fragment is a list, not a document, so UY007 is not
+     * reported for it.
+     */
+    private static List<Diagnostic> compileForReport(Path path, String text) {
+        CompiledScript compiled = new ScriptCompiler(REGISTRY)
+                .compile(new SourceFile(path, text));
+        List<Diagnostic> diagnostics = new ArrayList<>(compiled.diagnostics());
+        diagnostics.addAll(RecipeInfo.diagnostics(new SourceFile(path, text)));
+        if (isIncludedFragment(path)) {
+            diagnostics.removeIf(d -> "UY007".equals(d.code()));
+        }
+        return diagnostics;
+    }
+
+    /**
+     * Workspace-wide pull diagnostics: every open document plus the scripts on disk, so a
+     * client that never saw a didOpen (fresh window, files outside the editor) still gets
+     * the same verdicts.
+     */
+    private static void workspaceDiagnostics(OutputStream out, Object id, Map<?, ?> params)
+            throws IOException {
+        List<Object> reports = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+        for (Map.Entry<String, String> entry : DOCUMENTS.entrySet()) {
+            // An unsaved buffer has no path to compile against; nothing to report yet.
+            if (!entry.getKey().startsWith("file:")) {
+                continue;
+            }
+            reports.add(workspaceReport(entry.getKey(), pathOf(entry.getKey()), entry.getValue()));
+            seen.add(entry.getKey());
+        }
+        Path scripts = ROOT == null ? null : ROOT.resolve("config/uniyaml/scripts");
+        if (scripts != null && Files.isDirectory(scripts)) {
+            List<Path> files = new ArrayList<>();
+            try (var stream = Files.walk(scripts, 6)) {
+                stream.filter(path -> path.toString().endsWith(".yaml")
+                                || path.toString().endsWith(".yml"))
+                        .limit(500)
+                        .forEach(files::add);
+            } catch (Exception ignored) {
+                // an unreadable script directory is answered with the open files only
+            }
+            for (Path file : files) {
+                String uri = file.toUri().toString();
+                if (seen.contains(uri)) {
+                    continue;
+                }
+                String text;
+                try {
+                    text = Files.readString(file, StandardCharsets.UTF_8);
+                } catch (Exception ignored) {
+                    continue;
+                }
+                reports.add(workspaceReport(uri, file, text));
+            }
+        }
+        respond(out, id, Map.of("items", reports));
+    }
+
+    private static Map<String, Object> workspaceReport(String uri, Path path, String text) {
+        Map<String, Object> report = new LinkedHashMap<>();
+        report.put("uri", uri);
+        report.put("version", null);
+        report.put("kind", "full");
+        report.put("items", diagnosticItems(compileForReport(path, text)));
+        return report;
+    }
+
+    /** `workspace/willRenameFiles`: rewrite the references that pointed at the old path. */
+    private static Object renameFiles(Map<?, ?> params) {
+        if (ROOT == null || !(params.get("files") instanceof List<?> files)) {
+            return null;
+        }
+        Path scripts = ROOT.resolve("config/uniyaml/scripts");
+        Map<String, List<Object>> changes = new LinkedHashMap<>();
+        for (Object raw : files) {
+            if (!(raw instanceof Map<?, ?> file)) {
+                continue;
+            }
+            String oldUri = file.get("oldUri") instanceof String text ? text : null;
+            String newUri = file.get("newUri") instanceof String text ? text : null;
+            if (oldUri == null || newUri == null) {
+                continue;
+            }
+            Object edit = LspNavigation.renameFileEdits(pathOf(oldUri), pathOf(newUri), scripts);
+            if (edit instanceof Map<?, ?> map && map.get("changes") instanceof Map<?, ?> inner) {
+                for (Map.Entry<?, ?> entry : inner.entrySet()) {
+                    if (entry.getValue() instanceof List<?> edits) {
+                        List<Object> target = changes.computeIfAbsent(
+                                String.valueOf(entry.getKey()), key -> new ArrayList<>());
+                        target.addAll(edits);
+                    }
+                }
+            }
+        }
+        if (changes.isEmpty()) {
+            return null;
+        }
+        Map<String, Object> workspaceEdit = new LinkedHashMap<>();
+        workspaceEdit.put("changes", changes);
+        return workspaceEdit;
+    }
+
     private static Map<String, Object> serverCapabilities() {
         Map<String, Object> capabilities = new LinkedHashMap<>();
         capabilities.put("textDocumentSync", 1);
-        capabilities.put("completionProvider", Map.of("triggerCharacters",
-                List.of(" ", ":", "$", "{", "/", ".")));
+        capabilities.put("completionProvider", Map.of(
+                "triggerCharacters", List.of(" ", ":", "$", "{", "/", "."),
+                "resolveProvider", true));
         capabilities.put("hoverProvider", true);
         capabilities.put("definitionProvider", true);
         capabilities.put("documentSymbolProvider", true);
@@ -940,21 +1079,28 @@ public final class LspMain {
         capabilities.put("documentHighlightProvider", true);
         capabilities.put("referencesProvider", true);
         capabilities.put("renameProvider", Map.of("prepareProvider", true));
-        capabilities.put("codeActionProvider", true);
+        capabilities.put("codeActionProvider", Map.of("resolveProvider", true));
         capabilities.put("documentLinkProvider", Map.of("resolveProvider", false));
-        capabilities.put("inlayHintProvider", true);
+        capabilities.put("inlayHintProvider", Map.of("resolveProvider", true));
         capabilities.put("codeLensProvider", Map.of("resolveProvider", false));
         capabilities.put("selectionRangeProvider", true);
         capabilities.put("documentFormattingProvider", true);
+        capabilities.put("documentRangeFormattingProvider", true);
+        capabilities.put("documentOnTypeFormattingProvider",
+                Map.of("firstTriggerCharacter", "\n"));
         capabilities.put("diagnosticProvider", Map.of(
                 "interFileDependencies", false,
-                "workspaceDiagnostics", false));
+                "workspaceDiagnostics", true));
         capabilities.put("workspaceSymbolProvider", true);
+        capabilities.put("workspace", Map.of("fileOperations", Map.of(
+                "willRename", Map.of("filters", List.of(
+                        Map.of("pattern", Map.of("glob", "**/*.{yaml,yml}")))))));
         capabilities.put("semanticTokensProvider", Map.of(
                 "legend", Map.of(
                         "tokenTypes", List.of("namespace", "property", "number", "keyword"),
                         "tokenModifiers", List.of()),
-                "full", true));
+                "full", true,
+                "range", true));
         return capabilities;
     }
 

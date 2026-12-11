@@ -26,6 +26,8 @@ public final class LspNavigation {
     private static final Pattern NAMESPACED =
             Pattern.compile("#?[a-z0-9_.-]+:[a-z0-9_./-]+");
     private static final Pattern KEY = Pattern.compile("[A-Za-z0-9_.-]+");
+    private static final Pattern COMPOSITION_REF = Pattern.compile(
+            "^\\s*(?:[A-Za-z0-9_.-]+\\s*:\\s*)?(!include\\s+|(?:-\\s+)?extends\\s*:\\s*)([\"']?)([^\"'\\s]+)");
 
     private LspNavigation() {
     }
@@ -317,13 +319,7 @@ public final class LspNavigation {
     public static List<Object> whitespaceEdits(LspFeatures.Doc doc) {
         String text = doc.text();
         String[] lines = text.split("\\n", -1);
-        boolean valid = true;
-        try {
-            valid = YamlReader.read(new SourceFile(doc.path(), text)).diagnostics().isEmpty();
-        } catch (Exception ignored) {
-            valid = false;
-        }
-        String formatted = valid ? normalizeIndent(lines) : trimOnly(lines);
+        String formatted = String.join("\n", formattedLines(doc));
         if (!formatted.endsWith("\n")) {
             formatted += "\n";
         }
@@ -334,6 +330,102 @@ public final class LspNavigation {
         edit.put("range", range(0, 0, lines.length - 1,
                 lines.length == 0 ? 0 : lines[lines.length - 1].length()));
         edit.put("newText", formatted);
+        return List.of(edit);
+    }
+
+    /**
+     * Format only the requested lines (LSP range formatting). Indentation is still
+     * derived from the whole document, because the indent stack needs the lines above,
+     * but only the requested block is rewritten - "format selection" keeps every other
+     * line byte-identical.
+     */
+    public static List<Object> whitespaceEdits(LspFeatures.Doc doc, int startLine, int endLine) {
+        String[] lines = doc.text().split("\\n", -1);
+        int start = Math.max(0, startLine);
+        int end = Math.min(lines.length - 1, endLine);
+        if (start > end) {
+            return List.of();
+        }
+        String[] formatted = formattedLines(doc);
+        StringBuilder replacement = new StringBuilder();
+        StringBuilder current = new StringBuilder();
+        for (int i = start; i <= end; i++) {
+            if (i > start) {
+                replacement.append('\n');
+                current.append('\n');
+            }
+            replacement.append(i < formatted.length ? formatted[i] : "");
+            current.append(lines[i]);
+        }
+        if (replacement.toString().contentEquals(current)) {
+            return List.of();
+        }
+        Map<String, Object> edit = new LinkedHashMap<>();
+        edit.put("range", range(start, 0, end, lines[end].length()));
+        edit.put("newText", replacement.toString());
+        return List.of(edit);
+    }
+
+    /** The formatted document as lines, without adding or removing a final newline. */
+    private static String[] formattedLines(LspFeatures.Doc doc) {
+        String text = doc.text();
+        String[] lines = text.split("\\n", -1);
+        boolean valid;
+        try {
+            valid = YamlReader.read(new SourceFile(doc.path(), text)).diagnostics().isEmpty();
+        } catch (Exception ignored) {
+            valid = false;
+        }
+        String formatted = valid ? normalizeIndent(lines) : trimOnly(lines);
+        return formatted.split("\n", -1);
+    }
+
+    /**
+     * Re-indent the line under the cursor after the editor inserted a newline
+     * (LSP on-type formatting). Only the leading whitespace is touched, and only while
+     * the cursor still sits inside it - which is exactly where it lands after Enter.
+     */
+    public static List<Object> onTypeIndent(LspFeatures.Doc doc, int line, int character) {
+        String[] lines = doc.text().split("\\n", -1);
+        if (line <= 0 || line >= lines.length) {
+            return List.of();
+        }
+        String current = lines[line];
+        int indent = 0;
+        while (indent < current.length() && current.charAt(indent) == ' ') {
+            indent++;
+        }
+        int cursor = Math.max(0, Math.min(character, current.length()));
+        if (cursor > indent || !current.substring(0, cursor).isBlank()) {
+            return List.of();
+        }
+        int previous = line - 1;
+        while (previous >= 0 && lines[previous].isBlank()) {
+            previous--;
+        }
+        if (previous < 0) {
+            return List.of();
+        }
+        String previousLine = stripTrailing(lines[previous]);
+        int previousIndent = 0;
+        while (previousIndent < previousLine.length()
+                && previousLine.charAt(previousIndent) == ' ') {
+            previousIndent++;
+        }
+        String previousContent = previousLine.substring(previousIndent);
+        int desired = previousIndent;
+        if (previousContent.endsWith(":")) {
+            desired += 2;
+        } else if (previousContent.startsWith("- ")) {
+            // a sequence item keeps its own indent: "- " then the value
+            desired += 2;
+        }
+        if (desired == indent) {
+            return List.of();
+        }
+        Map<String, Object> edit = new LinkedHashMap<>();
+        edit.put("range", range(line, 0, line, indent));
+        edit.put("newText", " ".repeat(desired));
         return List.of(edit);
     }
 
@@ -481,6 +573,19 @@ public final class LspNavigation {
     }
 
     public static Map<String, Object> semanticTokens(LspFeatures.Doc doc) {
+        return Map.of("data", encodeTokens(sortedTokens(doc), -1, -1));
+    }
+
+    /**
+     * The same tokens restricted to a line range (LSP semanticTokens/range). The editor
+     * asks for this while scrolling, so it has to be a real subset instead of the whole
+     * document re-sent.
+     */
+    public static Map<String, Object> semanticTokens(LspFeatures.Doc doc, int startLine, int endLine) {
+        return Map.of("data", encodeTokens(sortedTokens(doc), startLine, endLine));
+    }
+
+    private static List<int[]> sortedTokens(LspFeatures.Doc doc) {
         YamlNode root = parse(doc);
         List<int[]> tokens = new ArrayList<>();
         if (root != null) {
@@ -488,11 +593,18 @@ public final class LspNavigation {
         }
         tokens.sort((a, b) -> a[0] != b[0] ? Integer.compare(a[0], b[0])
                 : Integer.compare(a[1], b[1]));
+        return tokens;
+    }
+
+    private static List<Integer> encodeTokens(List<int[]> tokens, int startLine, int endLine) {
         List<Integer> data = new ArrayList<>();
         int previousLine = 0;
         int previousStart = 0;
         int previousEnd = -1;
         for (int[] token : tokens) {
+            if (startLine >= 0 && (token[0] < startLine || token[0] > endLine)) {
+                continue;
+            }
             if (token[0] == previousLine && token[1] < previousEnd) {
                 continue;
             }
@@ -507,7 +619,7 @@ public final class LspNavigation {
             previousLine = token[0];
             previousStart = token[1];
         }
-        return Map.of("data", data);
+        return data;
     }
 
     private static void collectTokens(YamlNode node, String parentKey, List<int[]> tokens) {
@@ -854,11 +966,9 @@ public final class LspNavigation {
 
     public static List<Object> documentLinks(LspFeatures.Doc doc) {
         List<Object> links = new ArrayList<>();
-        Pattern pattern = Pattern.compile(
-                "^\\s*(?:[A-Za-z0-9_.-]+\\s*:\\s*)?(!include\\s+|(?:-\\s+)?extends\\s*:\\s*)([\"']?)([^\"'\\s]+)");
         String[] lines = doc.text().split("\\n", -1);
         for (int i = 0; i < lines.length; i++) {
-            Matcher matcher = pattern.matcher(lines[i]);
+            Matcher matcher = COMPOSITION_REF.matcher(lines[i]);
             if (!matcher.find()) {
                 continue;
             }
@@ -873,6 +983,83 @@ public final class LspNavigation {
             links.add(link);
         }
         return links;
+    }
+
+    /**
+     * Edits that keep `!include` / `extends` references working after a script file is
+     * renamed (LSP workspace/willRenameFiles). Returns null when no other script refers
+     * to the old path, which the server answers with "no edits".
+     */
+    public static Object renameFileEdits(Path oldPath, Path newPath, Path scriptsDir) {
+        if (oldPath == null || newPath == null || scriptsDir == null
+                || !Files.isDirectory(scriptsDir)) {
+            return null;
+        }
+        Path target = oldPath.toAbsolutePath().normalize();
+        List<Path> files = new ArrayList<>();
+        try (var stream = Files.walk(scriptsDir, 6)) {
+            stream.filter(path -> path.toString().endsWith(".yaml")
+                            || path.toString().endsWith(".yml"))
+                    .forEach(files::add);
+        } catch (Exception ignored) {
+            return null;
+        }
+        Map<String, Object> changes = new LinkedHashMap<>();
+        for (Path file : files) {
+            if (file.toAbsolutePath().normalize().equals(target)) {
+                continue;
+            }
+            String text;
+            try {
+                text = Files.readString(file, StandardCharsets.UTF_8);
+            } catch (Exception ignored) {
+                continue;
+            }
+            String[] lines = text.split("\\n", -1);
+            List<Object> edits = new ArrayList<>();
+            for (int i = 0; i < lines.length; i++) {
+                Matcher matcher = COMPOSITION_REF.matcher(lines[i]);
+                if (!matcher.find()) {
+                    continue;
+                }
+                Path resolved = LspFeatures.resolveCompositionPath(file, matcher.group(3));
+                if (resolved == null || !resolved.toAbsolutePath().normalize().equals(target)) {
+                    continue;
+                }
+                Map<String, Object> edit = new LinkedHashMap<>();
+                edit.put("range", range(i, matcher.start(3), i, matcher.end(3)));
+                edit.put("newText", relativeReference(file, matcher.group(3), newPath));
+                edits.add(edit);
+            }
+            if (!edits.isEmpty()) {
+                changes.put(file.toUri().toString(), edits);
+            }
+        }
+        if (changes.isEmpty()) {
+            return null;
+        }
+        Map<String, Object> workspaceEdit = new LinkedHashMap<>();
+        workspaceEdit.put("changes", changes);
+        return workspaceEdit;
+    }
+
+    /** The reference text to write in `file` so it points at `newPath`. */
+    private static String relativeReference(Path file, String original, Path newPath) {
+        Path parent = file.getParent();
+        if (parent == null) {
+            return newPath.getFileName().toString();
+        }
+        String relative = parent.relativize(newPath.toAbsolutePath().normalize())
+                .toString().replace('\\', '/');
+        if (!original.contains(".")) {
+            // the reference left the extension out and relied on the .yaml/.yml fallback
+            for (String suffix : List.of(".yaml", ".yml")) {
+                if (relative.endsWith(suffix)) {
+                    return relative.substring(0, relative.length() - suffix.length());
+                }
+            }
+        }
+        return relative;
     }
 
     public static List<Object> workspaceSymbols(Path scripts, String query) {

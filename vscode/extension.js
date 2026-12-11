@@ -439,6 +439,17 @@ const semanticProvider = {
         });
         const data = result && Array.isArray(result.data) ? result.data : [];
         return new vscode.SemanticTokens(new Uint32Array(data));
+    },
+    async provideDocumentRangeSemanticTokens(document, range) {
+        if (!server || !isUniYamlDocument(document)) {
+            return new vscode.SemanticTokens(new Uint32Array(0));
+        }
+        const result = await request('textDocument/semanticTokens/range', {
+            textDocument: { uri: documentId(document) },
+            range: toLspRange(range)
+        });
+        const data = result && Array.isArray(result.data) ? result.data : [];
+        return new vscode.SemanticTokens(new Uint32Array(data));
     }
 };
 
@@ -775,6 +786,40 @@ const formattingProvider = {
         }
         const result = await request('textDocument/formatting', {
             textDocument: { uri: documentId(document) },
+            options: { tabSize: 2, insertSpaces: true }
+        });
+        return (Array.isArray(result) ? result : []).map((edit) =>
+            vscode.TextEdit.replace(toRange(edit.range), edit.newText));
+    }
+};
+
+// "Format selection": the server still derives indent from the whole file, but only the
+// selected lines are rewritten.
+const rangeFormattingProvider = {
+    async provideDocumentRangeFormattingEdits(document, range) {
+        if (!server || !isUniYamlDocument(document)) {
+            return [];
+        }
+        const result = await request('textDocument/rangeFormatting', {
+            textDocument: { uri: documentId(document) },
+            range: toLspRange(range),
+            options: { tabSize: 2, insertSpaces: true }
+        });
+        return (Array.isArray(result) ? result : []).map((edit) =>
+            vscode.TextEdit.replace(toRange(edit.range), edit.newText));
+    }
+};
+
+// Auto-indent on Enter: one line, leading whitespace only.
+const onTypeFormattingProvider = {
+    async provideOnTypeFormattingEdits(document, position, ch) {
+        if (!server || !isUniYamlDocument(document)) {
+            return [];
+        }
+        const result = await request('textDocument/onTypeFormatting', {
+            textDocument: { uri: documentId(document) },
+            position: { line: position.line, character: position.character },
+            ch: ch || '\n',
             options: { tabSize: 2, insertSpaces: true }
         });
         return (Array.isArray(result) ? result : []).map((edit) =>
@@ -1356,11 +1401,48 @@ function activate(context) {
         vscode.languages.registerWorkspaceSymbolProvider(workspaceSymbolProvider),
         vscode.languages.registerInlayHintsProvider(yamlSelector, inlayHintProvider),
         vscode.languages.registerDocumentFormattingEditProvider(yamlSelector, formattingProvider),
+        vscode.languages.registerDocumentRangeFormattingEditProvider(yamlSelector,
+            rangeFormattingProvider),
+        vscode.languages.registerOnTypeFormattingEditProvider(yamlSelector,
+            onTypeFormattingProvider, '\n'),
         vscode.languages.registerCodeLensProvider(yamlSelector, codeLensProvider),
         vscode.languages.registerSelectionRangeProvider(yamlSelector, selectionRangeProvider),
         vscode.languages.registerDocumentSemanticTokensProvider(yamlSelector,
             semanticProvider, semanticLegend)
     );
+    // VS Code's willRename event carries only the old URIs, so the same server request is
+    // sent right after a successful rename instead. Its edits only touch the include /
+    // extends lines of other script files, never the renamed file itself.
+    context.subscriptions.push(vscode.workspace.onDidRenameFiles(async (event) => {
+        if (!server) {
+            return;
+        }
+        const files = event.files
+            .filter((file) => /\.(yaml|yml)$/i.test(file.newUri.fsPath))
+            .map((file) => ({
+                oldUri: file.oldUri.toString(),
+                newUri: file.newUri.toString()
+            }));
+        if (files.length === 0) {
+            return;
+        }
+        const result = await request('workspace/willRenameFiles', { files });
+        if (!result || !result.changes || typeof result.changes !== 'object') {
+            return;
+        }
+        const edit = new vscode.WorkspaceEdit();
+        let changed = 0;
+        for (const [uri, edits] of Object.entries(result.changes)) {
+            const target = vscode.Uri.parse(uri);
+            for (const item of Array.isArray(edits) ? edits : []) {
+                edit.replace(target, toRange(item.range), item.newText);
+                changed++;
+            }
+        }
+        if (changed > 0 && await vscode.workspace.applyEdit(edit)) {
+            log(`rename fix-up: updated ${changed} include reference(s)`);
+        }
+    }));
     log('providers registered');
     let healthFailures = 0;
     const healthTimer = setInterval(() => {

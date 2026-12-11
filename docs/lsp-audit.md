@@ -14,7 +14,7 @@ Actually returned:
 | Capability | Status |
 | --- | --- |
 | `textDocumentSync` | full sync |
-| `completionProvider` | yes, trigger characters `space : $ { / .` |
+| `completionProvider` | yes, trigger characters `space : $ { / .`, `resolveProvider` |
 | `hoverProvider` | yes |
 | `definitionProvider` | yes |
 | `documentSymbolProvider` | yes |
@@ -22,21 +22,27 @@ Actually returned:
 | `documentHighlightProvider` | yes |
 | `referencesProvider` | yes |
 | `renameProvider` | yes, including `prepareProvider` |
-| `codeActionProvider` | yes |
+| `codeActionProvider` | yes, `resolveProvider` |
 | `documentLinkProvider` | yes |
 | `workspaceSymbolProvider` | yes |
-| `semanticTokensProvider` | yes, full |
-| `inlayHintProvider` | yes |
+| `semanticTokensProvider` | yes, `full` and `range` |
+| `inlayHintProvider` | yes, `resolveProvider` |
 | `documentFormattingProvider` | yes |
+| `documentRangeFormattingProvider` | yes |
+| `documentOnTypeFormattingProvider` | yes, trigger `\n` |
 | `codeLensProvider` | yes |
 | `selectionRangeProvider` | yes |
-| `diagnosticProvider` | yes, full report |
+| `diagnosticProvider` | yes, full report, `workspaceDiagnostics: true` |
+| `workspace` | yes, `fileOperations.willRename` for `**/*.{yaml,yml}` |
 
-18 capabilities in total.
+21 capability keys in total (18 before the P1 round in section 4). The three lazy entry
+points (`completionItem/resolve`, `codeAction/resolve`, `inlayHint/resolve`) are advertised
+as `resolveProvider` flags on the capabilities above rather than as separate keys; all three
+answer with the item they were given, because every item is complete when it is sent.
 
 ### VS Code providers registered by the client
 
-16 in total:
+18 in total:
 
 - Completion
 - Hover
@@ -50,9 +56,11 @@ Actually returned:
 - WorkspaceSymbol
 - InlayHints
 - DocumentFormatting
+- RangeFormatting
+- OnTypeFormatting (Enter)
 - CodeLens
 - SelectionRange
-- SemanticTokens
+- SemanticTokens (full and range)
 - CodeActions
 
 Plus:
@@ -61,6 +69,7 @@ Plus:
 - a status bar item;
 - a QuickPick item picker;
 - inline item/block icons;
+- an `onDidRenameFiles` handler that applies the server's include fix-up;
 - commands such as `showRecipeJson`, `replaceWithExample`, `triggerSuggest`, `pickItem`.
 
 ### Rules and diagnostic surface
@@ -88,12 +97,16 @@ Plus:
 | Semantic tokens | AST-driven namespace/property/number/keyword |
 | Inlay hints | `${VAR}` values; include/extends target file name or "missing" |
 | Formatting | 2-space indent, block scalar indent, two spaces before inline comments, flow not reordered |
+| Range formatting | the selected lines only, with the same indent rules a full format would apply |
+| On-type formatting | after Enter the new line takes the previous line's indent; `key:` opens two more spaces |
 | CodeLens | show recipe JSON; copy id for items/blocks/advancements/loot/tags; loot.modify target table |
 | Selection range | word -> line -> same-indent block -> document |
 | Document link | `!include` / `extends` paths are clickable, including `key: !include` |
 | Code action | 11 deterministic Quick Fixes across 80 diagnostics; UY110 creates the include file; UY028 renames a declaration |
 | Diagnostics | syntax, directives, fields, types, ids, tags, includes, variables, contracts, universe, datapack, loot, ... |
 | Pull diagnostics | `textDocument/diagnostic` full report; the client pulls on save |
+| Workspace pull diagnostics | `workspace/diagnostic` reports open documents plus the scripts on disk |
+| Rename follow-up | renaming a script rewrites the `!include` / `extends` lines of the files that used it |
 | Safe edit | recipe CodeLens / `Ctrl+Alt+Shift+M`; diffs against the last save, previews lost/gained sources, saves on confirm |
 | Inline icons | local 16x16 textures in front of item/block ids |
 | QuickPick | `Ctrl+Alt+I` with icons, localized names and id filtering |
@@ -173,17 +186,27 @@ By priority:
    recognise an included fragment and skip UY007; `textDocument/diagnostic` returns an
    empty array in that case.
 
-2. **P1: generic LSP completeness**
-   - `textDocument/rangeFormatting`
-   - `textDocument/onTypeFormatting`
-   - `completionItem/resolve`
-   - `codeAction/resolve`
-   - `semanticTokens/range`
-   - `inlayHint/resolve`
-   - `workspace/diagnostic`
-   - `workspace/willRenameFiles`
-   - `textDocument/signatureHelp` (limited value for YAML)
-   - `textDocument/typeDefinition` / `implementation` (not applicable to YAML)
+2. **P1: generic LSP completeness (implemented).**
+   - `textDocument/rangeFormatting` - the selection is reindented, the rest of the file is
+     untouched;
+   - `textDocument/onTypeFormatting` - Enter indents the new line from the previous one;
+   - `completionItem/resolve`, `codeAction/resolve`, `inlayHint/resolve` - pass-throughs,
+     because every item is already complete when it is sent;
+   - `semanticTokens/range` - the editor's viewport request;
+   - `workspace/diagnostic` - open documents plus the scripts on disk;
+   - `workspace/willRenameFiles` - renaming a script rewrites the `!include` / `extends`
+     lines that pointed at it;
+   - regression guard: `tools/lsp-p1-check.ps1`, 18 assertions driven through the real
+     server (capabilities, both formatting modes, token range, resolve, workspace
+     diagnostics, rename fix-up).
+   The client side is wired for the ones that are user-visible: range formatting,
+   on-type formatting, range semantic tokens, and an `onDidRenameFiles` handler that
+   applies the rename fix-up (VS Code's willRename event carries only the old URIs, so
+   the request is sent right after the rename instead).
+
+   Deliberately still absent, and not defects:
+   - `textDocument/signatureHelp` - the DSL has no call syntax;
+   - `textDocument/typeDefinition` / `implementation` - there are no types to jump to.
 
 3. **P2: matching ProbeJS**
    - generate TypeScript declarations for the KubeJS/Java API;
@@ -199,7 +222,7 @@ By priority:
 ## 5. Evidence
 
 - server capabilities: what `LspMain.serverCapabilities()` returns from `initialize`;
-- client providers: the 16 `vscode.languages.register*` calls in `vscode/extension.js`;
+- client providers: the 18 `vscode.languages.register*` calls in `vscode/extension.js`;
 - diagnostic codes: 80 unique `UY` codes in the sources;
 - Quick Fixes: the 11 `case` branches in `QuickFixer.java`;
 - hands-on checks:

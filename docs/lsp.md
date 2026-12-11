@@ -72,7 +72,7 @@ be recognised.
 | Document Link | include / extends paths are clickable (including `key: !include`) |
 | Workspace Symbol | search recipes/items/advancements across scripts, prefix matches first |
 | Workspace id navigation | recipe/item/block/advancement/loot table/tag ids jump to their declaration |
-| Workspace diagnostics | scans `config/uniyaml/scripts` at startup, reports even for unopened files, refreshes on save |
+| Workspace diagnostics | scans `config/uniyaml/scripts` at startup, reports even for unopened files, refreshes on save; the `workspace/diagnostic` pull covers open documents plus the scripts on disk |
 | UY113 Quick Fix | adds the variable definition to `vars:` |
 | Inlay Hint | `${VAR}` shows the value; `!include`/`extends` shows the resolved file name or "missing" |
 | Code Lens | "show recipe JSON" on recipes; "copy id" on items/blocks/advancements/loot/tags |
@@ -82,6 +82,10 @@ be recognised.
 | Include outline | outline shows `!include` / `extends` entries |
 | Comment folding | consecutive `#` comment blocks fold separately |
 | Formatting | indentation normalised to 2 spaces; block scalars follow the outer level; inline comments preceded by two spaces; flow not reordered; long lines not force-wrapped |
+| Range formatting | only the selected lines are rewritten; indent is still derived from the whole file, so a selection formats the same way a full format would |
+| On-type formatting | after Enter the new line is indented from the previous one (`key:` opens two spaces, everything else keeps the parent indent) |
+| Semantic token range | the editor asks for the visible range only instead of re-sending the whole document |
+| Include follow on rename | renaming a script file rewrites the `!include` / `extends` lines in other scripts that pointed at it |
 | Rename conflicts | refuses to rename when the target id already exists |
 | Pull Diagnostics | server-side full report; the client pulls on save and writes into the diagnostic collection |
 | Variable rename | renames `${VAR}` / `{{ VAR }}` together with the `vars:` declaration |
