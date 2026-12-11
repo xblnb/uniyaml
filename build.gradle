@@ -105,6 +105,19 @@ sourceSets.main.resources { srcDir 'src/generated/resources' }
 // 版本相关的 4 个类：根工程当前是 1.21.1，取 compat/v1211
 sourceSets.main.java.srcDirs += ['src/compat/v1211/java']
 
+// tools/typecheck.ps1 用 javac 直接编译模组源码，检查与真实 Minecraft/NeoForge 类的类型
+// 兼容性。NeoFormRuntime 缓存的位置因机器而异（CI runner 上根本没有该缓存），所以这里把
+// Gradle 实际使用的编译 classpath 写出来，脚本优先读取它。
+tasks.register('typecheckClasspath') {
+    def target = layout.buildDirectory.file('typecheck-classpath.txt')
+    doLast {
+        File file = target.get().asFile
+        file.parentFile.mkdirs()
+        file.text = sourceSets.main.compileClasspath.files*.absolutePath.join(File.pathSeparator)
+        println "typecheck classpath written to ${file}"
+    }
+}
+
 configurations {
     runtimeClasspath.extendsFrom localRuntime
     // 需要展平进 mod 的第三方库（Minecraft 不自带）

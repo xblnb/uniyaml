@@ -47,7 +47,9 @@ jobs:
         run: .\tools\lint.ps1 --safety-check
 
       - name: Compile against real MC/NeoForge classes
-        run: .\tools\typecheck.ps1
+        run: |
+          .\gradlew.bat typecheckClasspath --console=plain
+          .\tools\typecheck.ps1
 
       - name: LSP context probe
         run: node tools\lsp-context-probe.js

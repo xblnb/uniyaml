@@ -1,10 +1,14 @@
-# Real compile check (no Minecraft launch, no Gradle).
+# Real compile check (no Minecraft launch): javac against the same jars the build uses.
 #
-# Uses the NeoFormRuntime cache: the merged Minecraft + NeoForge jar plus the
-# library jars cached under ~/.gradle/caches/modules-2. Sources are compiled
-# with javac directly, so type errors in MC-facing code surface here.
+# Preferred classpath: build\typecheck-classpath.txt, written by
+#   .\gradlew.bat typecheckClasspath
+# which is exactly what Gradle compiles the mod with, so it works on any machine.
+# Without that file the script falls back to the NeoFormRuntime cache (merged
+# Minecraft+NeoForge jar) plus the library jars of ~/.gradle/caches/modules-2, which is
+# how a local checkout usually has it. A CI runner has no neoformruntime cache at all,
+# so CI writes the file first.
 #
-# Usage: .\tools\typecheck.ps1 [-Quiet]
+# Usage: .\tools\typecheck.ps1 (Gradle not required when the cache layout is present)
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -19,71 +23,77 @@ function Fail([string]$message) {
     exit 1
 }
 
-$mergedCandidates = @()
-if (Test-Path $nfrt) {
-    $mergedCandidates += Get-ChildItem $nfrt -Recurse -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -like '*WithNeoForge*_output.jar' } |
-        Sort-Object LastWriteTime -Descending
-}
-$merged = $mergedCandidates | Select-Object -First 1
-
-if (-not $merged) {
-    $seen = 'none'
-    if (Test-Path $nfrt) {
-        $names = Get-ChildItem $nfrt -Recurse -File -ErrorAction SilentlyContinue |
-            Select-Object -First 12 -ExpandProperty Name
-        if ($names) { $seen = $names -join ', ' }
-        else { $seen = 'directory exists but is empty' }
-    } else {
-        $seen = 'directory does not exist'
-    }
-    Fail ("merged Minecraft+NeoForge jar not found under $nfrt (recursive, '*WithNeoForge*_output.jar'). " +
-        "USERPROFILE=$env:USERPROFILE GRADLE_USER_HOME=$env:GRADLE_USER_HOME. Contents: $seen")
-}
-
-$libs = Join-Path $root 'x-lint\libs'
-New-Item -ItemType Directory $libs -Force | Out-Null
-# Top up missing jars on every run instead of "skip when the dir is non-empty":
-# a stale dir made javac fail with "class file for ... not found" after a new
-# dependency showed up (maven-artifact, needed by IModInfo#getVersion).
-$groups = @(
-    'com.mojang', 'org.slf4j', 'com.google.code.gson', 'com.google.guava',
-    'io.netty', 'org.joml', 'org.apache.commons', 'org.apache.logging.log4j',
-    'org.apache.maven',
-    'it.unimi.dsi', 'net.neoforged', 'net.neoforged.fancymodloader',
-    'net.neoforged.bus', 'net.neoforged.accesstransformers',
-    'net.neoforged.installertools', 'net.neoforged.coremods'
-)
-foreach ($group in $groups) {
-    $dir = Join-Path $gradleModules $group
-    if (-not (Test-Path $dir)) { continue }
-    Get-ChildItem $dir -Recurse -File -Filter *.jar |
-        Where-Object { $_.Name -notmatch 'sources|javadoc' } |
-        ForEach-Object {
-            $target = Join-Path $libs $_.Name
-            if (-not (Test-Path $target)) { Copy-Item $_.FullName $libs -Force }
+$classpathFile = Join-Path $root 'build\typecheck-classpath.txt'
+$classpath = $null
+if (Test-Path $classpathFile) {
+    $raw = Get-Content $classpathFile -Raw
+    if ($raw) {
+        $raw = $raw.Trim().TrimEnd(';')
+        if ($raw) {
+            $classpath = $raw
+            Write-Host "typecheck: using the compile classpath Gradle wrote to $classpathFile"
         }
-}
-$snakeyaml = Get-ChildItem (Join-Path $root '.tools') -Filter 'snakeyaml-*.jar' -ErrorAction SilentlyContinue |
-    Select-Object -First 1
-if (-not $snakeyaml) {
-    # Same jar the build resolves, so a clean machine does not need the network here.
-    $snakeyaml = Get-ChildItem (Join-Path $gradleModules 'org.yaml') -Recurse -File -Filter 'snakeyaml-*.jar' `
-        -ErrorAction SilentlyContinue | Select-Object -First 1
-}
-if ($snakeyaml) {
-    $target = Join-Path $libs $snakeyaml.Name
-    if (-not (Test-Path $target)) { Copy-Item $snakeyaml.FullName $libs -Force }
+    }
 }
 
-$snakeyamlLocal = Get-ChildItem $libs -Filter 'snakeyaml-*.jar' -ErrorAction SilentlyContinue
-if (-not $snakeyamlLocal) {
-    try {
-        Invoke-WebRequest -Uri 'https://repo1.maven.org/maven2/org/yaml/snakeyaml/2.2/snakeyaml-2.2.jar' `
-            -OutFile (Join-Path $libs 'snakeyaml-2.2.jar')
-    } catch {
-        Fail "snakeyaml is neither in .tools nor in the Gradle cache, and the download failed: $($_.Exception.Message)"
+if (-not $classpath) {
+    $mergedCandidates = @()
+    if (Test-Path $nfrt) {
+        $mergedCandidates += Get-ChildItem $nfrt -Recurse -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -like '*WithNeoForge*_output.jar' } |
+            Sort-Object LastWriteTime -Descending
     }
+    $merged = $mergedCandidates | Select-Object -First 1
+    if (-not $merged) {
+        Fail ("no classpath: $classpathFile is missing and the merged Minecraft+NeoForge jar was not " +
+            "found under $nfrt (recursive, '*WithNeoForge*_output.jar'). " +
+            "Run '.\gradlew.bat typecheckClasspath' once, or a full build.")
+    }
+
+    $libs = Join-Path $root 'x-lint\libs'
+    New-Item -ItemType Directory $libs -Force | Out-Null
+    # Top up missing jars on every run instead of "skip when the dir is non-empty":
+    # a stale dir made javac fail with "class file for ... not found" after a new
+    # dependency showed up (maven-artifact, needed by IModInfo#getVersion).
+    $groups = @(
+        'com.mojang', 'org.slf4j', 'com.google.code.gson', 'com.google.guava',
+        'io.netty', 'org.joml', 'org.apache.commons', 'org.apache.logging.log4j',
+        'org.apache.maven',
+        'it.unimi.dsi', 'net.neoforged', 'net.neoforged.fancymodloader',
+        'net.neoforged.bus', 'net.neoforged.accesstransformers',
+        'net.neoforged.installertools', 'net.neoforged.coremods'
+    )
+    foreach ($group in $groups) {
+        $dir = Join-Path $gradleModules $group
+        if (-not (Test-Path $dir)) { continue }
+        Get-ChildItem $dir -Recurse -File -Filter *.jar |
+            Where-Object { $_.Name -notmatch 'sources|javadoc' } |
+            ForEach-Object {
+                $target = Join-Path $libs $_.Name
+                if (-not (Test-Path $target)) { Copy-Item $_.FullName $libs -Force }
+            }
+    }
+    $snakeyaml = Get-ChildItem (Join-Path $root '.tools') -Filter 'snakeyaml-*.jar' -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if (-not $snakeyaml) {
+        # Same jar the build resolves, so a clean machine does not need the network here.
+        $snakeyaml = Get-ChildItem (Join-Path $gradleModules 'org.yaml') -Recurse -File -Filter 'snakeyaml-*.jar' `
+            -ErrorAction SilentlyContinue | Select-Object -First 1
+    }
+    if ($snakeyaml) {
+        $target = Join-Path $libs $snakeyaml.Name
+        if (-not (Test-Path $target)) { Copy-Item $snakeyaml.FullName $libs -Force }
+    }
+    $snakeyamlLocal = Get-ChildItem $libs -Filter 'snakeyaml-*.jar' -ErrorAction SilentlyContinue
+    if (-not $snakeyamlLocal) {
+        try {
+            Invoke-WebRequest -Uri 'https://repo1.maven.org/maven2/org/yaml/snakeyaml/2.2/snakeyaml-2.2.jar' `
+                -OutFile (Join-Path $libs 'snakeyaml-2.2.jar')
+        } catch {
+            Fail "snakeyaml is neither in .tools nor in the Gradle cache, and the download failed: $($_.Exception.Message)"
+        }
+    }
+    $classpath = "$libs\*;$($merged.FullName)"
 }
 
 $empty = Join-Path $root 'x-lint\empty'
@@ -101,19 +111,24 @@ $javac = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin\javac.exe' } else {
 
 $previousEncoding = [Console]::OutputEncoding
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
+# $ErrorActionPreference is Stop: a native command that writes a warning to stderr would
+# become a terminating NativeCommandError and hide javac's real exit code.
+$previousErrorAction = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
 try {
     # -implicit:none + empty -sourcepath: the merged jar also contains .java sources,
     # which javac would otherwise try to compile.
     $javacOutput = & $javac -encoding UTF-8 -proc:none -implicit:none -sourcepath $empty `
-        -d $out -cp "$libs\*;$($merged.FullName)" $sources 2>&1 | Out-String
+        -d $out -cp $classpath $sources 2>&1 | Out-String
     $exit = $LASTEXITCODE
+    $ErrorActionPreference = $previousErrorAction
     if ($exit -eq 0) {
         Write-Host "typecheck OK ($($sources.Count) files)"
     } else {
         Write-Host $javacOutput
         # Keep the first errors visible in the check-run annotation, without the job log.
         $errors = ($javacOutput -split "`r?`n") |
-            Where-Object { $_ -match 'error:|cannot find symbol|package .* does not exist' } |
+            Where-Object { $_ -match '\.java:\d+|error:' } |
             Select-Object -First 6
         foreach ($line in $errors) { Write-Host "::error::javac: $($line.Trim())" }
         if (-not $errors) { Write-Host "::error::typecheck: javac failed with exit $exit" }
