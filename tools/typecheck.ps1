@@ -10,11 +10,35 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $gradleModules = Join-Path $env:USERPROFILE '.gradle\caches\modules-2\files-2.1'
 $nfrt = Join-Path $env:USERPROFILE '.gradle\caches\neoformruntime'
-$merged = Get-ChildItem (Join-Path $nfrt 'intermediate_results') -Filter 'sourcesAndCompiledWithNeoForge_*_output.jar' |
-    Select-Object -First 1
+
+# A failing step in CI is only visible through the check-run annotations, so every
+# failure mode below prints an ::error:: line that carries the diagnosis.
+function Fail([string]$message) {
+    Write-Host "::error::typecheck: $message"
+    Write-Host $message
+    exit 1
+}
+
+$mergedCandidates = @()
+if (Test-Path $nfrt) {
+    $mergedCandidates += Get-ChildItem $nfrt -Recurse -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -like '*WithNeoForge*_output.jar' } |
+        Sort-Object LastWriteTime -Descending
+}
+$merged = $mergedCandidates | Select-Object -First 1
 
 if (-not $merged) {
-    throw 'Merged Minecraft+NeoForge jar not found in the NeoFormRuntime cache. Run a Gradle build once first.'
+    $seen = 'none'
+    if (Test-Path $nfrt) {
+        $names = Get-ChildItem $nfrt -Recurse -File -ErrorAction SilentlyContinue |
+            Select-Object -First 12 -ExpandProperty Name
+        if ($names) { $seen = $names -join ', ' }
+        else { $seen = 'directory exists but is empty' }
+    } else {
+        $seen = 'directory does not exist'
+    }
+    Fail ("merged Minecraft+NeoForge jar not found under $nfrt (recursive, '*WithNeoForge*_output.jar'). " +
+        "USERPROFILE=$env:USERPROFILE GRADLE_USER_HOME=$env:GRADLE_USER_HOME. Contents: $seen")
 }
 
 $libs = Join-Path $root 'x-lint\libs'
@@ -42,6 +66,11 @@ foreach ($group in $groups) {
 }
 $snakeyaml = Get-ChildItem (Join-Path $root '.tools') -Filter 'snakeyaml-*.jar' -ErrorAction SilentlyContinue |
     Select-Object -First 1
+if (-not $snakeyaml) {
+    # Same jar the build resolves, so a clean machine does not need the network here.
+    $snakeyaml = Get-ChildItem (Join-Path $gradleModules 'org.yaml') -Recurse -File -Filter 'snakeyaml-*.jar' `
+        -ErrorAction SilentlyContinue | Select-Object -First 1
+}
 if ($snakeyaml) {
     $target = Join-Path $libs $snakeyaml.Name
     if (-not (Test-Path $target)) { Copy-Item $snakeyaml.FullName $libs -Force }
@@ -49,8 +78,12 @@ if ($snakeyaml) {
 
 $snakeyamlLocal = Get-ChildItem $libs -Filter 'snakeyaml-*.jar' -ErrorAction SilentlyContinue
 if (-not $snakeyamlLocal) {
-    Invoke-WebRequest -Uri 'https://repo1.maven.org/maven2/org/yaml/snakeyaml/2.2/snakeyaml-2.2.jar' `
-        -OutFile (Join-Path $libs 'snakeyaml-2.2.jar')
+    try {
+        Invoke-WebRequest -Uri 'https://repo1.maven.org/maven2/org/yaml/snakeyaml/2.2/snakeyaml-2.2.jar' `
+            -OutFile (Join-Path $libs 'snakeyaml-2.2.jar')
+    } catch {
+        Fail "snakeyaml is neither in .tools nor in the Gradle cache, and the download failed: $($_.Exception.Message)"
+    }
 }
 
 $empty = Join-Path $root 'x-lint\empty'
@@ -71,12 +104,21 @@ $previousEncoding = [Console]::OutputEncoding
 try {
     # -implicit:none + empty -sourcepath: the merged jar also contains .java sources,
     # which javac would otherwise try to compile.
-    & $javac -encoding UTF-8 -proc:none -implicit:none -sourcepath $empty `
-        -d $out -cp "$libs\*;$($merged.FullName)" $sources
-    if ($LASTEXITCODE -eq 0) {
+    $javacOutput = & $javac -encoding UTF-8 -proc:none -implicit:none -sourcepath $empty `
+        -d $out -cp "$libs\*;$($merged.FullName)" $sources 2>&1 | Out-String
+    $exit = $LASTEXITCODE
+    if ($exit -eq 0) {
         Write-Host "typecheck OK ($($sources.Count) files)"
+    } else {
+        Write-Host $javacOutput
+        # Keep the first errors visible in the check-run annotation, without the job log.
+        $errors = ($javacOutput -split "`r?`n") |
+            Where-Object { $_ -match 'error:|cannot find symbol|package .* does not exist' } |
+            Select-Object -First 6
+        foreach ($line in $errors) { Write-Host "::error::javac: $($line.Trim())" }
+        if (-not $errors) { Write-Host "::error::typecheck: javac failed with exit $exit" }
     }
-    exit $LASTEXITCODE
+    exit $exit
 }
 finally {
     [Console]::OutputEncoding = $previousEncoding
