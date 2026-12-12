@@ -1,0 +1,9 @@
+# 修改已有方块的属性：硬度、光照、声音。这些不是数据组件，所以由加载器的 mixin 在读取时拦截。
+# 目前只在 Fabric 上生效；NeoForge/Forge 会报告 UY173 并忽略。
+blocks_patch:
+  minecraft:stone:
+    hardness: 1.5
+    light: 3
+
+  minecraft:glass:
+    sound: glass

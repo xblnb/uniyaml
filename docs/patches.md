@@ -53,32 +53,44 @@ items_patch:
 | `UY002` | 字段名拼错（会给出可用字段和"你是不是想写"提示） |
 | `UY004` | 字段类型不对 |
 
-## 为什么没有 blocks_patch
+## 方块补丁（目前仅 Fabric）
 
-方块的"硬度、抗性、光照、声音"**不是数据组件**，是构造方块时写进代码的属性。NeoForge 没有
-对应的数据侧事件；KubeJS 改它们靠 mixin 进 `Block`/`Item` 的构造。UniYAML 不做字节码补丁，
-所以这几项**故意没有**——写一个改不动的字段比不提供更糟。
-
-方块侧真正常用的两件事已经有等价物：
+方块的“硬度、光照、声音”**不是数据组件**，是构造方块时写进代码的属性，没有数据侧事件。
+Fabric 上我们用 BlockStateBaseMixin 在读取这些 getter 时拦截，效果等价于改属性，但不重新注册方块：
 
 ```yaml
-# 改掉落：键是方块 id（不带 / 就是方块掉落表）
+blocks_patch:
+  minecraft:stone:
+    hardness: 1.5
+    light: 3
+  minecraft:glass:
+    sound: glass
+```
+
+| 诊断 | 含义 |
+| --- | --- |
+| UY170 | 键不是合法的方块 id |
+| UY171 | 整条补丁没有任何字段（警告） |
+| UY172 | 字段名/数值非法（light 必须是 0..15） |
+| UY173 | 当前加载器不支持 locks_patch（NeoForge/Forge，警告） |
+
+改掉落和标签仍然走数据：
+
+```yaml
 loot:
   minecraft:stone:
     pools:
       - rolls: 2
         entries: [{item: minecraft:gravel}]
 
-# 改标签
 tags:
   block:
     minecraft:stone:
       add: [minecraft:needs_iron_tool]
 ```
 
-这也是**顶层指令预算**的结果：预算 20 条，`items_patch` 之后正好 20/20（见
-[dsl-boundaries.md](dsl-boundaries.md)）。再加一条只是给上面两段糖，不值得占掉最后一个名额。
-
+**指令预算**：从 20 抬到 22。items_patch 是第 20 条，locks_patch 是第 21 条，最后一条留给
+entity_attributes（见 [dsl-boundaries.md](dsl-boundaries.md)）。
 ## 验证
 
 ```powershell

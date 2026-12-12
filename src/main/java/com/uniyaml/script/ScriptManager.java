@@ -48,7 +48,7 @@ public final class ScriptManager {
      * event), so no runtime handler runs for them; without this they would report "no executor".
      */
     private static final java.util.Set<String> DATA_HANDLED_DIRECTIVES =
-            java.util.Set.of("structures", "structures_patch", "structures_remove", "items_patch");
+            java.util.Set.of("structures", "structures_patch", "structures_remove", "items_patch", "blocks_patch");
     private final Map<Path, CompiledScript> scripts = new LinkedHashMap<>();
 
     private List<Diagnostic> lastDiagnostics = List.of();
@@ -239,6 +239,15 @@ public final class ScriptManager {
             for (Instruction instruction : compiled.instructions()) {
                 if (com.uniyaml.core.DatapackEmitter.DATA_DIRECTIVES.contains(instruction.directive())
                         || DATA_HANDLED_DIRECTIVES.contains(instruction.directive())) {
+                    if ("blocks_patch".equals(instruction.directive()) && !"fabric".equals(loaderId())) {
+                        diagnostics.add(Diagnostic.warning("UY173", instruction.span(),
+                                com.uniyaml.core.Docs.fmt(
+                                        "blocks_patch 目前只在 Fabric 上生效，当前加载器会忽略它",
+                                        "blocks_patch only applies on Fabric; this loader ignores it"))
+                                .withHint(com.uniyaml.core.Docs.fmt(
+                                        "items_patch 可以在 NeoForge/Forge 上用",
+                                        "items_patch works on NeoForge/Forge")));
+                    }
                     continue;
                 }
 
@@ -478,6 +487,14 @@ public final class ScriptManager {
                                 "换一个支持的加载器，或用 run_command / run_function 触发",
                                 "Use a supported loader, or trigger it with run_command / run_function")));
             }
+        }
+    }
+
+    private static String loaderId() {
+        try {
+            return com.uniyaml.platform.Platforms.get().loaderId();
+        } catch (Throwable ignored) {
+            return "unknown";
         }
     }
 

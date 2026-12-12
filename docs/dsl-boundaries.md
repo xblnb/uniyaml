@@ -133,12 +133,15 @@ Any new top-level directive must pass these before entering `DirectiveRegistry`:
 
 | Dimension | Limit | Today |
 | --- | --- | --- |
-| top-level directives | 20 | 20 |
+| top-level directives | 22 | 21 |
 | fields per directive | 12 | <= 8 |
 | compile-time expressions | pure calls only, depth <= 3 | 7 string functions + 4 shape generators |
 | hand-written manifest fields | **0** | 0 |
 
 As a limit approaches, prefer **composing existing directives** over adding a new one.
+The budget was raised from 20 to 22 for `blocks_patch` (21) and the reserved
+`entity_attributes` slot (22): modifying existing content is the one capability that cannot be
+composed from existing directives.
 
 ## Boundary with the event layer
 

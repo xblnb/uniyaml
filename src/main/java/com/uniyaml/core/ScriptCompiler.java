@@ -228,6 +228,9 @@ public final class ScriptCompiler {
             case ITEM_PATCHES -> node instanceof YamlMap map
                     ? new Validated(true, com.uniyaml.core.content.ItemPatchCollector.collect(map, diagnostics))
                     : fail(typeMismatch(ValueKind.ITEM_PATCHES, context, node, diagnostics));
+            case BLOCK_PATCHES -> node instanceof YamlMap blockMap
+                    ? new Validated(true, com.uniyaml.core.content.BlockPatchCollector.collect(blockMap, diagnostics))
+                    : fail(typeMismatch(ValueKind.BLOCK_PATCHES, context, node, diagnostics));
             case STRUCTURE_PATCHES -> {
                 if (!(node instanceof YamlSeq seq)) {
                     yield fail(typeMismatch(ValueKind.STRUCTURE_PATCHES, context, node, diagnostics));

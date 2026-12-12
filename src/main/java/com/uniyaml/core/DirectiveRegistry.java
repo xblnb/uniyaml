@@ -271,6 +271,14 @@ public final class DirectiveRegistry {
                           "#c:tools/swords":
                             max_stack_size: 1
                         """));
+        registry.register(Directive.scalar("blocks_patch", ValueKind.BLOCK_PATCHES,
+                com.uniyaml.core.Docs.fmt(
+                        "修改已存在的方块（原版或任何 mod）：键是方块 id，值是要覆盖的属性（hardness / light / sound）。"
+                                + "通过读取时拦截生效，不需要重新注册；目前只在 Fabric 上生效。",
+                        "Modify an existing block (vanilla or any mod): keys are block ids, values are the "
+                                + "properties to override (hardness / light / sound). Applied at read time, so "
+                                + "the block is not re-registered; currently Fabric only."),
+                "blocks_patch:\n  minecraft:stone:\n    hardness: 1.5\n    light: 3"));
 
         return registry;
     }

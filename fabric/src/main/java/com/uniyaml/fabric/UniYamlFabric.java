@@ -49,6 +49,10 @@ public final class UniYamlFabric implements ModInitializer {
         PLATFORM.registerContent(List.copyOf(content.items().values()),
                 List.copyOf(content.blocks().values()));
 
+        // blocks_patch: the getter intercepts in BlockStateBaseMixin read this map.
+        com.uniyaml.runtime.BlockPatches.apply(
+                com.uniyaml.platform.BlockPatchBootstrap.load(scripts));
+
         ResourceManagerHelper.get(PackType.SERVER_DATA)
                 .registerReloadListener(new FabricReloadListener(CommonHooks.reloadListener()));
 
