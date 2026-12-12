@@ -91,6 +91,19 @@ tags:
 
 **指令预算**：从 20 抬到 22。items_patch 是第 20 条，locks_patch 是第 21 条，最后一条留给
 entity_attributes（见 [dsl-boundaries.md](dsl-boundaries.md)）。
+## 实体属性（NeoForge / Forge）
+
+```yaml
+entity_attributes:
+  minecraft:zombie:
+    max_health: 40
+    movement_speed: 0.3
+```
+
+走加载器的 EntityAttributeModificationEvent（它的 dd 会覆盖已有数值），所以能调高也能调低。
+Fabric 没有对应事件，写 entity_attributes 会得到 UY177 并忽略。诊断：UY174 非法实体 id、
+UY175 未知属性、UY176 空补丁（警告）。
+
 ## 验证
 
 ```powershell

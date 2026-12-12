@@ -55,6 +55,7 @@ public final class ForgePlatform implements Platform {
         }
         // Pack injection is registered on the MOD bus.
         modBus.addListener(ForgePacks::onAddPackFinders);
+        modBus.addListener(ForgeEntityAttributes::apply);
     }
 
     private static final DeferredRegister<Block> blocks =

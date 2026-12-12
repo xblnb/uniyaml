@@ -48,7 +48,7 @@ public final class ScriptManager {
      * event), so no runtime handler runs for them; without this they would report "no executor".
      */
     private static final java.util.Set<String> DATA_HANDLED_DIRECTIVES =
-            java.util.Set.of("structures", "structures_patch", "structures_remove", "items_patch", "blocks_patch");
+            java.util.Set.of("structures", "structures_patch", "structures_remove", "items_patch", "blocks_patch", "entity_attributes");
     private final Map<Path, CompiledScript> scripts = new LinkedHashMap<>();
 
     private List<Diagnostic> lastDiagnostics = List.of();
@@ -239,7 +239,14 @@ public final class ScriptManager {
             for (Instruction instruction : compiled.instructions()) {
                 if (com.uniyaml.core.DatapackEmitter.DATA_DIRECTIVES.contains(instruction.directive())
                         || DATA_HANDLED_DIRECTIVES.contains(instruction.directive())) {
-                    if ("blocks_patch".equals(instruction.directive()) && !"fabric".equals(loaderId()) && !"neoforge".equals(loaderId())) {
+                    if ("entity_attributes".equals(instruction.directive())
+                        && !"neoforge".equals(loaderId()) && !"forge".equals(loaderId())) {
+                    diagnostics.add(Diagnostic.warning("UY177", instruction.span(),
+                            com.uniyaml.core.Docs.fmt(
+                                    "entity_attributes 目前只在 NeoForge/Forge 上生效，当前加载器会忽略它",
+                                    "entity_attributes only applies on NeoForge/Forge; this loader ignores it")));
+                }
+                if ("blocks_patch".equals(instruction.directive()) && !"fabric".equals(loaderId()) && !"neoforge".equals(loaderId())) {
                         diagnostics.add(Diagnostic.warning("UY173", instruction.span(),
                                 com.uniyaml.core.Docs.fmt(
                                         "blocks_patch 目前只在 Fabric/NeoForge 上生效，当前加载器会忽略它",

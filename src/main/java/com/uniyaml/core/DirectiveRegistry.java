@@ -279,6 +279,14 @@ public final class DirectiveRegistry {
                                 + "properties to override (hardness / light / sound). Applied at read time, so "
                                 + "the block is not re-registered; currently Fabric only."),
                 "blocks_patch:\n  minecraft:stone:\n    hardness: 1.5\n    light: 3"));
+        registry.register(Directive.scalar("entity_attributes", ValueKind.ENTITY_ATTRIBUTES,
+                com.uniyaml.core.Docs.fmt(
+                        "修改已存在实体的默认属性（原版或任何 mod）：键是实体 id，值是属性（max_health / movement_speed / attack_damage / ...）。"
+                                + "在 NeoForge/Forge 上生效，Fabric 会警告并忽略。",
+                        "Modify the default attributes of an existing entity type (vanilla or any mod): keys are "
+                                + "entity ids, values are attributes (max_health / movement_speed / attack_damage / ...). "
+                                + "Applies on NeoForge/Forge; Fabric warns and ignores it."),
+                "entity_attributes:\n  minecraft:zombie:\n    max_health: 40\n    movement_speed: 0.3"));
 
         return registry;
     }

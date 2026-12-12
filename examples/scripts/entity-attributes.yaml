@@ -1,0 +1,9 @@
+﻿# 修改已有实体的默认属性（原版或任何 mod）：max_health / movement_speed / attack_damage / armor ...
+# 走 NeoForge/Forge 的 EntityAttributeModificationEvent；Fabric 会报 UY177 并忽略。
+entity_attributes:
+  minecraft:zombie:
+    max_health: 40
+    movement_speed: 0.3
+
+  minecraft:creeper:
+    max_health: 10

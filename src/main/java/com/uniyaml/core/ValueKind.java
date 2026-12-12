@@ -26,6 +26,7 @@ public enum ValueKind {
     STRUCTURE_PATCHES("多方块结构补丁列表"),
     ITEM_PATCHES("现有物品补丁映射"),
     BLOCK_PATCHES("现有方块补丁映射"),
+    ENTITY_ATTRIBUTES("实体属性映射"),
     ASSERT("断言列表"),
     GENERATE("生成器列表"),
     ANY("任意值");

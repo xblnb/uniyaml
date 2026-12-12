@@ -133,7 +133,7 @@ Any new top-level directive must pass these before entering `DirectiveRegistry`:
 
 | Dimension | Limit | Today |
 | --- | --- | --- |
-| top-level directives | 22 | 21 |
+| top-level directives | 22 | 22 |
 | fields per directive | 12 | <= 8 |
 | compile-time expressions | pure calls only, depth <= 3 | 7 string functions + 4 shape generators |
 | hand-written manifest fields | **0** | 0 |
