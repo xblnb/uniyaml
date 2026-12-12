@@ -153,6 +153,83 @@ public final class NeoForgeEventHooks {
         }
     }
 
+    @SubscribeEvent
+    public static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        Map<String, Object> values = playerValues(player);
+        values.put("block.id", BuiltInRegistries.BLOCK.getKey(
+                event.getLevel().getBlockState(event.getPos()).getBlock()).toString());
+        values.put("block.x", (double) event.getPos().getX());
+        values.put("block.y", (double) event.getPos().getY());
+        values.put("block.z", (double) event.getPos().getZ());
+        EventRuntime.dispatch("block.left_clicked", values, player, () -> event.setCanceled(true));
+    }
+
+    @SubscribeEvent
+    public static void onFarmlandTrample(
+            net.neoforged.neoforge.event.level.BlockEvent.FarmlandTrampleEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        Map<String, Object> values = playerValues(player);
+        values.put("block.id", BuiltInRegistries.BLOCK.getKey(event.getState().getBlock()).toString());
+        values.put("block.x", (double) event.getPos().getX());
+        values.put("block.y", (double) event.getPos().getY());
+        values.put("block.z", (double) event.getPos().getZ());
+        EventRuntime.dispatch("block.farmland_trampled", values, player,
+                () -> event.setCanceled(true));
+    }
+
+    @SubscribeEvent
+    public static void onItemCrafted(PlayerEvent.ItemCraftedEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        Map<String, Object> values = playerValues(player);
+        values.put("item.id", BuiltInRegistries.ITEM.getKey(event.getCrafting().getItem()).toString());
+        values.put("count", (double) event.getCrafting().getCount());
+        EventRuntime.dispatch("item.crafted", values, player, null);
+    }
+
+    @SubscribeEvent
+    public static void onItemSmelted(PlayerEvent.ItemSmeltedEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        Map<String, Object> values = playerValues(player);
+        values.put("item.id", BuiltInRegistries.ITEM.getKey(event.getSmelting().getItem()).toString());
+        values.put("count", (double) event.getSmelting().getCount());
+        EventRuntime.dispatch("item.smelted", values, player, null);
+    }
+
+    @SubscribeEvent
+    public static void onAnyDeath(LivingDeathEvent event) {
+        LivingEntity entity = event.getEntity();
+        Map<String, Object> values = entityValues(entity);
+        ServerPlayer player = entity instanceof ServerPlayer serverPlayer ? serverPlayer : null;
+        EventRuntime.dispatch("entity.death", values, player, null);
+    }
+
+    @SubscribeEvent
+    public static void onEntityJoin(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent event) {
+        if (event.getLevel().isClientSide()) {
+            return;
+        }
+        EventRuntime.dispatch("entity.spawned", entityValues(event.getEntity()), null,
+                () -> event.setCanceled(true));
+    }
+
+    private static Map<String, Object> entityValues(net.minecraft.world.entity.Entity entity) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("entity.type", BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
+        values.put("entity.x", entity.getX());
+        values.put("entity.y", entity.getY());
+        values.put("entity.z", entity.getZ());
+        return values;
+    }
+
     private static Map<String, Object> playerValues(ServerPlayer player) {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("player.name", player.getGameProfile().getName());

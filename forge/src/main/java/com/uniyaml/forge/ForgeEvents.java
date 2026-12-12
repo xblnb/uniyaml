@@ -161,6 +161,73 @@ public final class ForgeEvents {
         EventRuntime.dispatch("level.tick", values, null, null);
     }
 
+    @SubscribeEvent
+    public static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        Map<String, Object> values = playerValues(player);
+        blockValues(values, event.getLevel().getBlockState(event.getPos()), event.getPos());
+        EventRuntime.dispatch("block.left_clicked", values, player, cancelOf(event));
+    }
+
+    @SubscribeEvent
+    public static void onFarmlandTrample(BlockEvent.FarmlandTrampleEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        Map<String, Object> values = playerValues(player);
+        blockValues(values, event.getState(), event.getPos());
+        EventRuntime.dispatch("block.farmland_trampled", values, player, cancelOf(event));
+    }
+
+    @SubscribeEvent
+    public static void onItemCrafted(PlayerEvent.ItemCraftedEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        Map<String, Object> values = playerValues(player);
+        values.put("item.id", BuiltInRegistries.ITEM.getKey(event.getCrafting().getItem()).toString());
+        values.put("count", (double) event.getCrafting().getCount());
+        EventRuntime.dispatch("item.crafted", values, player, null);
+    }
+
+    @SubscribeEvent
+    public static void onItemSmelted(PlayerEvent.ItemSmeltedEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        Map<String, Object> values = playerValues(player);
+        values.put("item.id", BuiltInRegistries.ITEM.getKey(event.getSmelting().getItem()).toString());
+        values.put("count", (double) event.getSmelting().getCount());
+        EventRuntime.dispatch("item.smelted", values, player, null);
+    }
+
+    @SubscribeEvent
+    public static void onAnyDeath(LivingDeathEvent event) {
+        Map<String, Object> values = entityValues(event.getEntity());
+        ServerPlayer player = event.getEntity() instanceof ServerPlayer serverPlayer
+                ? serverPlayer : null;
+        EventRuntime.dispatch("entity.death", values, player, null);
+    }
+
+    @SubscribeEvent
+    public static void onEntityJoin(net.minecraftforge.event.entity.EntityJoinLevelEvent event) {
+        if (event.getLevel().isClientSide()) {
+            return;
+        }
+        EventRuntime.dispatch("entity.spawned", entityValues(event.getEntity()), null, null);
+    }
+
+    private static Map<String, Object> entityValues(net.minecraft.world.entity.Entity entity) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("entity.type", BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
+        values.put("entity.x", entity.getX());
+        values.put("entity.y", entity.getY());
+        values.put("entity.z", entity.getZ());
+        return values;
+    }
+
     /** {@code cancel} works on every Forge event that implements the cancellable interface. */
     private static Runnable cancelOf(net.minecraftforge.eventbus.api.Event event) {
         return () -> event.setCanceled(true);

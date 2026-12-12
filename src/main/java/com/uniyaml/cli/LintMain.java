@@ -1799,7 +1799,7 @@ public final class LintMain {
 
         var specs = com.uniyaml.core.event.EventRegistry.all();
         var known = java.util.Set.of("neoforge", "fabric", "forge");
-        failures += check(specs.size() >= 12, "事件表至少 12 条（现在是 " + specs.size() + "）", out);
+        failures += check(specs.size() >= 18, "事件表至少 18 条（现在是 " + specs.size() + "）", out);
 
         var ids = new java.util.LinkedHashSet<String>();
         boolean unique = true;
@@ -1817,6 +1817,16 @@ public final class LintMain {
                         && placed.supports("neoforge") && placed.supports("forge"),
                 "block.placed 不声称支持 Fabric（Fabric 没有放置回调）", out);
 
+        for (String gap : java.util.List.of("item.crafted", "item.smelted", "block.farmland_trampled", "entity.spawned")) {
+            var spec = com.uniyaml.core.event.EventRegistry.get(gap).orElse(null);
+            failures += check(spec != null && !spec.supports("fabric"),
+                    gap + " 不声称支持 Fabric（Fabric 没有对应回调）", out);
+        }
+        for (String everywhere : java.util.List.of("block.left_clicked", "entity.death")) {
+            var spec = com.uniyaml.core.event.EventRegistry.get(everywhere).orElse(null);
+            failures += check(spec != null && spec.supports("neoforge") && spec.supports("fabric")
+                    && spec.supports("forge"), everywhere + " 三个加载器都声称支持", out);
+        }
         var tick = com.uniyaml.core.event.EventRegistry.get("level.tick").orElse(null);
         failures += check(tick != null && tick.supports("neoforge") && tick.supports("fabric")
                         && tick.supports("forge"),

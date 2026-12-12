@@ -91,6 +91,59 @@ public final class EventRegistry {
                         new PropertySpec("player.name", ExprType.STRING, "玩家名"),
                         new PropertySpec("player.health", ExprType.NUMBER, "重生后血量")),
                 Map.of("player.name", "Steve", "player.health", 20.0)));
+
+        register(EventSpec.of("block.left_clicked", "玩家左键方块", true,
+                List.of(
+                        new PropertySpec("player.name", ExprType.STRING, "玩家名"),
+                        new PropertySpec("block.id", ExprType.STRING, "方块 id"),
+                        new PropertySpec("block.x", ExprType.NUMBER, "坐标 X"),
+                        new PropertySpec("block.y", ExprType.NUMBER, "坐标 Y"),
+                        new PropertySpec("block.z", ExprType.NUMBER, "坐标 Z")),
+                Map.of("player.name", "Steve", "block.id", "minecraft:stone",
+                        "block.x", 10.0, "block.y", 64.0, "block.z", -3.0)));
+
+        register(EventSpec.of("block.farmland_trampled", "农田被踩坏（可取消）", true,
+                List.of(
+                        new PropertySpec("player.name", ExprType.STRING, "玩家名"),
+                        new PropertySpec("block.id", ExprType.STRING, "方块 id"),
+                        new PropertySpec("block.x", ExprType.NUMBER, "坐标 X"),
+                        new PropertySpec("block.y", ExprType.NUMBER, "坐标 Y"),
+                        new PropertySpec("block.z", ExprType.NUMBER, "坐标 Z")),
+                Map.of("player.name", "Steve", "block.id", "minecraft:farmland",
+                        "block.x", 10.0, "block.y", 64.0, "block.z", -3.0)));
+
+        register(EventSpec.of("item.crafted", "玩家在合成台取出成品", false,
+                List.of(
+                        new PropertySpec("player.name", ExprType.STRING, "玩家名"),
+                        new PropertySpec("item.id", ExprType.STRING, "物品 id"),
+                        new PropertySpec("count", ExprType.NUMBER, "数量")),
+                Map.of("player.name", "Steve", "item.id", "minecraft:crafting_table",
+                        "count", 1.0)));
+
+        register(EventSpec.of("item.smelted", "玩家从熔炉取出成品", false,
+                List.of(
+                        new PropertySpec("player.name", ExprType.STRING, "玩家名"),
+                        new PropertySpec("item.id", ExprType.STRING, "物品 id"),
+                        new PropertySpec("count", ExprType.NUMBER, "数量")),
+                Map.of("player.name", "Steve", "item.id", "minecraft:iron_ingot", "count", 1.0)));
+
+        register(EventSpec.of("entity.death", "任意生物死亡（玩家也会触发）", false,
+                List.of(
+                        new PropertySpec("entity.type", ExprType.STRING, "实体类型"),
+                        new PropertySpec("entity.x", ExprType.NUMBER, "坐标 X"),
+                        new PropertySpec("entity.y", ExprType.NUMBER, "坐标 Y"),
+                        new PropertySpec("entity.z", ExprType.NUMBER, "坐标 Z")),
+                Map.of("entity.type", "minecraft:zombie",
+                        "entity.x", 10.0, "entity.y", 64.0, "entity.z", -3.0)));
+
+        register(EventSpec.of("entity.spawned", "生物进入世界（可取消：取消后不生成）", true,
+                List.of(
+                        new PropertySpec("entity.type", ExprType.STRING, "实体类型"),
+                        new PropertySpec("entity.x", ExprType.NUMBER, "坐标 X"),
+                        new PropertySpec("entity.y", ExprType.NUMBER, "坐标 Y"),
+                        new PropertySpec("entity.z", ExprType.NUMBER, "坐标 Z")),
+                Map.of("entity.type", "minecraft:zombie",
+                        "entity.x", 10.0, "entity.y", 64.0, "entity.z", -3.0)));
     }
 
     private EventRegistry() {
@@ -105,10 +158,12 @@ public final class EventRegistry {
      * that stays NeoForge + Forge; everything else is wired on all three.
      */
     private static Set<String> loadersFor(String id) {
-        if (id.equals("block.placed")) {
-            return Set.of("neoforge", "forge");
-        }
-        return Set.of("neoforge", "fabric", "forge");
+        return switch (id) {
+            // Fabric API has no callback for these, so they stay on the two event-bus loaders.
+            case "block.placed", "block.farmland_trampled", "item.crafted", "item.smelted",
+                 "entity.spawned" -> Set.of("neoforge", "forge");
+            default -> Set.of("neoforge", "fabric", "forge");
+        };
     }
 
     private static void register(EventSpec spec) {

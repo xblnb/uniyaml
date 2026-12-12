@@ -121,6 +121,28 @@ final class FabricEvents {
             values.put("level.dimension", world.dimension().location().toString());
             EventRuntime.dispatch("level.tick", values, null, null);
         });
+
+        net.fabricmc.fabric.api.event.player.AttackBlockCallback.EVENT.register(
+                (player, world, hand, pos, direction) -> {
+                    if (!(player instanceof ServerPlayer serverPlayer) || world.isClientSide()) {
+                        return InteractionResult.PASS;
+                    }
+                    Map<String, Object> values = UniYamlFabric.playerValues(serverPlayer);
+                    blockValues(values, world.getBlockState(pos), pos);
+                    boolean[] cancel = {false};
+                    EventRuntime.dispatch("block.left_clicked", values, serverPlayer,
+                            () -> cancel[0] = true);
+                    return cancel[0] ? InteractionResult.FAIL : InteractionResult.PASS;
+                });
+
+        ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+            Map<String, Object> values = new LinkedHashMap<>();
+            values.put("entity.type", BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
+            values.put("entity.x", entity.getX());
+            values.put("entity.y", entity.getY());
+            values.put("entity.z", entity.getZ());
+            EventRuntime.dispatch("entity.death", values, null, null);
+        });
     }
 
     private static void blockValues(Map<String, Object> values, BlockState state, BlockPos pos) {

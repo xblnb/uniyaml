@@ -270,14 +270,20 @@ that actually dispatch it (`EventRegistry.loadersFor`), and `/uniyaml status` pr
 | `block.right_clicked` | yes | yes | yes | yes |
 | `block.break` | yes | yes | yes | yes |
 | `block.placed` | yes | **no** | yes | yes |
+| `block.left_clicked` | yes | yes | yes | yes |
+| `block.farmland_trampled` | yes | **no** | yes | yes |
 | `item.right_clicked` | yes | yes | yes | yes |
+| `item.crafted` | yes | **no** | yes | no |
+| `item.smelted` | yes | **no** | yes | no |
 | `entity.hurt` | yes | yes | yes | yes |
+| `entity.death` | yes | yes | yes | no |
+| `entity.spawned` | yes | **no** | yes | yes |
 | `level.tick` | yes | yes | yes | no |
 | `server.started` | yes | yes | yes | no |
 
-Fabric has no block-place callback in its API, so `block.placed` is the single gap. When a script
-subscribes to an event the current loader does not dispatch, the reload reports **UY161** instead of
-silently never firing.
+Fabric's API has no callback for block placement, farmland trampling, crafting, smelting or entity
+join, so those events are NeoForge + Forge only. When a script subscribes to an event the current
+loader does not dispatch, the reload reports **UY161** instead of silently never firing.
 
 Regression guard: `tools/lint.ps1 --events-matrix-check` keeps the declared matrix consistent
 (no event without a loader, no unknown loader name, `block.placed` may not claim Fabric, and every
