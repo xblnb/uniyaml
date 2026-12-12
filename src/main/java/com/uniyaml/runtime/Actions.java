@@ -131,6 +131,7 @@ public final class Actions {
         net.minecraft.commands.CommandSourceStack source = player != null
                 ? player.createCommandSourceStack()
                 : server.createCommandSourceStack();
+        com.uniyaml.UniYamlCommon.LOGGER.debug("UniYAML: 执行命令 [{}]", command);
         try {
             var parsed = server.getCommands().getDispatcher().parse(command, source);
             int result;

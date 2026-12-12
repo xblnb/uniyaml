@@ -146,6 +146,7 @@ public final class UniYamlCommand {
     /** {@code /uniyaml blocks <id>}: effective properties after blocks_patch. */
     private static int blocks(CommandContext<CommandSourceStack> context) {
         String id = StringArgumentType.getString(context, "id");
+        com.uniyaml.UniYamlCommon.LOGGER.info("UniYAML: blocks 命令收到 {}", id);
         var location = net.minecraft.resources.ResourceLocation.tryParse(id);
         if (location == null
                 || !net.minecraft.core.registries.BuiltInRegistries.BLOCK.containsKey(location)) {
@@ -160,7 +161,7 @@ public final class UniYamlCommand {
         String line = "UniYAML: " + id + " hardness=" + hardness + " light=" + light;
         com.uniyaml.UniYamlCommon.LOGGER.info(line);
         context.getSource().sendSuccess(() -> Component.literal(line), false);
-        return 1;
+        return (int) Math.round(hardness * 100);
     }
 
     private static int hand(CommandContext<CommandSourceStack> context) {
