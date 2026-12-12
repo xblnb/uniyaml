@@ -64,6 +64,40 @@ public final class CommonHooks {
                 + server.getRecipeManager().getRecipes().size();
     }
 
+    /**
+     * Prints what the item patches actually became, so "did my patch land" is answerable from the
+     * log without opening the game. Only the first few are shown to keep it quiet.
+     */
+    private static void logAppliedItemPatches() {
+        try {
+            var patches = ItemPatchBootstrap.load(
+                    Platforms.get().configDir().resolve("uniyaml/scripts"));
+            int shown = 0;
+            for (var patch : patches) {
+                if (shown >= 3) {
+                    break;
+                }
+                shown++;
+                if (patch.tag()) {
+                    com.uniyaml.UniYamlCommon.LOGGER.info("UniYAML: items_patch {}（标签，应用到所有成员）", patch.id());
+                    continue;
+                }
+                net.minecraft.resources.ResourceLocation id =
+                        net.minecraft.resources.ResourceLocation.tryParse(patch.id());
+                if (id == null) {
+                    continue;
+                }
+                net.minecraft.world.item.Item item =
+                        net.minecraft.core.registries.BuiltInRegistries.ITEM.get(id);
+                net.minecraft.world.item.ItemStack probe = new net.minecraft.world.item.ItemStack(item);
+                com.uniyaml.UniYamlCommon.LOGGER.info("UniYAML: items_patch {} -> stack={} damage={} rarity={}",
+                        patch.id(), probe.getMaxStackSize(), probe.getMaxDamage(), probe.getRarity());
+            }
+        } catch (Throwable ignored) {
+            // a missing snapshot of patches must never break startup
+        }
+    }
+
     public static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
         UniYamlCommand.register(dispatcher);
     }
@@ -82,6 +116,7 @@ public final class CommonHooks {
     public static void onServerStarted(MinecraftServer server, boolean contractsRefreshed) {
         // Export the snapshot first: reload-time reference checks use it.
         exportSnapshots(server);
+        logAppliedItemPatches();
 
         com.uniyaml.runtime.VariableStore.load(server);
 

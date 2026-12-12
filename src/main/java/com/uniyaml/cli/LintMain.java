@@ -65,6 +65,7 @@ public final class LintMain {
         boolean worldgenCheck = false;
     boolean structureCheck = false;
     boolean functionCheck = false;
+    boolean itemsPatchCheck = false;
         boolean diagCheck = false;
         boolean apiCheck = false;
         boolean itemsCheck = false;
@@ -115,6 +116,7 @@ public final class LintMain {
                 case "--worldgen-check" -> worldgenCheck = true;
                 case "--structure-check" -> structureCheck = true;
                 case "--function-check" -> functionCheck = true;
+                case "--items-patch-check" -> itemsPatchCheck = true;
                 case "--diag-check" -> diagCheck = true;
                 case "--api-check" -> apiCheck = true;
                 case "--items-check" -> itemsCheck = true;
@@ -419,6 +421,16 @@ public final class LintMain {
             return;
         }
 
+        if (patchCheck) {
+            runPatchCheck(out);
+            return;
+        }
+
+        if (itemsPatchCheck) {
+            runItemsPatchCheck(out);
+            return;
+        }
+
         if (diagCheck) {
             runDiagCheck(out);
             return;
@@ -426,11 +438,6 @@ public final class LintMain {
 
         if (tagsCheck) {
             runTagsCheck(out);
-            return;
-        }
-
-        if (patchCheck) {
-            runPatchCheck(out);
             return;
         }
 
@@ -1777,6 +1784,91 @@ public final class LintMain {
         out.println("已生成示例脚本: " + file);
         out.println("下一步：把 result.count 从 1 改成 4，然后在游戏里执行 /uniyaml reload");
         out.println("离线检查：.\\tools\\lint.ps1 " + dir);
+    }
+
+    private static void runItemsPatchCheck(PrintStream out) {
+        int failures = 0;
+        out.println("\n== 物品补丁自检 ==");
+
+        String script = String.join("\n",
+                "items_patch:",
+                "  minecraft:iron_sword:",
+                "    max_damage: 800",
+                "    rarity: rare",
+                "    glint: true",
+                "  \"#c:tools/swords\":",
+                "    max_stack_size: 1",
+                "  minecraft:golden_apple:",
+                "    food:",
+                "      nutrition: 8",
+                "      saturation: 9",
+                "      always_edible: true",
+                "") + "\n";
+        var compiled = compileYaml("patches.yaml", script);
+        var diagnostics = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        diagnostics.addAll(compiled.diagnostics());
+        var patches = patchesOf(compiled.instructions());
+
+        failures += check(patches.size() == 3, "三条补丁都被解析", out);
+        var sword = patches.get("minecraft:iron_sword");
+        failures += check(sword != null && Integer.valueOf(800).equals(sword.maxDamage())
+                && "rare".equals(sword.rarity()) && Boolean.TRUE.equals(sword.glint()),
+                "普通物品补丁的字段", out);
+        var tag = patches.get("#c:tools/swords");
+        failures += check(tag != null && tag.tag() && "c:tools/swords".equals(tag.id())
+                && Integer.valueOf(1).equals(tag.maxStackSize()), "标签补丁去掉 # 并标记为 tag", out);
+        var apple = patches.get("minecraft:golden_apple");
+        failures += check(apple != null && apple.food() != null
+                && apple.food().nutrition() == 8 && apple.food().alwaysEdible(),
+                "food 块解析", out);
+        failures += check(diagnostics.stream().noneMatch(com.uniyaml.core.Diagnostic::isError),
+                "合法补丁不产生错误", out);
+
+        String bad = String.join("\n",
+                "items_patch:",
+                "  Iron Sword:",
+                "    max_damage: 10",
+                "  minecraft:stone:",
+                "    max_damge: 10",
+                "  minecraft:dirt:",
+                "    max_stack_size: 999",
+                "  minecraft:diamond:",
+                "    rarity: legendary",
+                "  minecraft:stick:",
+                "    # 什么也没写",
+                "") + "\n";
+        var badCompiled = compileYaml("bad-patches.yaml", bad);
+        var badDiagnostics = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        badDiagnostics.addAll(badCompiled.diagnostics());
+        failures += check(hasCode(badDiagnostics, "UY150"), "非法物品 id 报 UY150", out);
+        failures += check(hasCode(badDiagnostics, "UY002"), "字段拼错报 UY002", out);
+        failures += check(hasCode(badDiagnostics, "UY151"), "越界与非法 rarity 报 UY151", out);
+        failures += check(patchesOf(badCompiled.instructions()).size() == 0,
+                "非法补丁不会被收进目录", out);
+
+        if (failures == 0) {
+            out.println("物品补丁自检: 全部通过（0 项失败）");
+        } else {
+            out.println("物品补丁自检: " + failures + " 项失败");
+            System.exit(1);
+        }
+    }
+
+    private static java.util.Map<String, com.uniyaml.core.content.ItemPatch> patchesOf(
+            java.util.List<com.uniyaml.core.Instruction> instructions) {
+        java.util.Map<String, com.uniyaml.core.content.ItemPatch> patches = new java.util.LinkedHashMap<>();
+        for (var instruction : instructions) {
+            if (!"items_patch".equals(instruction.directive())
+                    || !(instruction.value() instanceof java.util.Map<?, ?> map)) {
+                continue;
+            }
+            for (var entry : map.entrySet()) {
+                if (entry.getValue() instanceof com.uniyaml.core.content.ItemPatch patch) {
+                    patches.put(String.valueOf(entry.getKey()), patch);
+                }
+            }
+        }
+        return patches;
     }
 
     private static void runFunctionCheck(PrintStream out) {

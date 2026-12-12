@@ -40,6 +40,10 @@ public final class NeoForgePlatform implements Platform {
         this.modBus = modEventBus;
         CommonHooks.detectTargetVersion();
 
+        // items_patch: components are attached before the server exists, so this cannot wait for a
+        // resource reload; the listener reads the scripts and applies the patches in one pass.
+        modEventBus.addListener(NeoForgeItemPatches::apply);
+
         ContentBootstrap.Content content =
                 ContentBootstrap.load(configDir().resolve("uniyaml/scripts"));
         StartupContent.set(content);

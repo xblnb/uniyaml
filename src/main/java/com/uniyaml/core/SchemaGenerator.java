@@ -211,6 +211,37 @@ public final class SchemaGenerator {
                 schema.put("type", "array");
                 schema.put("items", single);
             }
+            case ITEM_PATCHES -> {
+                Map<String, Object> food = new LinkedHashMap<>();
+                food.put("type", "object");
+                food.put("additionalProperties", false);
+                food.put("properties", Map.of(
+                        "nutrition", Map.of("type", "integer", "minimum", 0, "maximum", 20),
+                        "saturation", Map.of("type", "number", "minimum", 0, "maximum", 20),
+                        "always_edible", Map.of("type", "boolean"),
+                        "fast_to_eat", Map.of("type", "boolean")));
+
+                Map<String, Object> patch = new LinkedHashMap<>();
+                patch.put("max_stack_size", Map.of("type", "integer", "minimum", 1, "maximum", 99));
+                patch.put("max_damage", Map.of("type", "integer", "minimum", 1, "maximum", 1000000));
+                patch.put("rarity", Map.of("type", "string",
+                        "enum", java.util.List.of("common", "uncommon", "rare", "epic")));
+                patch.put("fire_resistant", Map.of("type", "boolean"));
+                patch.put("glint", Map.of("type", "boolean"));
+                patch.put("food", food);
+
+                Map<String, Object> single = new LinkedHashMap<>();
+                single.put("type", "object");
+                single.put("additionalProperties", false);
+                single.put("properties", patch);
+
+                schema.put("type", "object");
+                schema.put("description", com.uniyaml.core.Docs.fmt(
+                        "键是物品 id 或 #标签；值是覆盖的数据组件（只在 NeoForge 上生效）",
+                        "Keys are item ids or #tags; values are data components to override (NeoForge only)"));
+                schema.put("additionalProperties", single);
+                schema.put("propertyNames", Map.of("pattern", "^#?[a-z0-9_.-]+:[a-z0-9_./-]+$"));
+            }
         }
         return schema;
     }

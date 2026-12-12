@@ -1,0 +1,16 @@
+# 物品补丁示例：改已有物品的数据组件（只在 NeoForge 上生效）。
+# 键是物品 id 或 #标签；后写的覆盖先写的。改完要重启游戏（启动期应用一次）。
+items_patch:
+  # 把铁剑改成更耐用的史诗武器
+  minecraft:iron_sword:
+    max_damage: 800
+    rarity: epic
+  # 整类工具都加附魔光效（标签里每个成员）
+  "#c:tools/swords":
+    glint: true
+  # 金苹果改成"更好吃的金苹果"
+  minecraft:golden_apple:
+    food:
+      nutrition: 8
+      saturation: 1.2
+      always_edible: true

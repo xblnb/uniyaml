@@ -41,6 +41,7 @@ public final class UniYamlCommand {
                                 .executes(UniYamlCommand::probe)))
                 .then(Commands.literal("errors").executes(UniYamlCommand::errors))
                 .then(Commands.literal("perf").executes(UniYamlCommand::perf))
+                .then(Commands.literal("hand").executes(UniYamlCommand::hand))
                 .then(Commands.literal("structure")
                         .then(Commands.literal("list").executes(UniYamlCommand::structureList))
                         .then(Commands.literal("test")
@@ -133,6 +134,52 @@ public final class UniYamlCommand {
                 "UniYAML: 已放置 " + def.id() + "（" + written + " 格，" + def.sizeText() + "）",
                 "UniYAML: placed " + def.id() + " (" + written + " blocks, " + def.sizeText() + ")")), true);
         return written;
+    }
+
+    /**
+     * {@code /uniyaml hand}: the item in the main hand as a ready-to-paste {@code items_patch}
+     * block, the same idea as KubeJS' {@code /kjs hand}.
+     */
+    private static int hand(CommandContext<CommandSourceStack> context) {
+        net.minecraft.server.level.ServerPlayer player = context.getSource().getPlayer();
+        if (player == null) {
+            context.getSource().sendFailure(Component.literal(com.uniyaml.core.Docs.fmt(
+                    "UniYAML: 需要玩家执行", "UniYAML: run this as a player")));
+            return 0;
+        }
+        net.minecraft.world.item.ItemStack stack = player.getMainHandItem();
+        if (stack.isEmpty()) {
+            context.getSource().sendFailure(Component.literal(com.uniyaml.core.Docs.fmt(
+                    "UniYAML: 主手没有物品", "UniYAML: the main hand is empty")));
+            return 0;
+        }
+        net.minecraft.resources.ResourceLocation id =
+                net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
+        context.getSource().sendSuccess(() -> Component.literal(
+                "UniYAML: " + id + " x" + stack.getCount() + "  " + stack.getHoverName().getString()
+                        + com.uniyaml.core.Docs.fmt("（照抄下面改成你要的数值）",
+                        " (copy below and change the numbers)")), false);
+        context.getSource().sendSuccess(() -> Component.literal("items_patch:"), false);
+        context.getSource().sendSuccess(() -> Component.literal("  " + id + ":"), false);
+        context.getSource().sendSuccess(() -> Component.literal(
+                "    max_stack_size: " + stack.getMaxStackSize()), false);
+        if (stack.getMaxDamage() > 0) {
+            context.getSource().sendSuccess(() -> Component.literal(
+                    "    max_damage: " + stack.getMaxDamage()), false);
+        }
+        context.getSource().sendSuccess(() -> Component.literal(
+                "    rarity: " + stack.getRarity().name().toLowerCase(java.util.Locale.ROOT)), false);
+        if (stack.getComponents().has(net.minecraft.core.component.DataComponents.FIRE_RESISTANT)) {
+            context.getSource().sendSuccess(() -> Component.literal("    fire_resistant: true"), false);
+        }
+        String tags = stack.getItem().builtInRegistryHolder().tags()
+                .map(tag -> "#" + tag.location())
+                .sorted()
+                .collect(java.util.stream.Collectors.joining(", "));
+        if (!tags.isEmpty()) {
+            context.getSource().sendSuccess(() -> Component.literal("    # " + tags), false);
+        }
+        return 1;
     }
 
     /** {@code /uniyaml perf}: our per-tick cost and the heap, so "is the stutter ours" has an answer. */

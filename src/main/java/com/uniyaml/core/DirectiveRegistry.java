@@ -255,6 +255,23 @@ public final class DirectiveRegistry {
                           - uniyaml:blast_stack
                         """));
 
+        registry.register(Directive.scalar("items_patch", ValueKind.ITEM_PATCHES,
+                com.uniyaml.core.Docs.fmt(
+                        "修改已存在的物品（原版或任何 mod）：键是物品 id 或 #标签，值是要覆盖的数据组件"
+                                + "（max_stack_size / max_damage / rarity / fire_resistant / glint / food）。"
+                                + "后写的覆盖先写的；只在 NeoForge 上生效。",
+                        "Modify an existing item (vanilla or any mod): keys are item ids or #tags, values are data "
+                                + "components to override (max_stack_size / max_damage / rarity / fire_resistant / glint / "
+                                + "food). Later entries win; only applied on NeoForge."),
+                """
+                        items_patch:
+                          minecraft:iron_sword:
+                            max_damage: 800
+                            rarity: rare
+                          "#c:tools/swords":
+                            max_stack_size: 1
+                        """));
+
         return registry;
     }
 

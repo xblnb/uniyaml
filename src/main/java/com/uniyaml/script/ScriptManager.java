@@ -44,11 +44,11 @@ public final class ScriptManager {
     private final Map<String, ScriptHandler> handlers = new LinkedHashMap<>();
 
     /**
-     * Directives whose data is consumed by {@code StructureCatalog} (a whole-workspace pass), so
-     * no runtime handler runs for them; without this they would report "no executor".
+     * Directives whose data is consumed elsewhere (whole-workspace passes or the startup component
+     * event), so no runtime handler runs for them; without this they would report "no executor".
      */
-    private static final java.util.Set<String> STRUCTURE_DIRECTIVES =
-            java.util.Set.of("structures", "structures_patch", "structures_remove");
+    private static final java.util.Set<String> DATA_HANDLED_DIRECTIVES =
+            java.util.Set.of("structures", "structures_patch", "structures_remove", "items_patch");
     private final Map<Path, CompiledScript> scripts = new LinkedHashMap<>();
 
     private List<Diagnostic> lastDiagnostics = List.of();
@@ -238,7 +238,7 @@ public final class ScriptManager {
 
             for (Instruction instruction : compiled.instructions()) {
                 if (com.uniyaml.core.DatapackEmitter.DATA_DIRECTIVES.contains(instruction.directive())
-                        || STRUCTURE_DIRECTIVES.contains(instruction.directive())) {
+                        || DATA_HANDLED_DIRECTIVES.contains(instruction.directive())) {
                     continue;
                 }
 

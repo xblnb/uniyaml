@@ -11,6 +11,7 @@ Start here if you are new to UniYAML.
 
 ## Content
 
+- [patches.md](patches.md) — modify existing items with `items_patch:`
 - [functions.md](functions.md) — compile-time functions and the shape generators
 - [structures.md](structures.md) — multiblock machines and rituals: patterns, patches, removal
 - [special-recipes.md](special-recipes.md) — recipe shorthands and special cases

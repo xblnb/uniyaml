@@ -35,6 +35,8 @@ recipes:
 - **Multiblocks as data** — describe a machine or ritual shape with any mod's blocks, tags
   and states, patch an existing pattern, or remove it. One matcher decides in the editor and
   in game.
+- **Patch what a mod already ships** — change stack size, durability, rarity, food or glint of
+  any existing item from YAML, and `/uniyaml hand` writes the patch for the item you hold.
 - **Checked while you type** — completion, diagnostics, references, rename and quick
   fixes from a real language server, backed by snapshots so the game is optional.
 - **Measured contracts** — one command probes every recipe type against the game's own
