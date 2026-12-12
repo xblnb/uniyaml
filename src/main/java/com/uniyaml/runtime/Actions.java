@@ -40,11 +40,8 @@ public final class Actions {
                 ServerPlayer player = player(context, call);
                 player.hurt(player.damageSources().generic(), (float) decimal(call, "amount", 1));
             }
-            case "run_command" -> {
-                ServerPlayer player = player(context, call);
-                player.getServer().getCommands()
-                        .performPrefixedCommand(player.createCommandSourceStack(), text(call, "command"));
-            }
+            case "run_command" -> run(context, text(call, "command"), call);
+            case "run_function" -> run(context, "function " + text(call, "id"), call);
             case "sound" -> {
                 ServerPlayer player = player(context, call);
                 SoundEvent sound = BuiltInRegistries.SOUND_EVENT.get(com.uniyaml.compat.Ids.parse(text(call, "id")));
@@ -115,6 +112,37 @@ public final class Actions {
             }            case "log" -> LOGGER.info("[UniYAML] {}", render(context, text(call, "text")));
             case "cancel" -> context.cancel();
             default -> LOGGER.warn("UniYAML: 未知动作 `{}`（编译期应已拦截）", call.id());
+        }
+    }
+
+    /**
+     * Runs one command (or {@code function <id>}) as the player, captures the integer result and
+     * optionally stores it, so a condition can read {@code vars.name} afterwards.
+     */
+    private static void run(EventContext context, String command, EventBinding.ActionCall call) {
+        ServerPlayer player = player(context, call);
+        net.minecraft.server.MinecraftServer server = player.getServer();
+        if (server == null) {
+            throw new IllegalStateException("动作 `" + call.id() + "` 需要服务端上下文");
+        }
+        net.minecraft.commands.CommandSourceStack source = player.createCommandSourceStack();
+        try {
+            var parsed = server.getCommands().getDispatcher().parse(command, source);
+            int result = server.getCommands().getDispatcher().execute(parsed);
+            Object store = call.fields().get("store");
+            if (store != null) {
+                String name = String.valueOf(store);
+                if (name.startsWith("pvar.")) {
+                    com.uniyaml.core.vars.PlayerVariables.INSTANCE.set(uuid(player),
+                            name.substring("pvar.".length()), result);
+                    com.uniyaml.runtime.VariableStore.markDirty();
+                } else {
+                    com.uniyaml.core.vars.Variables.INSTANCE.set(name, result);
+                }
+            }
+        } catch (Exception e) {
+            throw new IllegalArgumentException(
+                    "命令执行失败: " + command + "（" + e.getMessage() + "）", e);
         }
     }
 

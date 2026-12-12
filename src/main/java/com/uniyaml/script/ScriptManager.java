@@ -273,6 +273,7 @@ public final class ScriptManager {
                 com.uniyaml.core.structure.StructureCatalog.build(allInstructions, diagnostics));
 
         Map<String, String> generated = com.uniyaml.core.DatapackEmitter.emit(allInstructions, diagnostics);
+        validateFunctionBodies(allInstructions, server, diagnostics);
         java.util.List<com.uniyaml.core.patch.RecipePatch> recipePatches = new java.util.ArrayList<>();
         for (com.uniyaml.core.Instruction instruction : allInstructions) {
             if ("recipes_patch".equals(instruction.directive())
@@ -397,6 +398,50 @@ public final class ScriptManager {
             LOGGER.warn(com.uniyaml.core.Docs.fmt("UniYAML: 写出阶段清单失败", "UniYAML: failed to write the phase manifest"), e);
         }
     }
+    /**
+     * Parses every emitted {@code .mcfunction} line with the server's command dispatcher, so an
+     * unknown command or a bad argument is reported with the function path and line instead of
+     * failing silently at runtime. This is the one static check a command body can have.
+     */
+    private static void validateFunctionBodies(List<Instruction> instructions,
+                                               MinecraftServer server,
+                                               List<Diagnostic> diagnostics) {
+        if (server == null) {
+            return;
+        }
+        var dispatcher = server.getCommands().getDispatcher();
+        var source = server.createCommandSourceStack();
+        for (Instruction instruction : instructions) {
+            if (!"datapack".equals(instruction.directive())
+                    || !(instruction.value() instanceof Map<?, ?> files)) {
+                continue;
+            }
+            for (var entry : files.entrySet()) {
+                String path = String.valueOf(entry.getKey());
+                if (!path.endsWith(".mcfunction")) {
+                    continue;
+                }
+                String[] lines = String.valueOf(entry.getValue()).split("\n", -1);
+                for (int i = 0; i < lines.length; i++) {
+                    String line = lines[i].trim();
+                    if (line.isEmpty() || line.startsWith("#")) {
+                        continue;
+                    }
+                    try {
+                        dispatcher.parse(line, source);
+                    } catch (Exception e) {
+                        diagnostics.add(Diagnostic.warning("UY160", instruction.span(),
+                                        com.uniyaml.core.Docs.fmt("函数里的命令无法解析：", "A function command does not parse: ")
+                                                + path + com.uniyaml.core.Docs.fmt(" 第 ", " line ") + (i + 1)
+                                                + com.uniyaml.core.Docs.fmt(" 行 `", " `") + line + "`")
+                                .withHint(com.uniyaml.core.Docs.fmt("命令名或参数写错了：", "Wrong command or argument: ")
+                                        + e.getMessage()));
+                    }
+                }
+            }
+        }
+    }
+
     private static void warnOnContentDrift(List<Instruction> instructions, Path dir, List<Diagnostic> diagnostics) {
         Set<String> items = new LinkedHashSet<>();
         Set<String> blocks = new LinkedHashSet<>();

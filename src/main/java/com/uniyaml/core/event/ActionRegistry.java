@@ -29,7 +29,14 @@ public final class ActionRegistry {
                 FieldSpec.required("amount", ValueKind.FLOAT, "伤害量（点）")));
 
         register(ActionSpec.of("run_command", "以玩家身份执行命令",
-                FieldSpec.required("command", ValueKind.STRING, "不带前导 / 的命令")));
+                FieldSpec.required("command", ValueKind.STRING, "不带前导 / 的命令"),
+                FieldSpec.optional("store", ValueKind.STRING,
+                        "把命令的整数结果写进变量（写 name 或 pvar.name），条件里用 vars.name 读")));
+
+        register(ActionSpec.of("run_function", "调用一个数据包函数（自己的或任何数据包的）",
+                FieldSpec.required("id", ValueKind.STRING, "函数 id，例如 uniyaml:start_ritual"),
+                FieldSpec.optional("store", ValueKind.STRING,
+                        "把函数的整数结果写进变量（写 name 或 pvar.name）")));
 
         register(ActionSpec.of("sound", "播放音效",
                 FieldSpec.required("id", ValueKind.STRING, "音效 id"),

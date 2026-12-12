@@ -1,0 +1,26 @@
+# 动作函数（命令函数）示例：.mcfunction 是数据包里的"函数"，事件可以调用它。
+# 一条命令一行；也可以写成块字符串。加载时会用游戏自己的命令表解析每一行，写错报到行号。
+datapack:
+  data/uniyaml/function/ritual_start.mcfunction:
+    - "effect give @a[distance=..10] minecraft:regeneration 10 1"
+    - "particle minecraft:end_rod ~ ~1 ~ 2 2 2 0 40"
+    - "say 仪式开始了"
+
+  # 块字符串形式，注释用 #
+  data/uniyaml/function/announce.mcfunction: |
+    # 对 10 格内的玩家发标题
+    title @a[distance=..10] title {"text":"Ring armed","color":"gold"}
+    playsound minecraft:block.beacon.activate master @a[distance=..10]
+
+on:
+  - event: block.right_clicked
+    when: ["block.id == \"minecraft:beacon\""]
+    do:
+      # 调用上面定义的函数（也可以调任何数据包里的函数，例如 minecraft:foo）
+      - run_function: {id: uniyaml:ritual_start}
+      - run_function: {id: uniyaml:announce}
+      # 命令的整数结果可以存进变量，后面的动作用 ${vars.x} 读
+      - run_command:
+          command: "execute if entity @a[distance=..10]"
+          store: nearby_players
+      - message: "&e附近玩家: ${vars.nearby_players}"
