@@ -52,7 +52,7 @@ public final class EventRegistry {
                         new PropertySpec("entity.health", ExprType.NUMBER, "受伤前血量")),
                 Map.of("entity.type", "minecraft:zombie", "entity.health", 7.0)));
 
-        register(EventSpec.of("level.tick", "每个游戏刻（已定义、暂未接线）", false, false,
+        register(EventSpec.of("level.tick", "每个游戏刻（按维度触发）", false,
                 List.of(
                         new PropertySpec("level.time", ExprType.NUMBER, "世界时间"),
                         new PropertySpec("level.dimension", ExprType.STRING, "维度 id")),
@@ -96,8 +96,24 @@ public final class EventRegistry {
     private EventRegistry() {
     }
 
+    /**
+     * Which loaders dispatch each event. This is a claim about the wiring in
+     * {@code neoforge/NeoForgeEventHooks}, {@code fabric/.../FabricEvents} and
+     * {@code forge/.../ForgeEvents}; {@code --events-check} keeps the shape honest.
+     *
+     * <p>Fabric has no block-place callback in its API, so {@code block.placed} is the one event
+     * that stays NeoForge + Forge; everything else is wired on all three.
+     */
+    private static Set<String> loadersFor(String id) {
+        if (id.equals("block.placed")) {
+            return Set.of("neoforge", "forge");
+        }
+        return Set.of("neoforge", "fabric", "forge");
+    }
+
     private static void register(EventSpec spec) {
-        EVENTS.put(spec.id(), spec);
+        EVENTS.put(spec.id(), new EventSpec(spec.id(), spec.doc(), spec.cancellable(),
+                loadersFor(spec.id()), spec.properties(), spec.sampleValues()));
     }
 
     public static Optional<EventSpec> get(String id) {

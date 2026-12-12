@@ -266,6 +266,7 @@ public final class ScriptManager {
             allInstructions.addAll(compiled.instructions());
         }
         warnOnContentDrift(allInstructions, dir, diagnostics);
+        warnUnsupportedEvents(allInstructions, diagnostics);
 
         // Multiblock patterns are data for the runtime, not datapack files: build them once per
         // reload so the commands and (later) the controller block see the same definitions.
@@ -438,6 +439,44 @@ public final class ScriptManager {
                                         + e.getMessage()));
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * Warns when a script subscribes to an event the current loader does not dispatch. Without this
+     * the binding would silently never fire, which is the worst failure mode for a data language.
+     */
+    private static void warnUnsupportedEvents(List<Instruction> instructions,
+                                              List<Diagnostic> diagnostics) {
+        String loader;
+        try {
+            loader = com.uniyaml.platform.Platforms.get().loaderId();
+        } catch (Throwable ignored) {
+            return;
+        }
+        for (Instruction instruction : instructions) {
+            if (!"on".equals(instruction.directive())
+                    || !(instruction.value() instanceof List<?> bindings)) {
+                continue;
+            }
+            for (Object value : bindings) {
+                if (!(value instanceof com.uniyaml.core.event.EventBinding binding)) {
+                    continue;
+                }
+                var spec = com.uniyaml.core.event.EventRegistry.get(binding.eventId());
+                if (spec.isEmpty() || spec.get().supports(loader)) {
+                    continue;
+                }
+                diagnostics.add(Diagnostic.warning("UY161", binding.span(),
+                                com.uniyaml.core.Docs.fmt("事件 `", "Event `") + binding.eventId()
+                                        + com.uniyaml.core.Docs.fmt("` 在 ", "` is not dispatched on ")
+                                        + loader + com.uniyaml.core.Docs.fmt(" 上不会触发（支持: ",
+                                        "` (supported by: ")
+                                        + String.join(", ", spec.get().loaders()) + "）")
+                        .withHint(com.uniyaml.core.Docs.fmt(
+                                "换一个支持的加载器，或用 run_command / run_function 触发",
+                                "Use a supported loader, or trigger it with run_command / run_function")));
             }
         }
     }

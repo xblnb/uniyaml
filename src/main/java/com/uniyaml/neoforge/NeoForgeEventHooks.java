@@ -29,6 +29,17 @@ public final class NeoForgeEventHooks {
     }
 
     @SubscribeEvent
+    public static void onLevelTick(net.neoforged.neoforge.event.tick.LevelTickEvent.Post event) {
+        if (event.getLevel().isClientSide()) {
+            return;
+        }
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("level.time", (double) event.getLevel().getGameTime());
+        values.put("level.dimension", event.getLevel().dimension().location().toString());
+        EventRuntime.dispatch("level.tick", values, null, null);
+    }
+
+    @SubscribeEvent
     public static void onServerStopping(net.neoforged.neoforge.event.server.ServerStoppingEvent event) {
         com.uniyaml.runtime.VariableStore.save();
     }

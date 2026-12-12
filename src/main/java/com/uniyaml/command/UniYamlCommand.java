@@ -169,9 +169,6 @@ public final class UniYamlCommand {
         }
         context.getSource().sendSuccess(() -> Component.literal(
                 "    rarity: " + stack.getRarity().name().toLowerCase(java.util.Locale.ROOT)), false);
-        if (stack.getComponents().has(net.minecraft.core.component.DataComponents.FIRE_RESISTANT)) {
-            context.getSource().sendSuccess(() -> Component.literal("    fire_resistant: true"), false);
-        }
         String tags = stack.getItem().builtInRegistryHolder().tags()
                 .map(tag -> "#" + tag.location())
                 .sorted()

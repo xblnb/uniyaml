@@ -254,6 +254,35 @@ Version matrix:
 M5 is the real moat here: **the same YAML behaves identically on every loader**, which is
 exactly what KubeJS cannot offer today.
 
+## Event matrix
+
+Events are the one place where the three loaders genuinely differ, because each loader registers
+callbacks its own way. The YAML is identical; the wiring is not. Every event declares the loaders
+that actually dispatch it (`EventRegistry.loadersFor`), and `/uniyaml status` prints the same table.
+
+| Event | NeoForge | Fabric | Forge | Cancellable |
+| --- | --- | --- | --- | --- |
+| `player.logged_in` | yes | yes | yes | no |
+| `player.logged_out` | yes | yes | yes | no |
+| `player.respawn` | yes | yes | yes | no |
+| `player.death` | yes | yes | yes | yes |
+| `player.chat` | yes | yes | yes | yes |
+| `block.right_clicked` | yes | yes | yes | yes |
+| `block.break` | yes | yes | yes | yes |
+| `block.placed` | yes | **no** | yes | yes |
+| `item.right_clicked` | yes | yes | yes | yes |
+| `entity.hurt` | yes | yes | yes | yes |
+| `level.tick` | yes | yes | yes | no |
+| `server.started` | yes | yes | yes | no |
+
+Fabric has no block-place callback in its API, so `block.placed` is the single gap. When a script
+subscribes to an event the current loader does not dispatch, the reload reports **UY161** instead of
+silently never firing.
+
+Regression guard: `tools/lint.ps1 --events-matrix-check` keeps the declared matrix consistent
+(no event without a loader, no unknown loader name, `block.placed` may not claim Fabric, and every
+declared property has a sample value).
+
 ## Risks
 
 | Risk | Mitigation |

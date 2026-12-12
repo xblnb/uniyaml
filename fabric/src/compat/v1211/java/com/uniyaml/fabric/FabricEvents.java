@@ -6,9 +6,11 @@ import java.util.Map;
 import com.uniyaml.runtime.EventRuntime;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -16,11 +18,16 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** Fabric event wiring. */
+/**
+ * Fabric event wiring.
+ *
+ * <p>Every dispatch that has a cancellable Fabric callback passes a cancel action, so {@code cancel}
+ * behaves the same as on NeoForge. {@code block.placed} has no Fabric API callback, so it stays
+ * NeoForge-only and the loader reports it as unsupported instead of silently doing nothing.
+ */
 final class FabricEvents {
 
     private FabricEvents() {
@@ -37,52 +44,82 @@ final class FabricEvents {
             EventRuntime.dispatch("player.logged_out", values, handler.player, null);
         });
 
-        ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
-            if (entity instanceof ServerPlayer player) {
-                Map<String, Object> values = UniYamlFabric.playerValues(player);
-                values.put("player.x", player.getX());
-                EventRuntime.dispatch("player.death", values, player, null);
+        // ALLOW_DEATH (not AFTER_DEATH) so "cancel" can keep the player alive, like NeoForge.
+        ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) -> {
+            if (!(entity instanceof ServerPlayer player)) {
+                return true;
             }
+            Map<String, Object> values = UniYamlFabric.playerValues(player);
+            values.put("player.x", player.getX());
+            boolean[] allow = {true};
+            EventRuntime.dispatch("player.death", values, player, () -> allow[0] = false);
+            return allow[0];
         });
 
-        ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, base, applied, blocked) -> {
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
             Map<String, Object> values = new LinkedHashMap<>();
             values.put("entity.type", BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
             values.put("entity.health", (double) entity.getHealth());
             ServerPlayer player = entity instanceof ServerPlayer serverPlayer ? serverPlayer : null;
-            EventRuntime.dispatch("entity.hurt", values, player, null);
+            boolean[] allow = {true};
+            EventRuntime.dispatch("entity.hurt", values, player, () -> allow[0] = false);
+            return allow[0];
         });
 
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) ->
                 EventRuntime.dispatch("player.respawn", UniYamlFabric.playerValues(newPlayer),
                         newPlayer, null));
 
-        PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, blockEntity) -> {
-            if (player instanceof ServerPlayer serverPlayer) {
-                Map<String, Object> values = UniYamlFabric.playerValues(serverPlayer);
-                blockValues(values, state, pos);
-                EventRuntime.dispatch("block.break", values, serverPlayer, null);
+        PlayerBlockBreakEvents.BEFORE.register((world, player, pos, state, blockEntity) -> {
+            if (!(player instanceof ServerPlayer serverPlayer)) {
+                return true;
             }
+            Map<String, Object> values = UniYamlFabric.playerValues(serverPlayer);
+            blockValues(values, state, pos);
+            boolean[] allow = {true};
+            EventRuntime.dispatch("block.break", values, serverPlayer, () -> allow[0] = false);
+            return allow[0];
         });
 
         UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
-            if (player instanceof ServerPlayer serverPlayer && !world.isClientSide()) {
-                Map<String, Object> values = UniYamlFabric.playerValues(serverPlayer);
-                blockValues(values, world.getBlockState(hit.getBlockPos()), hit.getBlockPos());
-                EventRuntime.dispatch("block.right_clicked", values, serverPlayer, null);
+            if (!(player instanceof ServerPlayer serverPlayer) || world.isClientSide()) {
+                return InteractionResult.PASS;
             }
-            return InteractionResult.PASS;
+            Map<String, Object> values = UniYamlFabric.playerValues(serverPlayer);
+            blockValues(values, world.getBlockState(hit.getBlockPos()), hit.getBlockPos());
+            boolean[] cancel = {false};
+            EventRuntime.dispatch("block.right_clicked", values, serverPlayer, () -> cancel[0] = true);
+            return cancel[0] ? InteractionResult.FAIL : InteractionResult.PASS;
         });
 
         UseItemCallback.EVENT.register((player, world, hand) -> {
-            if (player instanceof ServerPlayer serverPlayer && !world.isClientSide()) {
-                Map<String, Object> values = UniYamlFabric.playerValues(serverPlayer);
-                ItemStack stack = player.getItemInHand(hand == null ? InteractionHand.MAIN_HAND : hand);
-                values.put("item.id", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
-                EventRuntime.dispatch("item.right_clicked", values, serverPlayer, null);
+            ItemStack stack = player.getItemInHand(hand == null ? InteractionHand.MAIN_HAND : hand);
+            if (!(player instanceof ServerPlayer serverPlayer) || world.isClientSide()) {
+                return InteractionResultHolder.pass(stack);
             }
-            return InteractionResultHolder.pass(player.getItemInHand(hand == null
-                    ? InteractionHand.MAIN_HAND : hand));
+            Map<String, Object> values = UniYamlFabric.playerValues(serverPlayer);
+            values.put("item.id", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+            boolean[] cancel = {false};
+            EventRuntime.dispatch("item.right_clicked", values, serverPlayer, () -> cancel[0] = true);
+            return cancel[0] ? InteractionResultHolder.fail(stack) : InteractionResultHolder.pass(stack);
+        });
+
+        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register((message, sender, params) -> {
+            Map<String, Object> values = UniYamlFabric.playerValues(sender);
+            values.put("message", message);
+            boolean[] allow = {true};
+            EventRuntime.dispatch("player.chat", values, sender, () -> allow[0] = false);
+            return allow[0];
+        });
+
+        ServerTickEvents.END_WORLD_TICK.register(world -> {
+            if (world.isClientSide()) {
+                return;
+            }
+            Map<String, Object> values = new LinkedHashMap<>();
+            values.put("level.time", (double) world.getGameTime());
+            values.put("level.dimension", world.dimension().location().toString());
+            EventRuntime.dispatch("level.tick", values, null, null);
         });
     }
 

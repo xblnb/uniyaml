@@ -66,6 +66,7 @@ public final class LintMain {
     boolean structureCheck = false;
     boolean functionCheck = false;
     boolean itemsPatchCheck = false;
+    boolean eventsMatrixCheck = false;
         boolean diagCheck = false;
         boolean apiCheck = false;
         boolean itemsCheck = false;
@@ -117,6 +118,7 @@ public final class LintMain {
                 case "--structure-check" -> structureCheck = true;
                 case "--function-check" -> functionCheck = true;
                 case "--items-patch-check" -> itemsPatchCheck = true;
+                case "--events-matrix-check" -> eventsMatrixCheck = true;
                 case "--diag-check" -> diagCheck = true;
                 case "--api-check" -> apiCheck = true;
                 case "--items-check" -> itemsCheck = true;
@@ -428,6 +430,11 @@ public final class LintMain {
 
         if (itemsPatchCheck) {
             runItemsPatchCheck(out);
+            return;
+        }
+
+        if (eventsMatrixCheck) {
+            runEventsMatrixCheck(out);
             return;
         }
 
@@ -1784,6 +1791,56 @@ public final class LintMain {
         out.println("已生成示例脚本: " + file);
         out.println("下一步：把 result.count 从 1 改成 4，然后在游戏里执行 /uniyaml reload");
         out.println("离线检查：.\\tools\\lint.ps1 " + dir);
+    }
+
+    private static void runEventsMatrixCheck(PrintStream out) {
+        int failures = 0;
+        out.println("\n== 事件表自检 ==");
+
+        var specs = com.uniyaml.core.event.EventRegistry.all();
+        var known = java.util.Set.of("neoforge", "fabric", "forge");
+        failures += check(specs.size() >= 12, "事件表至少 12 条（现在是 " + specs.size() + "）", out);
+
+        var ids = new java.util.LinkedHashSet<String>();
+        boolean unique = true;
+        for (var spec : specs) {
+            unique &= ids.add(spec.id());
+        }
+        failures += check(unique, "事件 id 不重复", out);
+
+        failures += check(specs.stream().allMatch(spec ->
+                        !spec.loaders().isEmpty() && known.containsAll(spec.loaders())),
+                "每个事件至少一个加载器，且只写已知加载器", out);
+
+        var placed = com.uniyaml.core.event.EventRegistry.get("block.placed").orElse(null);
+        failures += check(placed != null && !placed.supports("fabric")
+                        && placed.supports("neoforge") && placed.supports("forge"),
+                "block.placed 不声称支持 Fabric（Fabric 没有放置回调）", out);
+
+        var tick = com.uniyaml.core.event.EventRegistry.get("level.tick").orElse(null);
+        failures += check(tick != null && tick.supports("neoforge") && tick.supports("fabric")
+                        && tick.supports("forge"),
+                "level.tick 三个加载器都声称支持", out);
+
+        failures += check(specs.stream().allMatch(spec ->
+                        spec.sampleValues().keySet().containsAll(spec.properties().stream()
+                                .map(com.uniyaml.core.event.PropertySpec::name).toList())),
+                "每个事件的样例值覆盖全部属性", out);
+
+        var runFunction = com.uniyaml.core.event.ActionRegistry.get("run_function").orElse(null);
+        failures += check(runFunction != null && runFunction.fieldNames().contains("id")
+                        && runFunction.fieldNames().contains("store"),
+                "run_function 有 id 和 store 字段", out);
+        var runCommand = com.uniyaml.core.event.ActionRegistry.get("run_command").orElse(null);
+        failures += check(runCommand != null && runCommand.fieldNames().contains("store"),
+                "run_command 有 store 字段", out);
+
+        if (failures == 0) {
+            out.println("事件表自检: 全部通过（0 项失败，" + specs.size() + " 个事件）");
+        } else {
+            out.println("事件表自检: " + failures + " 项失败");
+            System.exit(1);
+        }
     }
 
     private static void runItemsPatchCheck(PrintStream out) {
