@@ -5,6 +5,7 @@
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1-62B47A?style=flat-square)](https://www.minecraft.net/)
 [![Loaders](https://img.shields.io/badge/Loaders-NeoForge%20%7C%20Fabric%20%7C%20Forge-8A7BE8?style=flat-square)](https://github.com/xblnb/uniyaml/releases)
 [![License](https://img.shields.io/badge/License-MIT-F2A6D9?style=flat-square)](LICENSE)
+[![Discord](<https://img.shields.io/badge/Discord-Join the server-5865F2?style=for-the-badge&logo=discord&logoColor=white>)](https://discord.gg/sg7anjA7T)
 
 ## Introduction
 
