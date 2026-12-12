@@ -231,14 +231,9 @@ public final class EventRegistry {
      * that stays NeoForge + Forge; everything else is wired on all three.
      */
     private static Set<String> loadersFor(String id) {
-        return switch (id) {
-            // Fabric API has no callback for these, so they stay on the two event-bus loaders.
-            case "block.placed", "block.farmland_trampled", "item.crafted", "item.smelted",
-                 "entity.spawned", "player.advancement", "chest.opened", "chest.closed",
-                 "item.picked_up", "item.dropped", "level.explosion" ->
-                    Set.of("neoforge", "forge");
-            default -> Set.of("neoforge", "fabric", "forge");
-        };
+        // Fabric lacks callbacks for about a third of these; they are covered by the mixins in
+        // fabric/src/main/java/com/uniyaml/mixin (see docs/loaders.md for the cancel caveats).
+        return Set.of("neoforge", "fabric", "forge");
     }
 
     private static void register(EventSpec spec) {

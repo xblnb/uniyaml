@@ -4,7 +4,18 @@
   "package": "com.uniyaml.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "MultiPackResourceManagerMixin"
+    "MultiPackResourceManagerMixin",
+    "FarmBlockMixin",
+    "ResultSlotMixin",
+    "FurnaceResultSlotMixin",
+    "ItemEntityMixin",
+    "PlayerDropMixin",
+    "ServerLevelMixin",
+    "LevelExplosionMixin",
+    "AbstractContainerMenuMixin",
+    "ServerPlayerOpenMenuMixin",
+    "BlockItemPlaceMixin",
+    "PlayerAdvancementsMixin"
   ],
   "injectors": {
     "defaultRequire": 1

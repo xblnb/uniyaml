@@ -69,7 +69,7 @@ public final class UniYamlFabric implements ModInitializer {
         FabricEvents.register();
     }
 
-    static Map<String, Object> playerValues(net.minecraft.server.level.ServerPlayer player) {
+    public static Map<String, Object> playerValues(net.minecraft.server.level.ServerPlayer player) {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("player.name", player.getGameProfile().getName());
         values.put("player.health", (double) player.getHealth());

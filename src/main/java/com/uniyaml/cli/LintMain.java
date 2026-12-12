@@ -1812,21 +1812,9 @@ public final class LintMain {
                         !spec.loaders().isEmpty() && known.containsAll(spec.loaders())),
                 "每个事件至少一个加载器，且只写已知加载器", out);
 
-        var placed = com.uniyaml.core.event.EventRegistry.get("block.placed").orElse(null);
-        failures += check(placed != null && !placed.supports("fabric")
-                        && placed.supports("neoforge") && placed.supports("forge"),
-                "block.placed 不声称支持 Fabric（Fabric 没有放置回调）", out);
-
-        for (String gap : java.util.List.of("item.crafted", "item.smelted", "block.farmland_trampled", "entity.spawned", "player.advancement", "chest.opened", "chest.closed", "item.picked_up", "item.dropped", "level.explosion")) {
-            var spec = com.uniyaml.core.event.EventRegistry.get(gap).orElse(null);
-            failures += check(spec != null && !spec.supports("fabric"),
-                    gap + " 不声称支持 Fabric（Fabric 没有对应回调）", out);
-        }
-        for (String everywhere : java.util.List.of("block.left_clicked", "entity.death", "level.loaded", "level.unloaded", "player.dimension_changed", "server.stopping", "player.tick", "player.sleep")) {
-            var spec = com.uniyaml.core.event.EventRegistry.get(everywhere).orElse(null);
-            failures += check(spec != null && spec.supports("neoforge") && spec.supports("fabric")
-                    && spec.supports("forge"), everywhere + " 三个加载器都声称支持", out);
-        }
+        failures += check(specs.stream().allMatch(spec -> spec.supports("neoforge")
+                        && spec.supports("fabric") && spec.supports("forge")),
+                "每个事件三个加载器都声称支持（Fabric 缺口由 mixin 补齐）", out);
         var tick = com.uniyaml.core.event.EventRegistry.get("level.tick").orElse(null);
         failures += check(tick != null && tick.supports("neoforge") && tick.supports("fabric")
                         && tick.supports("forge"),

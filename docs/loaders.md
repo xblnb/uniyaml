@@ -269,33 +269,41 @@ that actually dispatch it (`EventRegistry.loadersFor`), and `/uniyaml status` pr
 | `player.chat` | yes | yes | yes | yes |
 | `block.right_clicked` | yes | yes | yes | yes |
 | `block.break` | yes | yes | yes | yes |
-| `block.placed` | yes | **no** | yes | yes |
+| `block.placed` | yes | yes | yes | yes |
 | `block.left_clicked` | yes | yes | yes | yes |
-| `block.farmland_trampled` | yes | **no** | yes | yes |
+| `block.farmland_trampled` | yes | yes | yes | yes |
 | `item.right_clicked` | yes | yes | yes | yes |
-| `item.crafted` | yes | **no** | yes | no |
-| `item.smelted` | yes | **no** | yes | no |
+| `item.crafted` | yes | yes | yes | no |
+| `item.smelted` | yes | yes | yes | no |
 | `entity.hurt` | yes | yes | yes | yes |
 | `entity.death` | yes | yes | yes | no |
-| `entity.spawned` | yes | **no** | yes | yes |
-| `player.advancement` | yes | **no** | yes | no |
-| `chest.opened` | yes | **no** | yes | no |
-| `chest.closed` | yes | **no** | yes | no |
+| `entity.spawned` | yes | yes | yes | yes |
+| `player.advancement` | yes | yes | yes | no |
+| `chest.opened` | yes | yes | yes | no |
+| `chest.closed` | yes | yes | yes | no |
 | `level.loaded` | yes | yes | yes | no |
 | `level.unloaded` | yes | yes | yes | no |
 | `player.dimension_changed` | yes | yes | yes | no |
-| `item.picked_up` | yes | **no** | yes | yes |
-| `item.dropped` | yes | **no** | yes | yes |
-| `level.explosion` | yes | **no** | yes | no |
+| `item.picked_up` | yes | yes | yes | yes |
+| `item.dropped` | yes | yes | yes | yes |
+| `level.explosion` | yes | yes | yes | no |
 | `player.tick` | yes | yes | yes | no |
 | `player.sleep` | yes | yes | yes | no |
 | `server.stopping` | yes | yes | yes | no |
 | `level.tick` | yes | yes | yes | no |
 | `server.started` | yes | yes | yes | no |
 
-Fabric's API has no callback for block placement, farmland trampling, crafting, smelting or entity
-join, so those events are NeoForge + Forge only. When a script subscribes to an event the current
-loader does not dispatch, the reload reports **UY161** instead of silently never firing.
+Fabric's own API has no callback for eleven of these (placement, farmland trampling, crafting,
+smelting, entity join, advancement, container open/close, pickup, drop, explosion), so they are
+filled by the mixins in abric/src/main/java/com/uniyaml/mixin; the table above is what actually
+dispatches, not what the loader offers.
+
+Cancellation is still loader-dependent: on Fabric only lock.farmland_trampled and
+entity.spawned can cancel (the mixin cancels the vanilla call); the other mixin-backed events are
+observable but a cancel there is a no-op. NeoForge and Forge keep the full semantics.
+
+When a script subscribes to an event the current loader does not dispatch, the reload reports
+**UY161** instead of silently never firing.
 
 Regression guard: `tools/lint.ps1 --events-matrix-check` keeps the declared matrix consistent
 (no event without a loader, no unknown loader name, `block.placed` may not claim Fabric, and every
