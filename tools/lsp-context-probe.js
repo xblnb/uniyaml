@@ -12,6 +12,13 @@ const java = path.join(process.env.JAVA_HOME || '', 'bin', process.platform === 
 
 const work = path.join(root, 'x-lint', 'probe-completion');
 const file = path.join(work, 'config', 'uniyaml', 'scripts', 'p.yaml');
+
+// Fail with the reason instead of a bare "timeout" when the server classes were never built.
+if (!fs.existsSync(classes) || !fs.existsSync(snake)) {
+    console.error('probe: missing ' + (!fs.existsSync(classes) ? classes : snake)
+        + '; run tools\\lsp-build.ps1 and tools\\lint.ps1 once');
+    process.exit(1);
+}
 fs.rmSync(work, { recursive: true, force: true });
 fs.mkdirSync(path.dirname(file), { recursive: true });
 

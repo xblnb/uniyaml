@@ -57,7 +57,9 @@ jobs:
           .\tools\typecheck.ps1
 
       - name: LSP context probe
-        run: node tools\lsp-context-probe.js
+        run: |
+          .\tools\lsp-build.ps1
+          node tools\lsp-context-probe.js
 
       - name: LSP checks (jar, completion, actions, P1 capabilities)
         run: |
