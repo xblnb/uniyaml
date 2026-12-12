@@ -139,7 +139,7 @@ tasks.named('processResources') {
 dependencies {
     implementation "net.neoforged:neoforge:${neo_version}"
     // 编译期用它；同时把类展开进 mod 自身，开发运行与发布 jar 都能加载
-    implementation 'org.yaml:snakeyaml:2.2'
+    compileOnly 'org.yaml:snakeyaml:2.2'
     embedded 'org.yaml:snakeyaml:2.2'
 
     // 共存验证：开发运行时加载 Create（及其运行时依赖），只在 dev 生效

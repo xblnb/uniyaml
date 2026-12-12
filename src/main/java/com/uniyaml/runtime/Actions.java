@@ -120,19 +120,39 @@ public final class Actions {
      * optionally stores it, so a condition can read {@code vars.name} afterwards.
      */
     private static void run(EventContext context, String command, EventBinding.ActionCall call) {
-        ServerPlayer player = player(context, call);
-        net.minecraft.server.MinecraftServer server = player.getServer();
+        ServerPlayer player = context.player();
+        net.minecraft.server.MinecraftServer server = player != null
+                ? player.getServer()
+                : com.uniyaml.platform.Platforms.get().currentServer();
         if (server == null) {
             throw new IllegalStateException("动作 `" + call.id() + "` 需要服务端上下文");
         }
-        net.minecraft.commands.CommandSourceStack source = player.createCommandSourceStack();
+        // Events like server.started have no player; run as the server console instead.
+        net.minecraft.commands.CommandSourceStack source = player != null
+                ? player.createCommandSourceStack()
+                : server.createCommandSourceStack();
         try {
             var parsed = server.getCommands().getDispatcher().parse(command, source);
-            int result = server.getCommands().getDispatcher().execute(parsed);
+            int result;
+            try {
+                result = server.getCommands().getDispatcher().execute(parsed);
+            } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) {
+                // A failing test such as "execute if entity @a" is a normal 0 result, not an error.
+                result = 0;
+            } catch (UnsupportedOperationException e) {
+                // 1.21 routes some commands (function, ...) through the execution context; plain
+                // Brigadier cannot run them, so fall back to the server's command path (void).
+                server.getCommands().performCommand(parsed, command);
+                result = 0;
+            }
             Object store = call.fields().get("store");
             if (store != null) {
                 String name = String.valueOf(store);
                 if (name.startsWith("pvar.")) {
+                    if (player == null) {
+                        throw new IllegalArgumentException(
+                                "动作 `" + call.id() + "` 的 store 写入 pvar 需要玩家上下文");
+                    }
                     com.uniyaml.core.vars.PlayerVariables.INSTANCE.set(uuid(player),
                             name.substring("pvar.".length()), result);
                     com.uniyaml.runtime.VariableStore.markDirty();

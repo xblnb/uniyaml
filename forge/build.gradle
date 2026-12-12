@@ -50,7 +50,7 @@ configurations {
 
 dependencies {
     minecraft "net.minecraftforge:forge:${mcTarget}-${forgeVersion}"
-    implementation 'org.yaml:snakeyaml:2.2'
+    compileOnly 'org.yaml:snakeyaml:2.2'
     // Forge 的模块层看不到普通 runtime 依赖，把 SnakeYAML 的类直接展开进 mod jar
     embedded 'org.yaml:snakeyaml:2.2'
 }

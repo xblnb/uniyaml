@@ -12,14 +12,18 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Fabric has no container-open callback; the server open path is wrapped. */
+/**
+ * Fabric has no container-open callback; the server open path is wrapped.
+ *
+ * <p>1.21.1 only ships {@code openMenu(MenuProvider)} on ServerPlayer (the two-argument overload
+ * belongs to NeoForge's patched class), so the injector targets the single-argument entry point.</p>
+ */
 @Mixin(ServerPlayer.class)
 public abstract class ServerPlayerOpenMenuMixin {
 
-    @Inject(method = "openMenu(Lnet/minecraft/world/MenuProvider;Ljava/util/function/Consumer;)"
-            + "Ljava/util/OptionalInt;", at = @At("TAIL"))
+    @Inject(method = "openMenu(Lnet/minecraft/world/MenuProvider;)Ljava/util/OptionalInt;",
+            at = @At("TAIL"))
     private void uniyaml$opened(MenuProvider provider,
-                                java.util.function.Consumer<?> consumer,
                                 CallbackInfoReturnable<OptionalInt> cir) {
         if (cir.getReturnValue() == null || cir.getReturnValue().isEmpty()) {
             return;
