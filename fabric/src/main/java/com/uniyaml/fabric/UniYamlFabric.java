@@ -60,11 +60,8 @@ public final class UniYamlFabric implements ModInitializer {
                 com.uniyaml.runtime.VariableStore.save());
 
         // Per tick: recipe-removal generation check and variable flush (same logic as NeoForge).
-        ServerTickEvents.END_SERVER_TICK.register(server -> {
-            com.uniyaml.platform.RecipeDump.tick(server);   // 删除前快照
-            com.uniyaml.script.RecipeRemover.onServerTick(server);
-            com.uniyaml.runtime.VariableStore.flushIfDirty();
-        });
+        ServerTickEvents.END_SERVER_TICK.register(server ->
+                com.uniyaml.platform.TickWork.run(server));
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) ->
                 CommonHooks.registerCommands(dispatcher));

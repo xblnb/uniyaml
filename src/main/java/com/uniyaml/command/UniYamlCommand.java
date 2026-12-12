@@ -40,6 +40,7 @@ public final class UniYamlCommand {
                         .then(Commands.argument("type", StringArgumentType.greedyString())
                                 .executes(UniYamlCommand::probe)))
                 .then(Commands.literal("errors").executes(UniYamlCommand::errors))
+                .then(Commands.literal("perf").executes(UniYamlCommand::perf))
                 .then(Commands.literal("structure")
                         .then(Commands.literal("list").executes(UniYamlCommand::structureList))
                         .then(Commands.literal("test")
@@ -132,6 +133,32 @@ public final class UniYamlCommand {
                 "UniYAML: 已放置 " + def.id() + "（" + written + " 格，" + def.sizeText() + "）",
                 "UniYAML: placed " + def.id() + " (" + written + " blocks, " + def.sizeText() + ")")), true);
         return written;
+    }
+
+    /** {@code /uniyaml perf}: our per-tick cost and the heap, so "is the stutter ours" has an answer. */
+    private static int perf(CommandContext<CommandSourceStack> context) {
+        Runtime runtime = Runtime.getRuntime();
+        long used = (runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024);
+        long max = runtime.maxMemory() / (1024 * 1024);
+        context.getSource().sendSuccess(() -> Component.literal(com.uniyaml.core.Docs.fmt(
+                "UniYAML: 堆 " + used + "/" + max + " MB，结构 " + com.uniyaml.runtime.StructureRuntime.INSTANCE.size() + " 个",
+                "UniYAML: heap " + used + "/" + max + " MB, " + com.uniyaml.runtime.StructureRuntime.INSTANCE.size() + " structure(s)")), false);
+        var samples = com.uniyaml.core.Perf.snapshot();
+        if (samples.isEmpty()) {
+            context.getSource().sendSuccess(() -> Component.literal(com.uniyaml.core.Docs.fmt(
+                    "  还没有 tick 采样（等一个 tick）", "  no tick samples yet (wait a tick)")), false);
+            return 1;
+        }
+        for (var entry : samples.entrySet()) {
+            long[] sample = entry.getValue();
+            long average = sample[1] == 0 ? 0 : sample[0] / sample[1];
+            context.getSource().sendSuccess(() -> Component.literal(
+                    "  " + entry.getKey()
+                            + com.uniyaml.core.Docs.fmt(" 平均 ", " avg ") + com.uniyaml.core.Perf.format(average)
+                            + com.uniyaml.core.Docs.fmt(" 峰值 ", " max ") + com.uniyaml.core.Perf.format(sample[2])
+                            + "  n=" + sample[1]), false);
+        }
+        return 1;
     }
 
     private static int reloadAll(CommandContext<CommandSourceStack> context) {

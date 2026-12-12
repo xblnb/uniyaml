@@ -25,9 +25,7 @@ public final class NeoForgeEventHooks {
 
     @SubscribeEvent
     public static void onServerTick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
-        com.uniyaml.platform.RecipeDump.tick(event.getServer());   // 删除前快照：分析删除影响要用原始配方表
-        com.uniyaml.script.RecipeRemover.onServerTick(event.getServer());
-        com.uniyaml.runtime.VariableStore.flushIfDirty();
+        com.uniyaml.platform.TickWork.run(event.getServer());
     }
 
     @SubscribeEvent

@@ -74,6 +74,9 @@ runs {
     }
 
     client {
+        // 63-mod dev clients die silently around 2 GB with the default heap; 6 GB is the
+        // measured value that boots the whole test pack.
+        jvmArguments '-Xmx6G'
     }
 
     server {

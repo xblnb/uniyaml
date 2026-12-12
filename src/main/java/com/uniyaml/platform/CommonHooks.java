@@ -27,6 +27,43 @@ public final class CommonHooks {
         }
     }
 
+    /**
+     * Snapshot export writes roughly 16 MB (registry, names, universe, recipes), which costs about
+     * a second per world join and is pointless when nothing changed. The registry signature is
+     * compared with the last write first; a missing file always forces a fresh export.
+     */
+    private static void exportSnapshots(MinecraftServer server) {
+        java.nio.file.Path configDir = com.uniyaml.platform.Platforms.get().configDir()
+                .resolve("uniyaml");
+        java.nio.file.Path marker = configDir.resolve(".snapshot-signature");
+        String signature = snapshotSignature(server);
+        try {
+            if (java.nio.file.Files.isRegularFile(marker)
+                    && signature.equals(java.nio.file.Files.readString(marker))
+                    && java.nio.file.Files.isRegularFile(configDir.resolve("registry.json"))
+                    && java.nio.file.Files.isRegularFile(configDir.resolve("recipes.json"))) {
+                return;
+            }
+        } catch (Exception ignored) {
+            // an unreadable marker just means "export again"
+        }
+        com.uniyaml.platform.RegistryDump.write(server);
+        com.uniyaml.platform.UniverseDump.write(server);
+        try {
+            java.nio.file.Files.createDirectories(configDir);
+            java.nio.file.Files.writeString(marker, signature);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static String snapshotSignature(MinecraftServer server) {
+        return net.minecraft.core.registries.BuiltInRegistries.ITEM.size() + ":"
+                + net.minecraft.core.registries.BuiltInRegistries.BLOCK.size() + ":"
+                + net.minecraft.core.registries.BuiltInRegistries.FLUID.size() + ":"
+                + server.registryAccess().registries().count() + ":"
+                + server.getRecipeManager().getRecipes().size();
+    }
+
     public static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
         UniYamlCommand.register(dispatcher);
     }
@@ -44,8 +81,7 @@ public final class CommonHooks {
 
     public static void onServerStarted(MinecraftServer server, boolean contractsRefreshed) {
         // Export the snapshot first: reload-time reference checks use it.
-        com.uniyaml.platform.RegistryDump.write(server);
-        com.uniyaml.platform.UniverseDump.write(server);
+        exportSnapshots(server);
 
         com.uniyaml.runtime.VariableStore.load(server);
 
