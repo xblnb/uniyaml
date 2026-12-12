@@ -1,0 +1,15 @@
+﻿# 注册表里的方块/物品删不掉，但可以"断源"：配方、标签、战利品表。
+recipe_remove:
+  - id: minecraft:torch
+
+tags:
+  block:
+    minecraft:stone:
+      replace: true
+      add: [minecraft:needs_iron_tool]
+
+loot:
+  minecraft:stone:
+    table:
+      type: minecraft:block
+      pools: []
