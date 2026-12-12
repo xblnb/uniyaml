@@ -41,6 +41,7 @@ public final class NeoForgeEventHooks {
 
     @SubscribeEvent
     public static void onServerStopping(net.neoforged.neoforge.event.server.ServerStoppingEvent event) {
+        EventRuntime.dispatch("server.stopping", Map.of(), null, null);
         com.uniyaml.runtime.VariableStore.save();
     }
 
@@ -283,6 +284,64 @@ public final class NeoForgeEventHooks {
         values.put("from", event.getFrom().location().toString());
         values.put("to", event.getTo().location().toString());
         EventRuntime.dispatch("player.dimension_changed", values, player, null);
+    }
+
+    @SubscribeEvent
+    public static void onItemPickup(
+            net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent.Pre event) {
+        if (!(event.getPlayer() instanceof ServerPlayer player)) {
+            return;
+        }
+        Map<String, Object> values = playerValues(player);
+        var stack = event.getItemEntity().getItem();
+        values.put("item.id", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+        values.put("count", (double) stack.getCount());
+        EventRuntime.dispatch("item.picked_up", values, player, () -> event.setCanPickup(
+                net.neoforged.neoforge.common.util.TriState.FALSE));
+    }
+
+    @SubscribeEvent
+    public static void onItemToss(net.neoforged.neoforge.event.entity.item.ItemTossEvent event) {
+        if (!(event.getPlayer() instanceof ServerPlayer player)) {
+            return;
+        }
+        Map<String, Object> values = playerValues(player);
+        var stack = event.getEntity().getItem();
+        values.put("item.id", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+        values.put("count", (double) stack.getCount());
+        EventRuntime.dispatch("item.dropped", values, player, () -> event.setCanceled(true));
+    }
+
+    @SubscribeEvent
+    public static void onExplosion(net.neoforged.neoforge.event.level.ExplosionEvent.Detonate event) {
+        if (!(event.getLevel() instanceof net.minecraft.server.level.ServerLevel level)) {
+            return;
+        }
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("level.dimension", level.dimension().location().toString());
+        net.minecraft.world.phys.Vec3 center = event.getExplosion().center();
+        values.put("x", center.x());
+        values.put("y", center.y());
+        values.put("z", center.z());
+        EventRuntime.dispatch("level.explosion", values, null, null);
+    }
+
+    @SubscribeEvent
+    public static void onPlayerTickTick(net.neoforged.neoforge.event.tick.PlayerTickEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        EventRuntime.dispatch("player.tick", playerValues(player), player, null);
+    }
+
+    @SubscribeEvent
+    public static void onSleep(net.neoforged.neoforge.event.entity.player.CanPlayerSleepEvent event) {
+        ServerPlayer player = event.getEntity();
+        Map<String, Object> values = playerValues(player);
+        values.put("block.x", (double) event.getPos().getX());
+        values.put("block.y", (double) event.getPos().getY());
+        values.put("block.z", (double) event.getPos().getZ());
+        EventRuntime.dispatch("player.sleep", values, player, null);
     }
 
     private static Map<String, Object> entityValues(net.minecraft.world.entity.Entity entity) {

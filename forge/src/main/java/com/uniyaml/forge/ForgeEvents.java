@@ -281,6 +281,69 @@ public final class ForgeEvents {
         EventRuntime.dispatch("player.dimension_changed", values, player, null);
     }
 
+    @SubscribeEvent
+    public static void onServerStopping(net.minecraftforge.event.server.ServerStoppingEvent event) {
+        EventRuntime.dispatch("server.stopping", new LinkedHashMap<>(), null, null);
+    }
+
+    @SubscribeEvent
+    public static void onItemPickup(net.minecraftforge.event.entity.player.EntityItemPickupEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        Map<String, Object> values = playerValues(player);
+        var stack = event.getItem().getItem();
+        values.put("item.id", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+        values.put("count", (double) stack.getCount());
+        EventRuntime.dispatch("item.picked_up", values, player, cancelOf(event));
+    }
+
+    @SubscribeEvent
+    public static void onItemToss(net.minecraftforge.event.entity.item.ItemTossEvent event) {
+        if (!(event.getPlayer() instanceof ServerPlayer player)) {
+            return;
+        }
+        Map<String, Object> values = playerValues(player);
+        var stack = event.getEntity().getItem();
+        values.put("item.id", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+        values.put("count", (double) stack.getCount());
+        EventRuntime.dispatch("item.dropped", values, player, cancelOf(event));
+    }
+
+    @SubscribeEvent
+    public static void onExplosion(net.minecraftforge.event.level.ExplosionEvent.Detonate event) {
+        if (!(event.getLevel() instanceof net.minecraft.server.level.ServerLevel level)) {
+            return;
+        }
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("level.dimension", level.dimension().location().toString());
+        net.minecraft.world.phys.Vec3 center = event.getExplosion().center();
+        values.put("x", center.x());
+        values.put("y", center.y());
+        values.put("z", center.z());
+        EventRuntime.dispatch("level.explosion", values, null, null);
+    }
+
+    @SubscribeEvent
+    public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)) {
+            return;
+        }
+        EventRuntime.dispatch("player.tick", playerValues(player), player, null);
+    }
+
+    @SubscribeEvent
+    public static void onSleep(net.minecraftforge.event.entity.player.PlayerSleepInBedEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        Map<String, Object> values = playerValues(player);
+        values.put("block.x", (double) event.getPos().getX());
+        values.put("block.y", (double) event.getPos().getY());
+        values.put("block.z", (double) event.getPos().getZ());
+        EventRuntime.dispatch("player.sleep", values, player, null);
+    }
+
     private static Map<String, Object> entityValues(net.minecraft.world.entity.Entity entity) {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("entity.type", BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());

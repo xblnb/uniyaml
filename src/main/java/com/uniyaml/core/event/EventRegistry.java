@@ -178,6 +178,45 @@ public final class EventRegistry {
                         new PropertySpec("to", ExprType.STRING, "新维度 id")),
                 Map.of("player.name", "Steve", "from", "minecraft:overworld",
                         "to", "minecraft:the_nether")));
+
+        register(EventSpec.of("item.picked_up", "玩家捡起物品", true,
+                List.of(
+                        new PropertySpec("player.name", ExprType.STRING, "玩家名"),
+                        new PropertySpec("item.id", ExprType.STRING, "物品 id"),
+                        new PropertySpec("count", ExprType.NUMBER, "数量")),
+                Map.of("player.name", "Steve", "item.id", "minecraft:stone", "count", 3.0)));
+
+        register(EventSpec.of("item.dropped", "玩家丢出物品", true,
+                List.of(
+                        new PropertySpec("player.name", ExprType.STRING, "玩家名"),
+                        new PropertySpec("item.id", ExprType.STRING, "物品 id"),
+                        new PropertySpec("count", ExprType.NUMBER, "数量")),
+                Map.of("player.name", "Steve", "item.id", "minecraft:stone", "count", 1.0)));
+
+        register(EventSpec.of("level.explosion", "爆炸发生", false,
+                List.of(
+                        new PropertySpec("level.dimension", ExprType.STRING, "维度 id"),
+                        new PropertySpec("x", ExprType.NUMBER, "坐标 X"),
+                        new PropertySpec("y", ExprType.NUMBER, "坐标 Y"),
+                        new PropertySpec("z", ExprType.NUMBER, "坐标 Z")),
+                Map.of("level.dimension", "minecraft:overworld",
+                        "x", 10.0, "y", 64.0, "z", -3.0)));
+
+        register(EventSpec.of("server.stopping", "服务端开始关闭", false,
+                List.of(), Map.of()));
+
+        register(EventSpec.of("player.tick", "玩家每 tick（高频，注意开销）", false,
+                List.of(new PropertySpec("player.name", ExprType.STRING, "玩家名")),
+                Map.of("player.name", "Steve")));
+
+        register(EventSpec.of("player.sleep", "玩家开始睡觉", false,
+                List.of(
+                        new PropertySpec("player.name", ExprType.STRING, "玩家名"),
+                        new PropertySpec("block.x", ExprType.NUMBER, "床坐标 X"),
+                        new PropertySpec("block.y", ExprType.NUMBER, "床坐标 Y"),
+                        new PropertySpec("block.z", ExprType.NUMBER, "床坐标 Z")),
+                Map.of("player.name", "Steve",
+                        "block.x", 10.0, "block.y", 64.0, "block.z", -3.0)));
     }
 
     private EventRegistry() {
@@ -195,7 +234,8 @@ public final class EventRegistry {
         return switch (id) {
             // Fabric API has no callback for these, so they stay on the two event-bus loaders.
             case "block.placed", "block.farmland_trampled", "item.crafted", "item.smelted",
-                 "entity.spawned", "player.advancement", "chest.opened", "chest.closed" ->
+                 "entity.spawned", "player.advancement", "chest.opened", "chest.closed",
+                 "item.picked_up", "item.dropped", "level.explosion" ->
                     Set.of("neoforge", "forge");
             default -> Set.of("neoforge", "fabric", "forge");
         };

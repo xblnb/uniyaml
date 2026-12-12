@@ -163,6 +163,29 @@ final class FabricEvents {
                     values.put("to", destination.dimension().location().toString());
                     EventRuntime.dispatch("player.dimension_changed", values, player, null);
                 });
+
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPING
+                .register(server -> EventRuntime.dispatch("server.stopping",
+                        new LinkedHashMap<>(), null, null));
+
+        // Fabric has no per-player tick callback, so player.tick is driven off the server tick.
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                EventRuntime.dispatch("player.tick", UniYamlFabric.playerValues(player), player, null);
+            }
+        });
+
+        net.fabricmc.fabric.api.entity.event.v1.EntitySleepEvents.START_SLEEPING
+                .register((entity, pos) -> {
+                    if (!(entity instanceof ServerPlayer player)) {
+                        return;
+                    }
+                    Map<String, Object> values = UniYamlFabric.playerValues(player);
+                    values.put("block.x", (double) pos.getX());
+                    values.put("block.y", (double) pos.getY());
+                    values.put("block.z", (double) pos.getZ());
+                    EventRuntime.dispatch("player.sleep", values, player, null);
+                });
     }
 
     private static void blockValues(Map<String, Object> values, BlockState state, BlockPos pos) {

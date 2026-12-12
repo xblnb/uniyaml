@@ -284,6 +284,12 @@ that actually dispatch it (`EventRegistry.loadersFor`), and `/uniyaml status` pr
 | `level.loaded` | yes | yes | yes | no |
 | `level.unloaded` | yes | yes | yes | no |
 | `player.dimension_changed` | yes | yes | yes | no |
+| `item.picked_up` | yes | **no** | yes | yes |
+| `item.dropped` | yes | **no** | yes | yes |
+| `level.explosion` | yes | **no** | yes | no |
+| `player.tick` | yes | yes | yes | no |
+| `player.sleep` | yes | yes | yes | no |
+| `server.stopping` | yes | yes | yes | no |
 | `level.tick` | yes | yes | yes | no |
 | `server.started` | yes | yes | yes | no |
 
