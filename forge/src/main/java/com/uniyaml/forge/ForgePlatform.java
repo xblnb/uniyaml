@@ -48,6 +48,10 @@ public final class ForgePlatform implements Platform {
         }
 
         registerContent(List.copyOf(content.items().values()), List.copyOf(content.blocks().values()));
+
+        // blocks_patch: the getter intercepts in the mixin read this map.
+        com.uniyaml.runtime.BlockPatches.apply(com.uniyaml.platform.BlockPatchBootstrap.load(
+                configDir().resolve("uniyaml/scripts")));
         items.register(modBus);
         blocks.register(modBus);
         if (tabs != null) {

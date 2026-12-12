@@ -48,6 +48,13 @@ configurations {
     embedded
 }
 
+// Forge ships Mixin in its libraries; it discovers mod configs from the jar manifest.
+jar {
+    manifest {
+        attributes 'MixinConfigs': 'uniyaml-forge.mixins.json'
+    }
+}
+
 dependencies {
     minecraft "net.minecraftforge:forge:${mcTarget}-${forgeVersion}"
     compileOnly 'org.yaml:snakeyaml:2.2'

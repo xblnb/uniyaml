@@ -53,7 +53,7 @@ items_patch:
 | `UY002` | 字段名拼错（会给出可用字段和"你是不是想写"提示） |
 | `UY004` | 字段类型不对 |
 
-## 方块补丁（Fabric / NeoForge）
+## 方块补丁（Fabric / NeoForge / Forge）
 
 方块的“硬度、光照、声音”**不是数据组件**，是构造方块时写进代码的属性，没有数据侧事件。
 Fabric 上我们用 BlockStateBaseMixin 在读取这些 getter 时拦截，效果等价于改属性，但不重新注册方块：
