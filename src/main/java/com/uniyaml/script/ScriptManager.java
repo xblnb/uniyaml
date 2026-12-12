@@ -239,11 +239,11 @@ public final class ScriptManager {
             for (Instruction instruction : compiled.instructions()) {
                 if (com.uniyaml.core.DatapackEmitter.DATA_DIRECTIVES.contains(instruction.directive())
                         || DATA_HANDLED_DIRECTIVES.contains(instruction.directive())) {
-                    if ("blocks_patch".equals(instruction.directive()) && !"fabric".equals(loaderId())) {
+                    if ("blocks_patch".equals(instruction.directive()) && !"fabric".equals(loaderId()) && !"neoforge".equals(loaderId())) {
                         diagnostics.add(Diagnostic.warning("UY173", instruction.span(),
                                 com.uniyaml.core.Docs.fmt(
-                                        "blocks_patch 目前只在 Fabric 上生效，当前加载器会忽略它",
-                                        "blocks_patch only applies on Fabric; this loader ignores it"))
+                                        "blocks_patch 目前只在 Fabric/NeoForge 上生效，当前加载器会忽略它",
+                                        "blocks_patch applies on Fabric/NeoForge; this loader ignores it"))
                                 .withHint(com.uniyaml.core.Docs.fmt(
                                         "items_patch 可以在 NeoForge/Forge 上用",
                                         "items_patch works on NeoForge/Forge")));

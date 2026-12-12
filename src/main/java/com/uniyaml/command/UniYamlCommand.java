@@ -42,6 +42,9 @@ public final class UniYamlCommand {
                 .then(Commands.literal("errors").executes(UniYamlCommand::errors))
                 .then(Commands.literal("perf").executes(UniYamlCommand::perf))
                 .then(Commands.literal("hand").executes(UniYamlCommand::hand))
+                .then(Commands.literal("blocks")
+                        .then(Commands.argument("id", StringArgumentType.string())
+                                .executes(UniYamlCommand::blocks)))
                 .then(Commands.literal("structure")
                         .then(Commands.literal("list").executes(UniYamlCommand::structureList))
                         .then(Commands.literal("test")
@@ -140,6 +143,26 @@ public final class UniYamlCommand {
      * {@code /uniyaml hand}: the item in the main hand as a ready-to-paste {@code items_patch}
      * block, the same idea as KubeJS' {@code /kjs hand}.
      */
+    /** {@code /uniyaml blocks <id>}: effective properties after blocks_patch. */
+    private static int blocks(CommandContext<CommandSourceStack> context) {
+        String id = StringArgumentType.getString(context, "id");
+        var location = net.minecraft.resources.ResourceLocation.tryParse(id);
+        if (location == null
+                || !net.minecraft.core.registries.BuiltInRegistries.BLOCK.containsKey(location)) {
+            context.getSource().sendFailure(Component.literal(
+                    com.uniyaml.core.Docs.fmt("UniYAML: 找不到方块 ", "UniYAML: no such block ") + id));
+            return 0;
+        }
+        var state = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(location)
+                .defaultBlockState();
+        float hardness = state.getDestroySpeed(null, null);
+        int light = state.getLightEmission();
+        String line = "UniYAML: " + id + " hardness=" + hardness + " light=" + light;
+        com.uniyaml.UniYamlCommon.LOGGER.info(line);
+        context.getSource().sendSuccess(() -> Component.literal(line), false);
+        return 1;
+    }
+
     private static int hand(CommandContext<CommandSourceStack> context) {
         net.minecraft.server.level.ServerPlayer player = context.getSource().getPlayer();
         if (player == null) {
