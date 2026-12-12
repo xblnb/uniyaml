@@ -5,7 +5,6 @@ import java.util.Map;
 import java.util.OptionalInt;
 
 import com.uniyaml.runtime.EventRuntime;
-import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.MenuProvider;
 import org.spongepowered.asm.mixin.Mixin;
@@ -20,7 +19,7 @@ public abstract class ServerPlayerOpenMenuMixin {
     @Inject(method = "openMenu(Lnet/minecraft/world/MenuProvider;Ljava/util/function/Consumer;)"
             + "Ljava/util/OptionalInt;", at = @At("TAIL"))
     private void uniyaml$opened(MenuProvider provider,
-                                java.util.function.Consumer<RegistryFriendlyByteBuf> consumer,
+                                java.util.function.Consumer<?> consumer,
                                 CallbackInfoReturnable<OptionalInt> cir) {
         if (cir.getReturnValue() == null || cir.getReturnValue().isEmpty()) {
             return;
