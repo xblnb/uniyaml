@@ -1,0 +1,53 @@
+# 多方块结构示例：一台科技机器的外壳 + 一个魔法仪式的法阵。
+# layers 的每一项是一层（从下往上）；层内每行是 z 方向一行，每个字符是 x 方向一格；
+# 空格或 . 表示这里必须是空气；palette 把字符映射到方块 / #标签 / air / any / {block, states}。
+# 尺寸只是参数时用生成器：ring / plate / box / repeat，见 docs/functions.md。
+vars:
+  radius: 2
+
+structures:
+  # 3x2x3 的炉体：底层中间是控制方块，上层侧面是任意玻璃。
+  uniyaml:blast_stack:
+    controller: uniyaml:stack_core
+    layers:
+      - |
+        CCC
+        CXC
+        CCC
+      - |
+        CGC
+        C C
+        CGC
+    palette:
+      C: uniyaml:fire_brick
+      X: uniyaml:stack_core
+      G: "#c:glass_blocks"
+    anchor: [1, 0, 1]
+    mirror: true
+    rotate: true
+
+  # 5x1x5 的仪式法阵：外圈由 ring 生成，center 参数把祭坛放进正中那一格。
+  uniyaml:rune_circle:
+    controller: uniyaml:rune_altar
+    layers:
+      - "${ring(radius, 'R', 1, 'A')}"
+    palette:
+      R: "#uniyaml:rune_stones"
+      A: uniyaml:rune_altar
+    anchor: [2, 0, 2]
+    rotate: false
+
+  # 3x4x3 的空心外壳：整个 layers 就是一个调用。
+  uniyaml:casing_box:
+    controller: uniyaml:stack_core
+    layers: "${box(3, 4, 3, 'C')}"
+    palette:
+      C: uniyaml:steel_casing
+    anchor: [0, 0, 0]
+
+# 补丁：把炉体换成钢制外壳，并禁止旋转（为了固定朝向的产线）。
+structures_patch:
+  - id: uniyaml:blast_stack
+    palette:
+      C: uniyaml:steel_casing
+    rotate: false

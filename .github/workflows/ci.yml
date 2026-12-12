@@ -46,6 +46,11 @@ jobs:
       - name: Path-safety self-check
         run: .\tools\lint.ps1 --safety-check
 
+      - name: Function and structure self-checks
+        run: |
+          .\tools\lint.ps1 --function-check
+          .\tools\lint.ps1 --structure-check
+
       - name: Compile against real MC/NeoForge classes
         run: |
           .\gradlew.bat typecheckClasspath --console=plain
@@ -60,6 +65,7 @@ jobs:
           .\tools\lsp-jar-check.ps1
           .\tools\lsp-features-check.ps1
           .\tools\lsp-p1-check.ps1
+          .\tools\lsp-functions-check.ps1
 
       - name: i18n audit (English mode, CJK gate)
         run: node tools\i18n-audit.js

@@ -204,6 +204,57 @@ public final class DirectiveRegistry {
                               biomes: "#minecraft:is_overworld"
                         """));
 
+        registry.register(Directive.scalar("structures", ValueKind.STRUCTURES,
+                com.uniyaml.core.Docs.fmt(
+                        "声明多方块结构：controller 是检测用的控制方块，layers 每层一个字符串（层内每行是 z 方向一行，"
+                                + "每个字符是 x 方向一格，空格表示必须是空气），palette 把字符映射到方块、#标签、air 或 any。"
+                                + "anchor 是控制方块在图案里的位置（默认底部中央）。",
+                        "Declare a multiblock: controller is the block that detects the pattern, layers holds one "
+                                + "string per layer (each line is a z row, each character an x cell, a space means air), "
+                                + "palette maps characters to block ids, #tags, air or any. anchor is the controller's "
+                                + "position inside the pattern (bottom centre by default)."),
+                """
+                        structures:
+                          uniyaml:blast_stack:
+                            controller: uniyaml:stack_core
+                            layers:
+                              - |
+                                CCC
+                                CCC
+                                CCC
+                              - |
+                                C C
+                                C C
+                                C C
+                            palette:
+                              C: uniyaml:fire_brick
+                            anchor: [1, 0, 1]
+                            mirror: true
+                            rotate: true
+                        """));
+
+        registry.register(Directive.scalar("structures_patch", ValueKind.STRUCTURE_PATCHES,
+                com.uniyaml.core.Docs.fmt(
+                        "修补已定义的结构（自己的或数据包里声明过的）：按 id 命中，palette 合并，layers/controller/anchor/"
+                                + "mirror/rotate 覆盖。",
+                        "Patch an existing structure (yours or one declared by a pack): matched by id, palette is "
+                                + "merged, layers/controller/anchor/mirror/rotate are overridden."),
+                """
+                        structures_patch:
+                          - id: uniyaml:blast_stack
+                            palette: {C: uniyaml:steel_casing}
+                            rotate: false
+                        """));
+
+        registry.register(Directive.scalar("structures_remove", ValueKind.STRING_OR_STRING_LIST,
+                com.uniyaml.core.Docs.fmt(
+                        "删除结构定义：命中后该结构不再检测、也不能被打补丁。",
+                        "Remove a structure definition: it is no longer detected and can no longer be patched."),
+                """
+                        structures_remove:
+                          - uniyaml:blast_stack
+                        """));
+
         return registry;
     }
 

@@ -63,6 +63,8 @@ public final class LintMain {
         boolean blocksCheck = false;
         boolean lootCheck = false;
         boolean worldgenCheck = false;
+    boolean structureCheck = false;
+    boolean functionCheck = false;
         boolean diagCheck = false;
         boolean apiCheck = false;
         boolean itemsCheck = false;
@@ -111,6 +113,8 @@ public final class LintMain {
                 case "--loot-check" -> lootCheck = true;
                 case "--advancement-check" -> advancementCheck = true;
                 case "--worldgen-check" -> worldgenCheck = true;
+                case "--structure-check" -> structureCheck = true;
+                case "--function-check" -> functionCheck = true;
                 case "--diag-check" -> diagCheck = true;
                 case "--api-check" -> apiCheck = true;
                 case "--items-check" -> itemsCheck = true;
@@ -402,6 +406,16 @@ public final class LintMain {
 
         if (worldgenCheck) {
             runWorldgenCheck(out);
+            return;
+        }
+
+        if (structureCheck) {
+            runStructureCheck(out);
+            return;
+        }
+
+        if (functionCheck) {
+            runFunctionCheck(out);
             return;
         }
 
@@ -1763,6 +1777,352 @@ public final class LintMain {
         out.println("已生成示例脚本: " + file);
         out.println("下一步：把 result.count 从 1 改成 4，然后在游戏里执行 /uniyaml reload");
         out.println("离线检查：.\\tools\\lint.ps1 " + dir);
+    }
+
+    private static void runFunctionCheck(PrintStream out) {
+        int failures = 0;
+        out.println("\n== 函数求值自检 ==");
+
+        var span = com.uniyaml.core.SourceSpan.point(java.nio.file.Path.of("functions.yaml"), 1, 1);
+        var clean = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+
+        failures += check("AB".equals(evalCall("upper(\"ab\")", null, clean)), "upper 转大写", out);
+        failures += check("700".equals(evalCall("pad(\"7\", 3, \"0\")", null, clean)), "pad 右侧补零", out);
+        failures += check("a/b".equals(evalCall("replace(\"a_b\", \"_\", \"/\")", null, clean)),
+                "replace 替换子串", out);
+        failures += check("a+b".equals(evalCall("join([\"a\", \"b\"], \"+\")", null, clean)),
+                "join 拼接列表", out);
+        failures += check(Integer.valueOf(4).equals(evalCall("len(\"ruby\")", null, clean)),
+                "len 返回整数", out);
+        failures += check(clean.isEmpty(), "正常调用不产生诊断", out);
+
+        Object ring = evalCall("ring(2, \"R\")", null, clean);
+        failures += check(ring instanceof java.util.List<?> rows && rows.size() == 1
+                        && "RRRRR\nR   R\nR   R\nR   R\nRRRRR".equals(rows.get(0)),
+                "ring 生成 5x5 方环（一层）", out);
+        Object plate = evalCall("plate(3, 2, \"C\")", null, clean);
+        failures += check(plate instanceof java.util.List<?> cells && cells.size() == 1
+                && "CCC\nCCC".equals(cells.get(0)), "plate 生成实心层", out);
+        Object box = evalCall("box(3, 3, 3, \"C\")", null, clean);
+        failures += check(box instanceof java.util.List<?> layers && layers.size() == 3
+                && "CCC\nC C\nCCC".equals(layers.get(1)), "box 默认空心（中间层挖空）", out);
+        Object repeat = evalCall("repeat(\"CCC\", 3)", null, clean);
+        failures += check(repeat instanceof java.util.List<?> repeated && repeated.size() == 3,
+                "repeat 重复同一层", out);
+
+        var unknown = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        evalCall("nope(1)", null, unknown);
+        failures += check(hasCode(unknown, "UY140"), "未知函数报 UY140", out);
+
+        var arity = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        evalCall("upper()", null, arity);
+        failures += check(hasCode(arity, "UY141"), "参数个数不对报 UY141", out);
+
+        var range = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        evalCall("ring(99, \"R\")", null, range);
+        failures += check(hasCode(range, "UY141"), "参数越界报 UY141", out);
+
+        var runtime = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        evalCall("upper(player.name)", null, runtime);
+        failures += check(hasCode(runtime, "UY142"), "运行期变量做参数报 UY142", out);
+
+        var missing = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        evalCall("upper(missing)", null, missing);
+        failures += check(hasCode(missing, "UY113"), "未定义变量报 UY113", out);
+
+        var inlineDiagnostics = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        String inline = com.uniyaml.core.function.CallEvaluator.substituteInline(
+                "uniyaml:${pad('7', 3, '0')}_dust", java.util.Map.of(), span, inlineDiagnostics);
+        failures += check("uniyaml:700_dust".equals(inline), "调用嵌在字符串里会被替换", out);
+
+        // 端到端：生成器的结果直接当作 layers 用。
+        String script = String.join("\n",
+                "structures:",
+                "  uniyaml:rune_circle:",
+                "    controller: uniyaml:core",
+                "    layers:",
+                "      - \"${ring(2, 'R')}\"",
+                "    palette:",
+                "      R: uniyaml:rune_stone",
+                "      C: uniyaml:core",
+                "    anchor: [0, 0, 0]",
+                "  uniyaml:hollow_box:",
+                "    controller: uniyaml:core",
+                "    layers: \"${box(3, 2, 3, 'C')}\"",
+                "    palette:",
+                "      C: uniyaml:casing",
+                "    anchor: [0, 0, 0]",
+                "") + "\n";
+        var compiled = compileYaml("generated-structures.yaml", script);
+        var diagnostics = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        diagnostics.addAll(compiled.diagnostics());
+        var definitions = com.uniyaml.core.structure.StructureCatalog.build(
+                compiled.instructions(), diagnostics);
+        var circle = definitions.get("uniyaml:rune_circle");
+        failures += check(circle != null && circle.sizeText().equals("5x1x5"),
+                "生成器结果拼进 layers 列表", out);
+        failures += check(circle != null
+                        && circle.cell(2, 0, 2).kind() == com.uniyaml.core.structure.CellSpec.Kind.AIR,
+                "ring 的中心是空气", out);
+        var hollow = definitions.get("uniyaml:hollow_box");
+        failures += check(hollow != null && hollow.sizeText().equals("3x2x3"),
+                "整个 layers 也可以是一个调用", out);
+        failures += check(diagnostics.stream().noneMatch(com.uniyaml.core.Diagnostic::isError),
+                "生成出来的结构没有错误", out);
+
+        if (failures == 0) {
+            out.println("函数求值自检: 全部通过（0 项失败）");
+        } else {
+            out.println("函数求值自检: " + failures + " 项失败");
+            System.exit(1);
+        }
+    }
+
+    private static Object evalCall(String call, java.util.Map<String, Object> variables,
+                                   java.util.List<com.uniyaml.core.Diagnostic> diagnostics) {
+        return com.uniyaml.core.function.CallEvaluator.evaluateWhole(
+                "${" + call + "}",
+                variables == null ? java.util.Map.of() : variables,
+                com.uniyaml.core.SourceSpan.point(java.nio.file.Path.of("functions.yaml"), 1, 1),
+                diagnostics);
+    }
+
+    private static void runStructureCheck(PrintStream out) {
+        int failures = 0;
+        out.println("\n== 多方块结构自检 ==");
+
+        // 3x1x3 的炉体：控制方块在锚点 (1,0,0)，中间一格必须是空气。
+        String script = String.join("\n",
+                "structures:",
+                "  uniyaml:blast_stack:",
+                "    controller: uniyaml:stack_core",
+                "    layers:",
+                "      - |",
+                "        CXC",
+                "        C C",
+                "        CCC",
+                "    palette:",
+                "      C: uniyaml:fire_brick",
+                "      X: uniyaml:stack_core",
+                "    anchor: [1, 0, 0]",
+                "") + "\n";
+        var compiled = compileYaml("structures.yaml", script);
+        var diagnostics = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        diagnostics.addAll(compiled.diagnostics());
+        var definitions = com.uniyaml.core.structure.StructureCatalog.build(
+                compiled.instructions(), diagnostics);
+
+        failures += check(definitions.containsKey("uniyaml:blast_stack"),
+                "结构定义被编译进目录", out);
+        var stack = definitions.get("uniyaml:blast_stack");
+        if (stack != null) {
+            failures += check(stack.sizeText().equals("3x1x3"), "层字符串解析成 3x1x3", out);
+            failures += check(stack.anchorX() == 1 && stack.anchorY() == 0 && stack.anchorZ() == 0,
+                    "anchor 按 [x, y, z] 生效", out);
+            failures += check(stack.anchorCell().id().equals("uniyaml:stack_core"),
+                    "锚点格就是控制方块", out);
+            failures += check(stack.cell(1, 0, 1).kind() == com.uniyaml.core.structure.CellSpec.Kind.AIR,
+                    "空格表示必须是空气", out);
+
+            // 照图案搭一遍：锚点在世界 (0,0,0)。
+            var world = new com.uniyaml.core.structure.StructureMatcher.FixedWorld(new java.util.HashMap<>());
+            world.put(0, 0, 0, com.uniyaml.core.structure.BlockView.of("uniyaml:stack_core"));
+            world.put(-1, 0, 0, com.uniyaml.core.structure.BlockView.of("uniyaml:fire_brick"));
+            world.put(1, 0, 0, com.uniyaml.core.structure.BlockView.of("uniyaml:fire_brick"));
+            world.put(-1, 0, 1, com.uniyaml.core.structure.BlockView.of("uniyaml:fire_brick"));
+            world.put(1, 0, 1, com.uniyaml.core.structure.BlockView.of("uniyaml:fire_brick"));
+            world.put(-1, 0, 2, com.uniyaml.core.structure.BlockView.of("uniyaml:fire_brick"));
+            world.put(0, 0, 2, com.uniyaml.core.structure.BlockView.of("uniyaml:fire_brick"));
+            world.put(1, 0, 2, com.uniyaml.core.structure.BlockView.of("uniyaml:fire_brick"));
+            var pos = new com.uniyaml.core.structure.StructureMatcher.Pos(0, 0, 0);
+            var match = com.uniyaml.core.structure.StructureMatcher.match(stack, pos, world);
+            failures += check(match.matched(), "照图案搭出来能成形", out);
+            failures += check(match.matched() && match.rotation() == 0 && !match.mirrored(),
+                    "正放时判定为 0 度", out);
+
+            world.put(0, 0, 1, com.uniyaml.core.structure.BlockView.of("uniyaml:fire_brick"));
+            var blocked = com.uniyaml.core.structure.StructureMatcher.match(stack, pos, world);
+            failures += check(!blocked.matched(), "该空的位置放了方块就不成形", out);
+            failures += check(!blocked.matched() && !blocked.mismatches().isEmpty()
+                            && blocked.mismatches().get(0).x() == 0
+                            && blocked.mismatches().get(0).z() == 1,
+                    "不匹配的位置精确到坐标", out);
+        }
+
+        // 旋转 / 镜像：Z 形图案（镜像后是 S 形，靠旋转得不到），坐标可以手算。
+        String lever = String.join("\n",
+                "structures:",
+                "  uniyaml:lever:",
+                "    controller: uniyaml:core",
+                "    layers:",
+                "      - |",
+                "        XC.",
+                "        .CC",
+                "    palette: {C: uniyaml:wire, X: uniyaml:core}",
+                "    anchor: [0, 0, 0]",
+                "") + "\n";
+        var leverCompiled = compileYaml("lever.yaml", lever);
+        var leverDiagnostics = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        var leverDefs = com.uniyaml.core.structure.StructureCatalog.build(
+                leverCompiled.instructions(), leverDiagnostics);
+        var leverDef = leverDefs.get("uniyaml:lever");
+        failures += check(leverDef != null, "小图案也能解析", out);
+        if (leverDef != null) {
+            var pos = new com.uniyaml.core.structure.StructureMatcher.Pos(0, 0, 0);
+            // 正放：C 在 (1,0)、(1,1)、(2,1)。
+            var straight = new com.uniyaml.core.structure.StructureMatcher.FixedWorld(new java.util.HashMap<>());
+            straight.put(0, 0, 0, com.uniyaml.core.structure.BlockView.of("uniyaml:core"));
+            straight.put(1, 0, 0, com.uniyaml.core.structure.BlockView.of("uniyaml:wire"));
+            straight.put(1, 0, 1, com.uniyaml.core.structure.BlockView.of("uniyaml:wire"));
+            straight.put(2, 0, 1, com.uniyaml.core.structure.BlockView.of("uniyaml:wire"));
+            var straightMatch = com.uniyaml.core.structure.StructureMatcher.match(leverDef, pos, straight);
+            failures += check(straightMatch.matched() && straightMatch.rotation() == 0,
+                    "正放判定为 0 度", out);
+            // 旋转 90 度：(dx,dz) -> (-dz,dx)，C 落在 (0,1)、(-1,1)、(-1,2)。
+            var turned = new com.uniyaml.core.structure.StructureMatcher.FixedWorld(new java.util.HashMap<>());
+            turned.put(0, 0, 0, com.uniyaml.core.structure.BlockView.of("uniyaml:core"));
+            turned.put(0, 0, 1, com.uniyaml.core.structure.BlockView.of("uniyaml:wire"));
+            turned.put(-1, 0, 1, com.uniyaml.core.structure.BlockView.of("uniyaml:wire"));
+            turned.put(-1, 0, 2, com.uniyaml.core.structure.BlockView.of("uniyaml:wire"));
+            var turnedMatch = com.uniyaml.core.structure.StructureMatcher.match(leverDef, pos, turned);
+            failures += check(turnedMatch.matched() && turnedMatch.rotation() == 1,
+                    "旋转 90 度的摆法判定为 1", out);
+            // 镜像：C 落在 (-1,0)、(-1,1)、(-2,1)，任何旋转都对不上，只能镜像。
+            var mirrored = new com.uniyaml.core.structure.StructureMatcher.FixedWorld(new java.util.HashMap<>());
+            mirrored.put(0, 0, 0, com.uniyaml.core.structure.BlockView.of("uniyaml:core"));
+            mirrored.put(-1, 0, 0, com.uniyaml.core.structure.BlockView.of("uniyaml:wire"));
+            mirrored.put(-1, 0, 1, com.uniyaml.core.structure.BlockView.of("uniyaml:wire"));
+            mirrored.put(-2, 0, 1, com.uniyaml.core.structure.BlockView.of("uniyaml:wire"));
+            var mirrorMatch = com.uniyaml.core.structure.StructureMatcher.match(leverDef, pos, mirrored);
+            failures += check(mirrorMatch.matched() && mirrorMatch.mirrored(),
+                    "镜像摆放也能成形（并报告 mirrored）", out);
+        }
+
+        // 标签与状态谓词。
+        String glass = String.join("\n",
+                "structures:",
+                "  uniyaml:glass_box:",
+                "    controller: uniyaml:core",
+                "    layers: [\"XG\"]",
+                "    palette:",
+                "      X: uniyaml:core",
+                "      G: {tag: \"c:glass_blocks\", states: {waterlogged: \"false\"}}",
+                "    anchor: [0, 0, 0]",
+                "") + "\n";
+        var glassCompiled = compileYaml("glass.yaml", glass);
+        var glassDefs = com.uniyaml.core.structure.StructureCatalog.build(
+                glassCompiled.instructions(), new java.util.ArrayList<>());
+        var glassDef = glassDefs.get("uniyaml:glass_box");
+        failures += check(glassDef != null, "标签谓词能解析", out);
+        if (glassDef != null) {
+            var pos = new com.uniyaml.core.structure.StructureMatcher.Pos(0, 0, 0);
+            String at = com.uniyaml.core.structure.StructureMatcher.FixedWorld.key(1, 0, 0);
+            var accepted = new com.uniyaml.core.structure.StructureMatcher.FixedWorld(
+                    new java.util.HashMap<>(java.util.Map.of(
+                            com.uniyaml.core.structure.StructureMatcher.FixedWorld.key(0, 0, 0),
+                            com.uniyaml.core.structure.BlockView.of("uniyaml:core"),
+                            at, com.uniyaml.core.structure.BlockView.of("minecraft:glass",
+                                    java.util.Map.of("waterlogged", "false")))),
+                    java.util.Map.of(at, java.util.Set.of("c:glass_blocks")));
+            failures += check(com.uniyaml.core.structure.StructureMatcher.match(glassDef, pos, accepted).matched(),
+                    "标签 + 状态都符合才成形", out);
+            var wrongState = new com.uniyaml.core.structure.StructureMatcher.FixedWorld(
+                    new java.util.HashMap<>(java.util.Map.of(
+                            com.uniyaml.core.structure.StructureMatcher.FixedWorld.key(0, 0, 0),
+                            com.uniyaml.core.structure.BlockView.of("uniyaml:core"),
+                            at, com.uniyaml.core.structure.BlockView.of("minecraft:glass",
+                                    java.util.Map.of("waterlogged", "true")))),
+                    java.util.Map.of(at, java.util.Set.of("c:glass_blocks")));
+            failures += check(!com.uniyaml.core.structure.StructureMatcher.match(glassDef, pos, wrongState).matched(),
+                    "状态不符就不成形", out);
+            var wrongTag = new com.uniyaml.core.structure.StructureMatcher.FixedWorld(
+                    new java.util.HashMap<>(java.util.Map.of(
+                            com.uniyaml.core.structure.StructureMatcher.FixedWorld.key(0, 0, 0),
+                            com.uniyaml.core.structure.BlockView.of("uniyaml:core"),
+                            at, com.uniyaml.core.structure.BlockView.of("minecraft:dirt"))));
+            failures += check(!com.uniyaml.core.structure.StructureMatcher.match(glassDef, pos, wrongTag).matched(),
+                    "方块不在标签里就不成形", out);
+        }
+
+        // 校验与补丁/删除。
+        String bad = String.join("\n",
+                "structures:",
+                "  uniyaml:ragged:",
+                "    controller: uniyaml:core",
+                "    layers: [\"CCC\", \"CC\"]",
+                "    palette: {C: uniyaml:stone}",
+                "  uniyaml:unknown_char:",
+                "    controller: uniyaml:core",
+                "    layers: [\"CQ\"]",
+                "    palette: {C: uniyaml:stone}",
+                "  uniyaml:unused:",
+                "    controller: uniyaml:core",
+                "    layers: [\"CC\"]",
+                "    palette: {C: uniyaml:stone, Z: uniyaml:gold}",
+                "  uniyaml:bad_anchor:",
+                "    controller: uniyaml:core",
+                "    layers: [\"CC\"]",
+                "    palette: {C: uniyaml:stone}",
+                "    anchor: [9, 0, 0]",
+                "  uniyaml:anchor_mismatch:",
+                "    controller: uniyaml:core",
+                "    layers: [\"CC\"]",
+                "    palette: {C: uniyaml:stone}",
+                "    anchor: [0, 0, 0]",
+                "structures_patch:",
+                "  - id: uniyaml:missing",
+                "    rotate: false",
+                "") + "\n";
+        var badCompiled = compileYaml("bad-structures.yaml", bad);
+        var badDiagnostics = new java.util.ArrayList<com.uniyaml.core.Diagnostic>();
+        badDiagnostics.addAll(badCompiled.diagnostics());
+        com.uniyaml.core.structure.StructureCatalog.build(badCompiled.instructions(), badDiagnostics);
+        failures += check(hasCode(badDiagnostics, "UY131"), "层宽不一致报 UY131", out);
+        failures += check(hasCode(badDiagnostics, "UY132"), "图案字符没在 palette 里报 UY132", out);
+        failures += check(hasCode(badDiagnostics, "UY133"), "palette 里没用到的字符报 UY133", out);
+        failures += check(hasCode(badDiagnostics, "UY134"), "anchor 越界报 UY134", out);
+        failures += check(hasCode(badDiagnostics, "UY136"), "补丁指向未知结构报 UY136", out);
+
+        String patched = String.join("\n",
+                "structures:",
+                "  uniyaml:lever:",
+                "    controller: uniyaml:core",
+                "    layers: [\"XC\"]",
+                "    palette: {C: uniyaml:wire, X: uniyaml:core}",
+                "    anchor: [0, 0, 0]",
+                "structures_patch:",
+                "  - id: uniyaml:lever",
+                "    palette: {C: uniyaml:gold_wire}",
+                "") + "\n";
+        var patchedCompiled = compileYaml("patched.yaml", patched);
+        var patchedDefs = com.uniyaml.core.structure.StructureCatalog.build(
+                patchedCompiled.instructions(), new java.util.ArrayList<>());
+        var patchedDef = patchedDefs.get("uniyaml:lever");
+        failures += check(patchedDef != null && patchedDef.cell(1, 0, 0).id().equals("uniyaml:gold_wire"),
+                "补丁把 palette 改成了新方块", out);
+
+        String removed = String.join("\n",
+                "structures:",
+                "  uniyaml:lever:",
+                "    controller: uniyaml:core",
+                "    layers: [\"XC\"]",
+                "    palette: {C: uniyaml:wire, X: uniyaml:core}",
+                "    anchor: [0, 0, 0]",
+                "structures_remove: [uniyaml:lever]",
+                "") + "\n";
+        var removedCompiled = compileYaml("removed.yaml", removed);
+        var removedDefs = com.uniyaml.core.structure.StructureCatalog.build(
+                removedCompiled.instructions(), new java.util.ArrayList<>());
+        failures += check(!removedDefs.containsKey("uniyaml:lever"), "structures_remove 删掉了定义", out);
+
+        if (failures == 0) {
+            out.println("多方块结构自检: 全部通过（0 项失败）");
+        } else {
+            out.println("多方块结构自检: " + failures + " 项失败");
+        }
+        if (failures > 0) {
+            System.exit(1);
+        }
     }
 
     private static void runDiagCheck(PrintStream out) {

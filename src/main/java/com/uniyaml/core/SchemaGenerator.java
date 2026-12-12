@@ -163,6 +163,54 @@ public final class SchemaGenerator {
                 schema.put("additionalProperties", Map.of("type", "object"));
                 schema.put("propertyNames", Map.of("pattern", "^[a-z0-9_.-]+:[a-z0-9_./-]+$"));
             }
+            case STRUCTURES -> {
+                Map<String, Object> properties = new LinkedHashMap<>();
+                properties.put("controller", Map.of("type", "string",
+                        "description", com.uniyaml.core.Docs.fmt("控制方块 id：右键它时检测图案", "Controller block id: using it checks the pattern")));
+                properties.put("layers", Map.of("type", "array", "items", Map.of("type", "string"),
+                        "description", com.uniyaml.core.Docs.fmt("每层一个字符串；层内每行是 z 方向一行，每个字符是 x 方向一格", "One string per layer; its lines are z rows, its characters are x cells")));
+                properties.put("palette", Map.of("type", "object",
+                        "description", com.uniyaml.core.Docs.fmt("字符 -> 方块 id / #标签 / air / any / {block, states}", "Character to block id / #tag / air / any / {block, states}"),
+                        "additionalProperties", Map.of("oneOf", java.util.List.of(
+                                Map.of("type", "string"),
+                                Map.of("type", "object", "additionalProperties", true)))));
+                properties.put("anchor", Map.of("type", "array", "items", Map.of("type", "integer"),
+                        "minItems", 3, "maxItems", 3,
+                        "description", com.uniyaml.core.Docs.fmt("控制方块在图案中的位置 [x, y, z]，从 0 开始", "Controller position inside the pattern, [x, y, z], zero based")));
+                properties.put("mirror", Map.of("type", "boolean"));
+                properties.put("rotate", Map.of("type", "boolean"));
+
+                Map<String, Object> single = new LinkedHashMap<>();
+                single.put("type", "object");
+                single.put("additionalProperties", false);
+                single.put("required", java.util.List.of("controller", "layers", "palette"));
+                single.put("properties", properties);
+
+                schema.put("type", "object");
+                schema.put("description", com.uniyaml.core.Docs.fmt("键是结构 id；值是 controller / layers / palette / anchor / mirror / rotate", "Keys are structure ids; values are controller / layers / palette / anchor / mirror / rotate"));
+                schema.put("additionalProperties", single);
+                schema.put("propertyNames", Map.of("pattern", "^[a-z0-9_.-]+:[a-z0-9_./-]+$"));
+            }
+            case STRUCTURE_PATCHES -> {
+                Map<String, Object> properties = new LinkedHashMap<>();
+                properties.put("id", Map.of("type", "string"));
+                properties.put("controller", Map.of("type", "string"));
+                properties.put("layers", Map.of("type", "array", "items", Map.of("type", "string")));
+                properties.put("palette", Map.of("type", "object", "additionalProperties", true));
+                properties.put("anchor", Map.of("type", "array", "items", Map.of("type", "integer"),
+                        "minItems", 3, "maxItems", 3));
+                properties.put("mirror", Map.of("type", "boolean"));
+                properties.put("rotate", Map.of("type", "boolean"));
+
+                Map<String, Object> single = new LinkedHashMap<>();
+                single.put("type", "object");
+                single.put("additionalProperties", false);
+                single.put("required", java.util.List.of("id"));
+                single.put("properties", properties);
+
+                schema.put("type", "array");
+                schema.put("items", single);
+            }
         }
         return schema;
     }

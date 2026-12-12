@@ -7,43 +7,47 @@ neither analyzable data nor a real scripting language.
 So there are three hard lines. Each states what is allowed, what is forbidden, and how
 it is enforced.
 
-## Line 1: generators do not evaluate expressions
+## Line 1: compile-time evaluation is pure, total, static and bounded
 
-Generators (`generate` / `for_each`) only do **template substitution**, never computation.
+Generators (`generate` / `for_each`) still only do **template substitution**, never computation.
+Compile-time **function calls** (`${name(args)}`) are the one controlled exception, and only
+because they keep four properties:
+
+| Property | Meaning | Why it matters |
+| --- | --- | --- |
+| pure | same arguments, same result; no I/O, no game state, no time, no randomness | the same script must produce a byte-identical datapack on every machine |
+| total | every accepted call returns a value; no recursion, no loops, no conditionals | the compiler always finishes, and the editor can evaluate while you type |
+| static | arguments must be literals, `vars:` entries or other calls | a value that only exists in game cannot be baked into the datapack |
+| bounded | each function declares parameter ranges and an output ceiling (32768 cells) | a script can never expand into something nobody can reason about |
 
 ```yaml
-# allowed: substitute paths only
-generate:
-  - for_each: {tag: c:ingots}
-    recipes:
-      "uniyaml:${item}_smelting":
-        type: minecraft:smelting
-        ingredient: "${item}"
-        result: "${item}_ingot"
+# allowed: a pure call with statically known arguments
+structures:
+  uniyaml:rune_circle:
+    layers: "${ring(4, 'R')}"
 ```
 
 ```yaml
-# forbidden: expressions, conditions, function calls
-    recipes:
-      "uniyaml:${item.toLowerCase()}_smelting":        # method call - no
-        processing_time: ${200 * multiplier}            # arithmetic - no
-        results: [{id: "${item}"}] if ${enabled} else [] # condition - no
+# forbidden: user-defined functions, conditionals, runtime values
+    layers: "${ring(player.level, 'R')}"    # runtime value - no
+    layers: "${if tier > 3 then box(...) }" # control flow - no
+def tower(h): ...                            # user-defined function - no
 ```
 
-**Why**: generator input is data (tag contents) and output must be a statically
-enumerable set. Once computation is allowed, the expansion size and field validity become
-unpredictable, and IDE completion and reference checks stop working.
+**Why**: the moment a user can define functions with recursion or conditionals, "what does this
+script produce" stops being answerable without running it. Completion, diagnostics, patches,
+snapshots and the precompile diff all depend on that answer.
 
 **Enforcement**:
 
-- only `${path}` is recognised, and the path must be a current `for_each` variable or a
-  defined symbol;
-- `(`, `)`, operators and function names are compile errors (`UY049`);
-- expanded fields still go through the normal schema/contract validation.
+- the function table is closed (7 string functions plus 4 shape generators, see
+  [functions.md](functions.md)); there is no `def`;
+- arguments are typed and range-checked at the call site (`UY141`);
+- a runtime value in an argument is a compile error (`UY142`);
+- nesting depth is capped at 3 (`UY144`), generated patterns at 32768 cells.
 
-**Status**: implemented (`generate:`). Recognises `${var}` / `${var.path}` /
-`${var.namespace}`; operators or method calls raise `UY049`; an unknown directive inside
-a generator raises `UY053`; an empty tag raises `UY054`.
+**Status**: implemented. Self-check: `tools/lint.ps1 --function-check`. Generators still only
+substitute paths inside `generate:`; operators there remain `UY049`.
 
 ## Line 2: assertions do not carry arbitrary logic
 
@@ -129,9 +133,9 @@ Any new top-level directive must pass these before entering `DirectiveRegistry`:
 
 | Dimension | Limit | Today |
 | --- | --- | --- |
-| top-level directives | 20 | 12 |
+| top-level directives | 20 | 19 |
 | fields per directive | 12 | <= 8 |
-| compile-time expressions | **0** | 0 (`on:` conditions are runtime, a separate domain) |
+| compile-time expressions | pure calls only, depth <= 3 | 7 string functions + 4 shape generators |
 | hand-written manifest fields | **0** | 0 |
 
 As a limit approaches, prefer **composing existing directives** over adding a new one.

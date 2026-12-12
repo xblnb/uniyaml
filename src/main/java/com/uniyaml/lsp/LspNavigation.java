@@ -28,6 +28,8 @@ public final class LspNavigation {
     private static final Pattern KEY = Pattern.compile("[A-Za-z0-9_.-]+");
     private static final Pattern COMPOSITION_REF = Pattern.compile(
             "^\\s*(?:[A-Za-z0-9_.-]+\\s*:\\s*)?(!include\\s+|(?:-\\s+)?extends\\s*:\\s*)([\"']?)([^\"'\\s]+)");
+    private static final Pattern FUNCTION_CALL = Pattern.compile(
+            "\\$\\{\\s*([a-z_][a-z0-9_]*\\s*\\([^}]*\\))\\s*\\}");
 
     private LspNavigation() {
     }
@@ -918,6 +920,34 @@ public final class LspNavigation {
         symbol.put("location", location);
         return symbol;
     }
+    /** A short form of an evaluated call result for the inlay hint. */
+    private static String describeValue(Object value) {
+        if (value instanceof String text) {
+            String oneLine = text.replace('\n', ' ').trim();
+            return " = " + (oneLine.length() > 24 ? oneLine.substring(0, 24) + "…" : oneLine);
+        }
+        if (value instanceof Integer || value instanceof Boolean) {
+            return " = " + value;
+        }
+        if (value instanceof List<?> layers) {
+            if (layers.isEmpty()) {
+                return " → 0";
+            }
+            String[] firstRows = String.valueOf(layers.get(0)).split("\n", -1);
+            int width = 0;
+            int cells = 0;
+            for (Object layer : layers) {
+                for (String row : String.valueOf(layer).split("\n", -1)) {
+                    width = Math.max(width, row.length());
+                    cells += row.length();
+                }
+            }
+            return " → " + width + "x" + layers.size() + "x" + firstRows.length
+                    + " · " + cells + L10n.tr(" 格", " cells");
+        }
+        return "";
+    }
+
     public static List<Object> inlayHints(LspFeatures.Doc doc) {
         Map<String, Object> variables = LspFeatures.declaredVariables(doc);
         Pattern pattern = Pattern.compile(
@@ -956,6 +986,25 @@ public final class LspNavigation {
                 Map<String, Object> hint = new LinkedHashMap<>();
                 hint.put("position", position);
                 hint.put("label", " = " + value);
+                hint.put("kind", 2);
+                hint.put("paddingLeft", true);
+                hints.add(hint);
+            }
+            // Compile-time calls: show what they evaluate to, so a shape is visible while typing.
+            Matcher call = FUNCTION_CALL.matcher(lines[i]);
+            while (call.find()) {
+                Object value = com.uniyaml.core.function.CallEvaluator.evaluateWhole(
+                        "${" + call.group(1) + "}", variables,
+                        SourceSpan.point(doc.path(), i + 1, 1), new ArrayList<>());
+                if (value == null) {
+                    continue;
+                }
+                Map<String, Object> position = new LinkedHashMap<>();
+                position.put("line", i);
+                position.put("character", call.end());
+                Map<String, Object> hint = new LinkedHashMap<>();
+                hint.put("position", position);
+                hint.put("label", describeValue(value));
                 hint.put("kind", 2);
                 hint.put("paddingLeft", true);
                 hints.add(hint);

@@ -81,6 +81,16 @@ public final class VariableExpander {
 
     private static Object interpolate(String text, Map<String, Object> variables,
                                       SourceSpan span, List<Diagnostic> diagnostics) {
+        // Compile-time function calls first: ${name(args)}. A call that is the whole value keeps
+        // its type (a list for the shape generators, an int for len), otherwise it is inlined.
+        Object call = com.uniyaml.core.function.CallEvaluator.evaluateWhole(
+                text, variables, span, diagnostics);
+        if (call != null) {
+            return call;
+        }
+        text = com.uniyaml.core.function.CallEvaluator.substituteInline(
+                text, variables, span, diagnostics);
+
         String escaped = text.replace("$$", "\u0000");
         Matcher matcher = PLACEHOLDER.matcher(escaped);
         if (!matcher.find()) {

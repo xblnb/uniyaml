@@ -222,6 +222,26 @@ public final class ScriptCompiler {
             case WORLDGEN -> node instanceof YamlMap map
                     ? new Validated(true, com.uniyaml.core.worldgen.WorldgenCompiler.compile(map, diagnostics))
                     : fail(typeMismatch(ValueKind.WORLDGEN, context, node, diagnostics));
+            case STRUCTURES -> node instanceof YamlMap map
+                    ? new Validated(true, com.uniyaml.core.structure.StructureCollector.collect(map, diagnostics))
+                    : fail(typeMismatch(ValueKind.STRUCTURES, context, node, diagnostics));
+            case STRUCTURE_PATCHES -> {
+                if (!(node instanceof YamlSeq seq)) {
+                    yield fail(typeMismatch(ValueKind.STRUCTURE_PATCHES, context, node, diagnostics));
+                }
+                List<YamlMap> patches = new ArrayList<>();
+                for (YamlNode item : seq.items()) {
+                    if (item instanceof YamlMap patch) {
+                        patches.add(patch);
+                    } else {
+                        diagnostics.add(Diagnostic.error("UY004", item.span(),
+                                com.uniyaml.core.Docs.fmt(
+                                        "`structures_patch` 的每一项都必须是映射（至少含 id）",
+                                        "Every `structures_patch` item must be a mapping with an `id`")));
+                    }
+                }
+                yield new Validated(true, patches);
+            }
             case TOPOLOGY -> node instanceof YamlMap map
                     ? new Validated(true, com.uniyaml.core.topology.TopologyParser.parse(map, diagnostics))
                     : fail(typeMismatch(ValueKind.TOPOLOGY, context, node, diagnostics));

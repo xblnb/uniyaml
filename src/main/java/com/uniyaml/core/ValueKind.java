@@ -22,6 +22,8 @@ public enum ValueKind {
     TOPOLOGY("拓扑例外配置"),
     LOOT("战利品表映射"),
     WORLDGEN("世界生成映射"),
+    STRUCTURES("多方块结构定义"),
+    STRUCTURE_PATCHES("多方块结构补丁列表"),
     ASSERT("断言列表"),
     GENERATE("生成器列表"),
     ANY("任意值");

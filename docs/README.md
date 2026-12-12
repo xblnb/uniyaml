@@ -11,6 +11,8 @@ Start here if you are new to UniYAML.
 
 ## Content
 
+- [functions.md](functions.md) — compile-time functions and the shape generators
+- [structures.md](structures.md) — multiblock machines and rituals: patterns, patches, removal
 - [special-recipes.md](special-recipes.md) — recipe shorthands and special cases
 - [loot-worldgen.md](loot-worldgen.md) — loot tables and ore worldgen
 - [composition.md](composition.md) — includes, extends and variable composition

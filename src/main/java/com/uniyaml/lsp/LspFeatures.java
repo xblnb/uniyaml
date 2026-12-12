@@ -157,6 +157,10 @@ public final class LspFeatures {
         if (worldgenCtxItems != null) {
             return worldgenCtxItems;
         }
+        List<Object> structureCtxItems = structuresCompletion(ctx, prefix, current);
+        if (structureCtxItems != null) {
+            return structureCtxItems;
+        }
         List<Object> assertCtxItems = assertCompletion(ctx, prefix);
         if (assertCtxItems != null) {
             return assertCtxItems;
@@ -2119,8 +2123,43 @@ public final class LspFeatures {
         return items;
     }
 
-    private static List<Object> plainValues(java.util.List<String> values, String token) {
+    /** Completion inside a {@code structures:} body: field names, controller ids, booleans. */
+    private static List<Object> structuresCompletion(CompletionContext.Ctx ctx, String prefix,
+                                                     String current) {
+        if (!ctx.in("structures") || ctx.path().size() <= 1) {
+            return null;
+        }
+        String token = valueToken(prefix);
+        if (ctx.slot() == CompletionContext.Slot.VALUE) {
+            if ("controller".equals(ctx.key())) {
+                return blockItems(token);
+            }
+            if ("mirror".equals(ctx.key()) || "rotate".equals(ctx.key())) {
+                return plainValues(java.util.List.of("true", "false"), token);
+            }
+            return null;
+        }
+        String[][] fields = {
+                {"controller", "控制方块 id：右键它时按图案检测"},
+                {"layers", "每层一个字符串；层内每行是 z 方向一行"},
+                {"palette", "字符 -> 方块 id / #标签 / air / any / {block, states}"},
+                {"anchor", "控制方块在图案里的位置 [x, y, z]"},
+                {"mirror", "允许镜像（默认 true）"},
+                {"rotate", "允许四个朝向（默认 true）"},
+        };
         List<Object> items = new ArrayList<>();
+        for (String[] field : fields) {
+            if (!matchesToken(field[0], token)) {
+                continue;
+            }
+            Map<String, Object> item = plainItem(field[0], field[1], 10, token);
+            item.put("insertText", field[0] + ": ");
+            items.add(item);
+        }
+        return items.isEmpty() ? null : items;
+    }
+
+    private static List<Object> plainValues(java.util.List<String> values, String token) {        List<Object> items = new ArrayList<>();
         for (String value : values) {
             if (matchesToken(value, token)) {
                 items.add(plainItem(value, "可选值", 12, token));
@@ -2655,7 +2694,85 @@ public final class LspFeatures {
         }
         Matcher var = VAR_TAIL.matcher(prefix);
         if (var.matches()) {
-            return variableItems(doc, var.group(1));
+            String token = var.group(1);
+            List<Object> items = new ArrayList<>();
+            List<Object> functions = functionItems(token);
+            if (functions != null) {
+                items.addAll(functions);
+            }
+            List<Object> variables = variableItems(doc, token);
+            if (variables != null) {
+                items.addAll(variables);
+            }
+            return items.isEmpty() ? null : items;
+        }
+        return null;
+    }
+
+    /** Compile-time functions, offered right after {@code ${}. */
+    private static List<Object> functionItems(String token) {
+        List<Object> items = new ArrayList<>();
+        for (com.uniyaml.core.function.FunctionSpec spec
+                : com.uniyaml.core.function.FunctionRegistry.INSTANCE.all()) {
+            if (!matchesToken(spec.name(), token) && !token.isEmpty()) {
+                continue;
+            }
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("label", spec.name() + "(");
+            item.put("kind", 3);
+            item.put("detail", spec.signature());
+            item.put("documentation", Map.of("kind", "markdown",
+                    "value", spec.doc() + "\n\n```\n" + spec.signature() + "\n```"));
+            StringBuilder snippet = new StringBuilder(spec.name()).append('(');
+            int index = 1;
+            for (com.uniyaml.core.function.ParamSpec param : spec.params()) {
+                if (!param.required()) {
+                    continue;
+                }
+                if (index > 1) {
+                    snippet.append(", ");
+                }
+                snippet.append("${").append(index++).append(':').append(param.name()).append('}');
+            }
+            snippet.append(')');
+            item.put("insertText", snippet.toString());
+            item.put("insertTextFormat", 2);
+            item.put("filterText", spec.name());
+            items.add(item);
+        }
+        return items.isEmpty() ? null : items;
+    }
+
+    private static final Pattern CALL_HOVER = Pattern.compile("\\$\\{\\s*([a-z_][a-z0-9_]*)\\s*\\(");
+
+    /** Hover over the function name inside {@code ${name(...)}}. */
+    private static Object functionHover(Doc doc, String text, int character) {
+        Matcher matcher = CALL_HOVER.matcher(text);
+        while (matcher.find()) {
+            if (character < matcher.start(1) || character > matcher.end(1)) {
+                continue;
+            }
+            com.uniyaml.core.function.FunctionSpec spec = com.uniyaml.core.function
+                    .FunctionRegistry.INSTANCE.get(matcher.group(1)).orElse(null);
+            if (spec == null) {
+                return null;
+            }
+            StringBuilder markdown = new StringBuilder("**").append(spec.signature()).append("**")
+                    .append("\n\n").append(spec.doc()).append("\n\n");
+            for (com.uniyaml.core.function.ParamSpec param : spec.params()) {
+                markdown.append("- `").append(param.name()).append("`: ")
+                        .append(param.type().label());
+                if (param.type() == com.uniyaml.core.function.ValueType.INT
+                        && (param.min() != Integer.MIN_VALUE || param.max() != Integer.MAX_VALUE)) {
+                    markdown.append(" ").append(param.min()).append("..").append(param.max());
+                }
+                if (!param.required()) {
+                    markdown.append(L10n.tr("（可选）", " (optional)"));
+                }
+                markdown.append('\n');
+            }
+            markdown.append('\n').append(L10n.tr("返回 ", "Returns ")).append(spec.returns().label());
+            return Map.of("contents", Map.of("kind", "markdown", "value", markdown.toString()));
         }
         return null;
     }
@@ -2815,6 +2932,10 @@ public final class LspFeatures {
         Object compositionHover = compositionHover(doc, text, character);
         if (compositionHover != null) {
             return compositionHover;
+        }
+        Object functionHover = functionHover(doc, text, character);
+        if (functionHover != null) {
+            return functionHover;
         }
         String token = tokenAt(text, character);
         if (token.isEmpty()) {
