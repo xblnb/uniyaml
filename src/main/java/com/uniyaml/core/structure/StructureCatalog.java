@@ -77,7 +77,11 @@ public final class StructureCatalog {
 
         Map<String, StructureDef> definitions = new LinkedHashMap<>();
         for (StructureCollector.Raw definition : raw.values()) {
-            StructureDef def = StructureCollector.freeze(definition, diagnostics);
+            // An unpatched definition was already validated while it was collected; compiling it
+            // again would only repeat the same diagnostics.
+            StructureDef def = definition.patched || definition.compiled == null
+                    ? StructureCollector.freeze(definition, diagnostics)
+                    : definition.compiled;
             if (def != null) {
                 definitions.put(def.id(), def);
             }

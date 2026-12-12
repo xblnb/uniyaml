@@ -40,6 +40,14 @@ public final class UniYamlCommand {
                         .then(Commands.argument("type", StringArgumentType.greedyString())
                                 .executes(UniYamlCommand::probe)))
                 .then(Commands.literal("errors").executes(UniYamlCommand::errors))
+                .then(Commands.literal("structure")
+                        .then(Commands.literal("list").executes(UniYamlCommand::structureList))
+                        .then(Commands.literal("test")
+                                .then(Commands.argument("id", StringArgumentType.string())
+                                        .executes(UniYamlCommand::structureTest)))
+                        .then(Commands.literal("build")
+                                .then(Commands.argument("id", StringArgumentType.string())
+                                        .executes(UniYamlCommand::structureBuild))))
 ;
 
         LiteralArgumentBuilder<CommandSourceStack> docs =
@@ -50,6 +58,80 @@ public final class UniYamlCommand {
         }
 
         dispatcher.register(root.then(docs));
+    }
+
+    /** {@code /uniyaml structure list}: what the last reload compiled. */
+    private static int structureList(CommandContext<CommandSourceStack> context) {
+        var definitions = com.uniyaml.runtime.StructureRuntime.INSTANCE.all();
+        if (definitions.isEmpty()) {
+            context.getSource().sendSuccess(() -> Component.literal(com.uniyaml.core.Docs.fmt(
+                    "UniYAML: 没有多方块结构（在 scripts 里写 structures:）",
+                    "UniYAML: no multiblocks (add a structures: directive to your scripts)")), false);
+            return 0;
+        }
+        context.getSource().sendSuccess(() -> Component.literal(com.uniyaml.core.Docs.fmt(
+                "UniYAML: " + definitions.size() + " 个多方块结构",
+                "UniYAML: " + definitions.size() + " multiblock(s)")), false);
+        for (var def : definitions.values()) {
+            context.getSource().sendSuccess(() -> Component.literal(
+                    " - " + def.id() + "  " + def.sizeText() + "  " + def.controller()), false);
+        }
+        return definitions.size();
+    }
+
+    /** {@code /uniyaml structure test <id>}: match around the command source's block position. */
+    private static int structureTest(CommandContext<CommandSourceStack> context) {
+        String id = StringArgumentType.getString(context, "id");
+        var def = com.uniyaml.runtime.StructureRuntime.INSTANCE.get(id);
+        if (def == null) {
+            context.getSource().sendFailure(Component.literal(com.uniyaml.core.Docs.fmt(
+                    "UniYAML: 未知结构 `" + id + "`（先用 /uniyaml structure list 看有哪些）",
+                    "UniYAML: unknown structure `" + id + "` (see /uniyaml structure list)")));
+            return 0;
+        }
+        var origin = net.minecraft.core.BlockPos.containing(context.getSource().getPosition());
+        var pos = new com.uniyaml.core.structure.StructureMatcher.Pos(
+                origin.getX(), origin.getY(), origin.getZ());
+        var result = com.uniyaml.core.structure.StructureMatcher.match(def, pos,
+                new com.uniyaml.runtime.StructureWorld(context.getSource().getLevel()));
+        if (result.matched()) {
+            context.getSource().sendSuccess(() -> Component.literal(com.uniyaml.core.Docs.fmt(
+                    "UniYAML: " + def.id() + " 成形（" + result.rotation() * 90 + " 度"
+                            + (result.mirrored() ? "，镜像" : "") + "）",
+                    "UniYAML: " + def.id() + " formed (" + result.rotation() * 90 + " deg"
+                            + (result.mirrored() ? ", mirrored" : "") + ")")), false);
+            return 1;
+        }
+        context.getSource().sendFailure(Component.literal(com.uniyaml.core.Docs.fmt(
+                "UniYAML: " + def.id() + " 未成形，差 " + result.mismatches().size() + " 格（" + def.sizeText() + "）",
+                "UniYAML: " + def.id() + " did not form, " + result.mismatches().size()
+                        + " cell(s) off (" + def.sizeText() + ")")));
+        for (var mismatch : result.first(5)) {
+            context.getSource().sendFailure(Component.literal(
+                    "  (" + mismatch.x() + ", " + mismatch.y() + ", " + mismatch.z() + ") "
+                            + com.uniyaml.core.Docs.fmt("期望 ", "expected ") + mismatch.expected().describe()
+                            + com.uniyaml.core.Docs.fmt("，实际 ", ", got ") + mismatch.actual().id()));
+        }
+        return 0;
+    }
+
+    /** {@code /uniyaml structure build <id>}: place the pattern around the source position. */
+    private static int structureBuild(CommandContext<CommandSourceStack> context) {
+        String id = StringArgumentType.getString(context, "id");
+        var def = com.uniyaml.runtime.StructureRuntime.INSTANCE.get(id);
+        if (def == null) {
+            context.getSource().sendFailure(Component.literal(com.uniyaml.core.Docs.fmt(
+                    "UniYAML: 未知结构 `" + id + "`", "UniYAML: unknown structure `" + id + "`")));
+            return 0;
+        }
+        var origin = net.minecraft.core.BlockPos.containing(context.getSource().getPosition());
+        var world = new com.uniyaml.runtime.StructureWorld(context.getSource().getLevel());
+        int written = world.build(def, new com.uniyaml.core.structure.StructureMatcher.Pos(
+                origin.getX(), origin.getY(), origin.getZ()), 0, false);
+        context.getSource().sendSuccess(() -> Component.literal(com.uniyaml.core.Docs.fmt(
+                "UniYAML: 已放置 " + def.id() + "（" + written + " 格，" + def.sizeText() + "）",
+                "UniYAML: placed " + def.id() + " (" + written + " blocks, " + def.sizeText() + ")")), true);
+        return written;
     }
 
     private static int reloadAll(CommandContext<CommandSourceStack> context) {

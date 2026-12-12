@@ -48,6 +48,10 @@ public final class StructureCollector {
         boolean mirror = true;
         boolean rotate = true;
         SourceSpan span;
+        /** The pattern compiled at collection time; null when it did not validate. */
+        StructureDef compiled;
+        /** A patch changed the fields, so the pattern has to be compiled again. */
+        boolean patched;
 
         public String id() {
             return id;
@@ -92,9 +96,15 @@ public final class StructureCollector {
         Raw raw = new Raw();
         raw.id = id;
         raw.span = body.span();
-        boolean ok = true;
-        ok &= readFields(raw, body, id, diagnostics, FIELDS, false);
-        return ok ? raw : null;
+        boolean ok = readFields(raw, body, id, diagnostics, FIELDS, false);
+        if (!ok) {
+            return null;
+        }
+        // Validate the pattern here, not only in the catalog: the CLI, the game and the LSP
+        // all stop at collection, and a ragged row or an undefined palette character must be
+        // reported while the user is still looking at the file. A patch recompiles it later.
+        raw.compiled = freeze(raw, diagnostics);
+        return raw;
     }
 
     /**
@@ -119,6 +129,7 @@ public final class StructureCollector {
             return false;
         }
         YamlMap body = patch;
+        raw.patched = true;
         readFields(raw, body, id, diagnostics, PATCH_FIELDS, true);
         return true;
     }

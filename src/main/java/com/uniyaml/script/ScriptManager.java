@@ -42,6 +42,13 @@ public final class ScriptManager {
     private final DirectiveRegistry directives = DirectiveRegistry.builtin();
     private final ScriptCache cache = new ScriptCache(directives);
     private final Map<String, ScriptHandler> handlers = new LinkedHashMap<>();
+
+    /**
+     * Directives whose data is consumed by {@code StructureCatalog} (a whole-workspace pass), so
+     * no runtime handler runs for them; without this they would report "no executor".
+     */
+    private static final java.util.Set<String> STRUCTURE_DIRECTIVES =
+            java.util.Set.of("structures", "structures_patch", "structures_remove");
     private final Map<Path, CompiledScript> scripts = new LinkedHashMap<>();
 
     private List<Diagnostic> lastDiagnostics = List.of();
@@ -230,7 +237,8 @@ public final class ScriptManager {
             com.uniyaml.core.event.EventBindings.INSTANCE.removeSource(file);
 
             for (Instruction instruction : compiled.instructions()) {
-                if (com.uniyaml.core.DatapackEmitter.DATA_DIRECTIVES.contains(instruction.directive())) {
+                if (com.uniyaml.core.DatapackEmitter.DATA_DIRECTIVES.contains(instruction.directive())
+                        || STRUCTURE_DIRECTIVES.contains(instruction.directive())) {
                     continue;
                 }
 
@@ -258,6 +266,11 @@ public final class ScriptManager {
             allInstructions.addAll(compiled.instructions());
         }
         warnOnContentDrift(allInstructions, dir, diagnostics);
+
+        // Multiblock patterns are data for the runtime, not datapack files: build them once per
+        // reload so the commands and (later) the controller block see the same definitions.
+        com.uniyaml.runtime.StructureRuntime.INSTANCE.set(
+                com.uniyaml.core.structure.StructureCatalog.build(allInstructions, diagnostics));
 
         Map<String, String> generated = com.uniyaml.core.DatapackEmitter.emit(allInstructions, diagnostics);
         java.util.List<com.uniyaml.core.patch.RecipePatch> recipePatches = new java.util.ArrayList<>();
