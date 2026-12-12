@@ -604,14 +604,21 @@ public final class ScriptManager {
         }
     }
 
+    /**
+     * Writes the JSON Schema when it is missing or stale. Regenerating on change is what makes new
+     * directives and fields appear in the editor without asking the user to delete the file.
+     */
     private void writeSchemaIfMissing() throws IOException {
         Path schema = com.uniyaml.platform.Platforms.get().configDir().resolve(SCHEMA_FILE);
-        if (Files.exists(schema)) {
+        String generated = SchemaGenerator.toJson(directives);
+        if (Files.exists(schema)
+                && generated.equals(Files.readString(schema, StandardCharsets.UTF_8))) {
             return;
         }
         Files.createDirectories(schema.getParent());
-        Files.writeString(schema, SchemaGenerator.toJson(directives), StandardCharsets.UTF_8);
-        LOGGER.info(com.uniyaml.core.Docs.fmt("UniYAML: 已生成 JSON Schema {}", "UniYAML: wrote JSON Schema {}"), schema);
+        Files.writeString(schema, generated, StandardCharsets.UTF_8);
+        LOGGER.info(com.uniyaml.core.Docs.fmt(
+                "UniYAML: 已更新 JSON Schema {}", "UniYAML: updated JSON Schema {}"), schema);
     }
 
     private static void writeExampleIfMissing(Path dir) {

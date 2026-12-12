@@ -24,7 +24,24 @@ import com.uniyaml.core.YamlScalar;
 public final class BlockPatchCollector {
 
     private static final Pattern ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
-    private static final Set<String> FIELDS = Set.of("hardness", "light", "sound");
+    public static final Set<String> FIELDS = Set.of("hardness", "light", "sound");
+
+    /** Sound names accepted by {@code sound:}, also used by LSP completion. */
+    public static final List<String> SOUND_NAMES = List.of(
+            "stone", "wood", "gravel", "grass", "sand", "glass", "wool", "metal", "anvil",
+            "ladder", "slime_block", "honey_block", "wet_grass", "powder_snow", "snow",
+            "cherry", "crop", "hard_crop", "vine", "nether_wart", "lantern", "sculk_sensor",
+            "calcite", "amethyst", "amethyst_cluster", "azalea", "azalea_leaves", "big_dripleaf",
+            "candle", "copper", "copper_grate", "decorated_pot", "deepslate",
+            "deepslate_bricks", "froglight", "frogspawn", "fungus", "hanging_roots",
+            "heavy_core", "moss", "mud", "mud_bricks", "nether_bricks", "nether_ore", "nylium",
+            "pointed_dripstone", "polished_tuff", "roots", "sandstone", "sculk",
+            "sculk_catalyst", "sculk_shrieker", "sculk_vein", "shroomlight", "soul_sand",
+            "soul_soil", "spore_blossom", "stem", "suspicious_gravel", "suspicious_sand",
+            "trial_spawner", "tuft", "tuff", "tuff_bricks", "vault", "weeping_vines",
+            "basalt", "bone_block", "cave_vines", "coral_block", "dripstone_block",
+            "gilded_blackstone", "moss_carpet", "muddy_mangrove_roots", "nether_sprouts",
+            "wart_block");
 
     private BlockPatchCollector() {
     }

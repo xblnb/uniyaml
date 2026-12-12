@@ -20,7 +20,7 @@ import com.uniyaml.core.YamlScalar;
 public final class EntityAttributeCollector {
 
     private static final Pattern ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
-    private static final List<String> SHORT_NAMES = List.of(
+    public static final List<String> SHORT_NAMES = List.of(
             "max_health", "follow_range", "knockback_resistance", "movement_speed",
             "attack_damage", "attack_speed", "armor", "armor_toughness", "attack_knockback",
             "luck", "flying_speed", "jump_strength", "scale", "step_height", "gravity",

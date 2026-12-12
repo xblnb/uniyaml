@@ -27,7 +27,7 @@ import com.uniyaml.core.YamlScalar;
 public final class ItemPatchCollector {
 
     private static final Pattern ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
-    private static final Set<String> FIELDS = Set.of(
+    public static final Set<String> FIELDS = Set.of(
             "max_stack_size", "max_damage", "rarity", "fire_resistant", "glint", "food");
     private static final Set<String> FOOD_FIELDS = Set.of(
             "nutrition", "saturation", "always_edible", "fast_to_eat");

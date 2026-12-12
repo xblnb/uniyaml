@@ -145,6 +145,10 @@ public final class LspFeatures {
         if (patchCtxItems != null) {
             return patchCtxItems;
         }
+        List<Object> scalarPatchItems = scalarPatchCompletion(ctx, prefix);
+        if (scalarPatchItems != null) {
+            return scalarPatchItems;
+        }
         List<Object> contentCtxItems = contentCompletion(ctx, prefix, current);
         if (contentCtxItems != null) {
             return contentCtxItems;
@@ -1927,6 +1931,59 @@ public final class LspFeatures {
             default -> null;
         };
     }
+    /**
+     * Completion for the scalar-map patch directives ({@code items_patch}, {@code blocks_patch},
+     * {@code entity_attributes}): first level is the target id, second level is the field.
+     */
+    private static List<Object> scalarPatchCompletion(CompletionContext.Ctx ctx, String prefix) {
+        String token = valueToken(prefix);
+        List<String> path = ctx.path();
+        if (ctx.in("items_patch")) {
+            if (path.size() <= 1) {
+                return itemItems(token);
+            }
+            if (path.size() == 2 && ctx.slot() == CompletionContext.Slot.KEY) {
+                return fieldItemsOf(com.uniyaml.core.content.ItemPatchCollector.FIELDS, token);
+            }
+            return null;
+        }
+        if (ctx.in("blocks_patch")) {
+            if (path.size() <= 1) {
+                return blockItems(token);
+            }
+            if (ctx.slot() == CompletionContext.Slot.VALUE && "sound".equals(ctx.key())) {
+                return soundItems(token);
+            }
+            if (path.size() == 2 && ctx.slot() == CompletionContext.Slot.KEY) {
+                return fieldItemsOf(com.uniyaml.core.content.BlockPatchCollector.FIELDS, token);
+            }
+            return null;
+        }
+        if (ctx.in("entity_attributes")) {
+            if (path.size() == 2 && ctx.slot() == CompletionContext.Slot.KEY) {
+                return fieldItemsOf(
+                        new java.util.LinkedHashSet<>(
+                                com.uniyaml.core.content.EntityAttributeCollector.SHORT_NAMES),
+                        token);
+            }
+            return null;
+        }
+        return null;
+    }
+
+    private static List<Object> soundItems(String token) {
+        List<Object> items = new ArrayList<>();
+        for (String sound : new java.util.LinkedHashSet<>(
+                com.uniyaml.core.content.BlockPatchCollector.SOUND_NAMES)) {
+            if (!matchesToken(sound, token)) {
+                continue;
+            }
+            Map<String, Object> item = plainItem(sound, "声音", 6, token);
+            items.add(item);
+        }
+        return items;
+    }
+
     private static List<Object> patchCompletion(CompletionContext.Ctx ctx, String prefix) {
         if (!ctx.in("recipes_patch")) {
             return null;

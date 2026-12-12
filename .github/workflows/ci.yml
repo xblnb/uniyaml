@@ -69,6 +69,10 @@ jobs:
           .\tools\lsp-p1-check.ps1
           .\tools\lsp-functions-check.ps1
 
+      - name: LSP patch completion probe
+        shell: pwsh
+        run: .\tools\lsp-patches-check.ps1
+
       - name: i18n audit (English mode, CJK gate)
         run: node tools\i18n-audit.js
 

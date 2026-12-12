@@ -163,3 +163,10 @@ Design rules:
 - impact analysis is not mixed into this hint;
 - blue means Information, not warning or error;
 - disabling `diagnostics` does not affect hover.
+
+## Patch directives
+
+`items_patch`, `blocks_patch` and `entity_attributes` are scalar-map directives:
+first level completes the target id (item / block), the second level completes the fields, and
+`blocks_patch.sound` completes the sound names. The JSON Schema is regenerated whenever it is
+missing or stale, so new directives reach the editor without deleting the file.
