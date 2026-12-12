@@ -42,4 +42,6 @@ Start here if you are new to UniYAML.
 - [kubejs-coexistence.md](kubejs-coexistence.md) — running next to KubeJS
 - [dsl-boundaries.md](dsl-boundaries.md) — what the DSL deliberately does not do
 - [security-perf.md](security-perf.md) — performance and safety notes
-- [license-audit.md](license-audit.md) — third-party license audit`n- [modrinth.md](modrinth.md) — publishing checklist and automation
+- [license-audit.md](license-audit.md) — third-party license audit
+- [modrinth.md](modrinth.md) — publishing checklist and automation
+- [curseforge.md](curseforge.md) — CurseForge upload script and workflow
