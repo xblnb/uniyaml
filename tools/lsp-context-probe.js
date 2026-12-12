@@ -106,6 +106,10 @@ const doc = [
 fs.writeFileSync(file, doc, 'utf8');
 // 有零启动扫描的快照就带上，否则物品补全必然是 0 项（看不到候选集是否"对"）
 const scan = path.join(root, 'x-lint', 'scan-out');
+if (!fs.existsSync(scan)) {
+    console.log('LSP-CONTEXT: SKIPPED (no x-lint/scan-out snapshot; run the zero-startup scan locally)');
+    process.exit(0);
+}
 if (fs.existsSync(scan)) {
     for (const name of ['registry.json', 'names.en_us.json', 'names.zh_cn.json']) {
         if (fs.existsSync(path.join(scan, name))) {
