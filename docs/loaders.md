@@ -278,6 +278,12 @@ that actually dispatch it (`EventRegistry.loadersFor`), and `/uniyaml status` pr
 | `entity.hurt` | yes | yes | yes | yes |
 | `entity.death` | yes | yes | yes | no |
 | `entity.spawned` | yes | **no** | yes | yes |
+| `player.advancement` | yes | **no** | yes | no |
+| `chest.opened` | yes | **no** | yes | no |
+| `chest.closed` | yes | **no** | yes | no |
+| `level.loaded` | yes | yes | yes | no |
+| `level.unloaded` | yes | yes | yes | no |
+| `player.dimension_changed` | yes | yes | yes | no |
 | `level.tick` | yes | yes | yes | no |
 | `server.started` | yes | yes | yes | no |
 

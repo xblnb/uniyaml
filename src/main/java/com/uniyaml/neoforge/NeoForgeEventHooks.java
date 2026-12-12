@@ -221,6 +221,70 @@ public final class NeoForgeEventHooks {
                 () -> event.setCanceled(true));
     }
 
+    @SubscribeEvent
+    public static void onAdvancement(
+            net.neoforged.neoforge.event.entity.player.AdvancementEvent.AdvancementEarnEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        Map<String, Object> values = playerValues(player);
+        values.put("advancement.id", event.getAdvancement().id().toString());
+        EventRuntime.dispatch("player.advancement", values, player, null);
+    }
+
+    @SubscribeEvent
+    public static void onContainerOpen(
+            net.neoforged.neoforge.event.entity.player.PlayerContainerEvent.Open event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        Map<String, Object> values = playerValues(player);
+        values.put("container.size", (double) event.getContainer().slots.size());
+        EventRuntime.dispatch("chest.opened", values, player, null);
+    }
+
+    @SubscribeEvent
+    public static void onContainerClose(
+            net.neoforged.neoforge.event.entity.player.PlayerContainerEvent.Close event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        Map<String, Object> values = playerValues(player);
+        values.put("container.size", (double) event.getContainer().slots.size());
+        EventRuntime.dispatch("chest.closed", values, player, null);
+    }
+
+    @SubscribeEvent
+    public static void onLevelLoad(net.neoforged.neoforge.event.level.LevelEvent.Load event) {
+        if (!(event.getLevel() instanceof net.minecraft.server.level.ServerLevel level)) {
+            return;
+        }
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("level.dimension", level.dimension().location().toString());
+        EventRuntime.dispatch("level.loaded", values, null, null);
+    }
+
+    @SubscribeEvent
+    public static void onLevelUnload(net.neoforged.neoforge.event.level.LevelEvent.Unload event) {
+        if (!(event.getLevel() instanceof net.minecraft.server.level.ServerLevel level)) {
+            return;
+        }
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("level.dimension", level.dimension().location().toString());
+        EventRuntime.dispatch("level.unloaded", values, null, null);
+    }
+
+    @SubscribeEvent
+    public static void onDimensionChanged(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        Map<String, Object> values = playerValues(player);
+        values.put("from", event.getFrom().location().toString());
+        values.put("to", event.getTo().location().toString());
+        EventRuntime.dispatch("player.dimension_changed", values, player, null);
+    }
+
     private static Map<String, Object> entityValues(net.minecraft.world.entity.Entity entity) {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("entity.type", BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());

@@ -143,6 +143,26 @@ final class FabricEvents {
             values.put("entity.z", entity.getZ());
             EventRuntime.dispatch("entity.death", values, null, null);
         });
+
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents.LOAD.register((server, world) -> {
+            Map<String, Object> values = new LinkedHashMap<>();
+            values.put("level.dimension", world.dimension().location().toString());
+            EventRuntime.dispatch("level.loaded", values, null, null);
+        });
+
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents.UNLOAD.register((server, world) -> {
+            Map<String, Object> values = new LinkedHashMap<>();
+            values.put("level.dimension", world.dimension().location().toString());
+            EventRuntime.dispatch("level.unloaded", values, null, null);
+        });
+
+        net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD
+                .register((player, origin, destination) -> {
+                    Map<String, Object> values = UniYamlFabric.playerValues(player);
+                    values.put("from", origin.dimension().location().toString());
+                    values.put("to", destination.dimension().location().toString());
+                    EventRuntime.dispatch("player.dimension_changed", values, player, null);
+                });
     }
 
     private static void blockValues(Map<String, Object> values, BlockState state, BlockPos pos) {

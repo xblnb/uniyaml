@@ -144,6 +144,40 @@ public final class EventRegistry {
                         new PropertySpec("entity.z", ExprType.NUMBER, "坐标 Z")),
                 Map.of("entity.type", "minecraft:zombie",
                         "entity.x", 10.0, "entity.y", 64.0, "entity.z", -3.0)));
+
+        register(EventSpec.of("player.advancement", "玩家完成进度", false,
+                List.of(
+                        new PropertySpec("player.name", ExprType.STRING, "玩家名"),
+                        new PropertySpec("advancement.id", ExprType.STRING, "进度 id")),
+                Map.of("player.name", "Steve", "advancement.id", "minecraft:story/mine_stone")));
+
+        register(EventSpec.of("chest.opened", "玩家打开容器", false,
+                List.of(
+                        new PropertySpec("player.name", ExprType.STRING, "玩家名"),
+                        new PropertySpec("container.size", ExprType.NUMBER, "槽位数量")),
+                Map.of("player.name", "Steve", "container.size", 27.0)));
+
+        register(EventSpec.of("chest.closed", "玩家关闭容器", false,
+                List.of(
+                        new PropertySpec("player.name", ExprType.STRING, "玩家名"),
+                        new PropertySpec("container.size", ExprType.NUMBER, "槽位数量")),
+                Map.of("player.name", "Steve", "container.size", 27.0)));
+
+        register(EventSpec.of("level.loaded", "维度加载完成", false,
+                List.of(new PropertySpec("level.dimension", ExprType.STRING, "维度 id")),
+                Map.of("level.dimension", "minecraft:overworld")));
+
+        register(EventSpec.of("level.unloaded", "维度卸载", false,
+                List.of(new PropertySpec("level.dimension", ExprType.STRING, "维度 id")),
+                Map.of("level.dimension", "minecraft:overworld")));
+
+        register(EventSpec.of("player.dimension_changed", "玩家切换维度", false,
+                List.of(
+                        new PropertySpec("player.name", ExprType.STRING, "玩家名"),
+                        new PropertySpec("from", ExprType.STRING, "原维度 id"),
+                        new PropertySpec("to", ExprType.STRING, "新维度 id")),
+                Map.of("player.name", "Steve", "from", "minecraft:overworld",
+                        "to", "minecraft:the_nether")));
     }
 
     private EventRegistry() {
@@ -161,7 +195,8 @@ public final class EventRegistry {
         return switch (id) {
             // Fabric API has no callback for these, so they stay on the two event-bus loaders.
             case "block.placed", "block.farmland_trampled", "item.crafted", "item.smelted",
-                 "entity.spawned" -> Set.of("neoforge", "forge");
+                 "entity.spawned", "player.advancement", "chest.opened", "chest.closed" ->
+                    Set.of("neoforge", "forge");
             default -> Set.of("neoforge", "fabric", "forge");
         };
     }
