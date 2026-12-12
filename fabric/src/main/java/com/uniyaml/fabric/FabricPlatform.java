@@ -68,13 +68,17 @@ public final class FabricPlatform implements Platform {
     public void registerContent(List<ItemDef> items, List<BlockDef> blocks) {
         int itemCount = 0;
         int blockCount = 0;
+        java.util.List<net.minecraft.world.item.Item> tabItems =
+                new java.util.ArrayList<>();
 
         for (ItemDef def : items) {
             ResourceLocation id = com.uniyaml.compat.Ids.parse(def.id());
             if (!id.getNamespace().equals(UniYamlFabric.MOD_ID)) {
                 continue;
             }
-            Registry.register(BuiltInRegistries.ITEM, id, createItem(def));
+            net.minecraft.world.item.Item registered = createItem(def);
+            Registry.register(BuiltInRegistries.ITEM, id, registered);
+            tabItems.add(registered);
             UniYamlFabric.LOGGER.info("UniYAML: 注册物品 {}（{}）", def.id(), def.summary());
             itemCount++;
         }
@@ -86,10 +90,23 @@ public final class FabricPlatform implements Platform {
             }
             Block block = Registry.register(BuiltInRegistries.BLOCK, id,
                     com.uniyaml.platform.BlockFactory.create(def, blockProperties(def)));
-            Registry.register(BuiltInRegistries.ITEM, id, new BlockItem(block, new Item.Properties()));
+            net.minecraft.world.item.Item blockItem =
+                    Registry.register(BuiltInRegistries.ITEM, id,
+                            new BlockItem(block, new Item.Properties()));
+            tabItems.add(blockItem);
             UniYamlFabric.LOGGER.info("UniYAML: 注册方块 {}（{}）", def.id(), def.summary());
             blockCount++;
         }
+
+        // Registered content is otherwise invisible: vanilla never puts it in a tab.
+        Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB,
+                com.uniyaml.compat.Ids.parse(UniYamlFabric.MOD_ID + ":main"),
+                net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup.builder()
+                        .title(net.minecraft.network.chat.Component.literal("UniYAML"))
+                        .icon(() -> new net.minecraft.world.item.ItemStack(tabItems.isEmpty()
+                                ? net.minecraft.world.item.Items.BARRIER : tabItems.get(0)))
+                        .displayItems((params, output) -> tabItems.forEach(output::accept))
+                        .build());
 
         UniYamlFabric.LOGGER.info("UniYAML: 启动期注册 {} 个物品、{} 个方块", itemCount, blockCount);
     }

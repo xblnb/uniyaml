@@ -1,0 +1,25 @@
+# 其他 mod 的物品栏（饰品栏/法术栏/轮盘）也是"数据 + 标签"：用 datapack.raw 写它们的数据包文件，
+# 用 tags 决定物品能进哪个槽。Curios 9.5.1（1.21.1）实测：槽位在 data/curios/curios/slots/*.json，
+# 物品归属用 curios:ring / curios:necklace / curios:head ... 这些物品标签。
+datapack:
+  raw:
+    # → data/curios/curios/slots/ring2.json
+    curios/curios/slots/ring2:
+      order: 100
+      size: 1
+      icon: minecraft:textures/item/gold_ingot.png
+
+# 物品 → 槽位（Curios 用物品标签）
+tags:
+  item:
+    curios:ring2:
+      add: [minecraft:diamond, minecraft:emerald]
+
+# 实体 → 槽位（可选）：Curios 读 data/<ns>/curios/entities/*.json，字段照 Curios 文档；
+# replace 控制覆盖还是追加，写错会顶掉别的整合包。
+# datapack:
+#   raw:
+#     curios/curios/entities/player_extra:
+#       replace: false
+#       entities: [minecraft:player]
+#       slots: [ring2]

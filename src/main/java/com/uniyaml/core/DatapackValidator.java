@@ -28,6 +28,10 @@ public final class DatapackValidator {
             if (key.equals("namespace")) {
                 continue;
             }
+            if (key.equals("raw")) {
+                emitRaw(entry, emitted, diagnostics);
+                continue;
+            }
             String path = DatapackSchema.fullPath(key, namespace);
 
             if (path.isEmpty() || !PATH.matcher(path).matches() || path.contains("..")) {
@@ -56,6 +60,45 @@ public final class DatapackValidator {
         }
 
         return emitted;
+    }
+
+    /**
+     * Escape hatch for mod-owned data formats (Curios slots, Trinkets groups, spell books, ...).
+     * Keys are datapack paths (with or without the leading {@code data/}); the directory whitelist
+     * and the vanilla schema are skipped, but the path shape is still checked.
+     */
+    private static void emitRaw(YamlEntry entry, Map<String, String> emitted,
+                                List<Diagnostic> diagnostics) {
+        if (!(entry.value() instanceof YamlMap raw)) {
+            diagnostics.add(Diagnostic.error("UY025", entry.value().span(),
+                    "`raw` 必须是映射：键是数据包路径，值是 JSON"));
+            return;
+        }
+        for (YamlEntry item : raw.entries()) {
+            String path = item.key();
+            if (!path.startsWith("data/")) {
+                path = "data/" + path;
+            }
+            if (!path.endsWith(".json") && !path.endsWith(".mcfunction")) {
+                path += ".json";
+            }
+            if (!PATH.matcher(path).matches() || path.contains("..")) {
+                diagnostics.add(Diagnostic.error("UY025", item.keySpan(),
+                        "raw 数据包路径 `" + item.key() + "` 不合法"));
+                continue;
+            }
+            if (path.endsWith(".mcfunction")) {
+                String text = functionBody(item.value(), item, diagnostics);
+                if (text != null) {
+                    emitted.put(path, text.endsWith("\n") ? text : text + "\n");
+                }
+                continue;
+            }
+            RawJson.Result result = RawJson.tree(item.value(), diagnostics);
+            if (result.ok()) {
+                emitted.put(path, JsonWriter.write(result.value()));
+            }
+        }
     }
 
     /**

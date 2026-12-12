@@ -76,3 +76,32 @@ of the active theme:
 
 Structural highlighting still comes from VS Code's YAML grammar; semantic tokens
 only add the value layer.
+
+## 5. Mod-owned data (aw:)
+
+Vanilla directories are whitelisted and schema-checked. Data formats owned by other mods are
+unknown to that schema, so they go through `raw:`: keys are datapack paths (with or without the
+leading `data/`), the directory whitelist is skipped, and the path shape is still validated.
+
+``yaml
+datapack:
+  raw:
+    # data/curios/curios/slots/ring2.json
+    curios/curios/slots/ring2:
+      order: 100
+      size: 1
+      icon: minecraft:textures/item/gold_ingot.png
+
+tags:
+  item:
+    curios:ring2:            # Curios maps items to slots with item tags
+      add: [minecraft:diamond]
+``
+
+That is how trinket, spell and radial inventories are edited: their slot definitions are datapack
+JSON, and their item/slot mapping is usually a tag. What stays out of reach is the UI (rendered by
+the mod), the contents of a slot (player NBT) and any mod that hard-codes its slots in Java.
+
+``text
+examples/scripts/integrations.yaml
+``

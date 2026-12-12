@@ -72,6 +72,11 @@ public final class NeoForgePlatform implements Platform {
     public void registerContent(List<ItemDef> items, List<BlockDef> blocks) {
         DeferredRegister.Items itemRegistry = DeferredRegister.createItems(UniYamlCommon.MOD_ID);
         DeferredRegister.Blocks blockRegistry = DeferredRegister.createBlocks(UniYamlCommon.MOD_ID);
+        DeferredRegister<net.minecraft.world.item.CreativeModeTab> tabRegistry =
+                DeferredRegister.create(net.minecraft.core.registries.Registries.CREATIVE_MODE_TAB,
+                        UniYamlCommon.MOD_ID);
+        java.util.List<net.neoforged.neoforge.registries.DeferredItem<?>> tabItems =
+                new java.util.ArrayList<>();
 
         int itemCount = 0;
         int blockCount = 0;
@@ -82,7 +87,7 @@ public final class NeoForgePlatform implements Platform {
                 UniYamlCommon.LOGGER.warn("UniYAML: 跳过非本模组命名空间的物品 {}", def.id());
                 continue;
             }
-            itemRegistry.register(path, () -> createItem(def));
+            tabItems.add(itemRegistry.register(path, () -> createItem(def)));
             UniYamlCommon.LOGGER.info("UniYAML: 注册物品 {}（{}）", def.id(), def.summary());
             itemCount++;
         }
@@ -95,13 +100,24 @@ public final class NeoForgePlatform implements Platform {
             }
             DeferredBlock<Block> block = blockRegistry.register(path,
                     () -> com.uniyaml.platform.BlockFactory.create(def, blockProperties(def)));
-            itemRegistry.registerSimpleBlockItem(block);
+            tabItems.add(itemRegistry.registerSimpleBlockItem(block));
             UniYamlCommon.LOGGER.info("UniYAML: 注册方块 {}（{}）", def.id(), def.summary());
             blockCount++;
         }
 
         itemRegistry.register(modBus);
         blockRegistry.register(modBus);
+
+        // Registered content is otherwise invisible: vanilla never puts it in a tab.
+        tabRegistry.register("main", () -> net.minecraft.world.item.CreativeModeTab.builder()
+                .title(net.minecraft.network.chat.Component.literal("UniYAML"))
+                .icon(() -> tabItems.isEmpty()
+                        ? new net.minecraft.world.item.ItemStack(
+                                net.minecraft.world.item.Items.BARRIER)
+                        : new net.minecraft.world.item.ItemStack(tabItems.get(0).get()))
+                .displayItems((params, output) -> tabItems.forEach(item -> output.accept(item.get())))
+                .build());
+        tabRegistry.register(modBus);
 
         UniYamlCommon.LOGGER.info("UniYAML: 启动期注册 {} 个物品、{} 个方块", itemCount, blockCount);
     }
